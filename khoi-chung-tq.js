@@ -1966,7 +1966,7 @@
   function laNha() { try { return new URLSearchParams(location.search).get('nha') === '1'; } catch (e) { return false; } }
   /* ==VA-DICTTHAY-28-11== thầy 28/11 (ảnh deck LS Ch5 L2 slide 23): «nút play biến mất» — deck không mở bằng file:// (máy chủ nhỏ localhost…)
      nên laThay() cũ ra false, thanh ▶ Phát câu tiếp bị ẩn. Nay: KHÔNG phải trang công khai (thaycong.com · *.pages.dev · ieltsonline.uk) = máy thầy. */
-  function laThay() { var h = location.hostname || ''; return location.protocol === 'file:' || !/(^|\.)thaycong\.com$|\.pages\.dev$|(^|\.)ieltsonline\.uk$/.test(h) || !!(D.body && D.body.classList.contains('ans')); }
+  function laThay() { var h = location.hostname || ''; return location.protocol === 'file:' || !/(^|\.)thaycong\.com$|\.pages\.dev$|(^|\.)ieltsonline\.uk$|\.github\.io$/.test(h) || !!(D.body && D.body.classList.contains('ans')); }
   function cssChung() {            /* VA-DICTGEM · deck + trang em */
     if (!D.head && !D.documentElement) return;
     if (D.getElementById('dictGemCss')) return;
@@ -3025,7 +3025,7 @@
   var GIAY_DOC = 60, NGUONG_NGHE = 0.9, BAN = 'VA-GOICHU-29-11';
   var CHAM = ['sc-ok', 'sc-no', 'ok', 'bad', 'dung', 'sai'];
 
-  function laThay() { var h = location.hostname || ''; return location.protocol === 'file:' || !/(^|\.)thaycong\.com$|\.pages\.dev$|(^|\.)ieltsonline\.uk$/.test(h) || !!(D.body && D.body.classList.contains('ans')); }
+  function laThay() { var h = location.hostname || ''; return location.protocol === 'file:' || !/(^|\.)thaycong\.com$|\.pages\.dev$|(^|\.)ieltsonline\.uk$|\.github\.io$/.test(h) || !!(D.body && D.body.classList.contains('ans')); }
   function khoa() {
     var l = (D.body && D.body.getAttribute('data-lesson')) || '';
     var m = /^(A1|A2|B1)/i.exec(l) || /^\s*(A1|A2|B1)\b/i.exec(D.title || '');
