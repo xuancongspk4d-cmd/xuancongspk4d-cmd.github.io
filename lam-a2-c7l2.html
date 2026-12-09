@@ -1,5 +1,150 @@
 <!DOCTYPE html>
 <html lang="en"><head><script>/* ==VA-DUPHONGGH-05-12== ban du phong GitHub: tieng -> kho tieng-1/tieng-2 */(function(){var T1="https://xuancongspk4d-cmd.github.io/tieng-1/",T2="https://xuancongspk4d-cmd.github.io/tieng-2/";function map(u){try{if(!u||typeof u!=="string")return u;var x=new URL(u,location.href),k=null;if(x.hostname==="audio.thaycong.com")k=x.pathname.slice(1);else if(x.origin===location.origin&&/^\/audio\//i.test(x.pathname))k=x.pathname.slice(7);if(k===null)return u;var d=decodeURIComponent(k);if(/^(USA1|USA2|USOC|assess)/i.test(d.split("/").pop()))return u;if(d.indexOf("/")<0)return T1+k+x.search;if(d.indexOf("luyen-noi/")===0)return "https://audio.thaycong.com/"+k;return T2+k+x.search;}catch(e){return u;}}window.__duPhongTieng=map;function boc(P){var d=Object.getOwnPropertyDescriptor(P,"src");if(d&&d.set)Object.defineProperty(P,"src",{get:d.get,set:function(v){d.set.call(this,map(v));},configurable:true});}boc(HTMLMediaElement.prototype);boc(HTMLSourceElement.prototype);var sa=Element.prototype.setAttribute;Element.prototype.setAttribute=function(n,v){if((this instanceof HTMLMediaElement||this instanceof HTMLSourceElement)&&String(n).toLowerCase()==="src")v=map(v);return sa.call(this,n,v);};var A=window.Audio;if(A){var N=function(s){return arguments.length?new A(map(s)):new A();};N.prototype=A.prototype;window.Audio=N;}var f=window.fetch;if(f)window.fetch=function(i,o){try{if(typeof i==="string")i=map(i);else if(i instanceof URL)i=map(String(i));else if(typeof Request!=="undefined"&&i instanceof Request){var m=map(i.url);if(m!==i.url)i=new Request(m,i);}}catch(_){}return f.call(this,i,o);};var xo=XMLHttpRequest.prototype.open;XMLHttpRequest.prototype.open=function(m,u){arguments[1]=map(u);return xo.apply(this,arguments);};function quet(){try{var e=document.querySelectorAll("audio[src],source[src],video[src]");for(var i=0;i<e.length;i++){var s=e[i].getAttribute("src"),m=map(s);if(m!==s)sa.call(e[i],"src",m);}}catch(_){}}var n=0,t=setInterval(function(){quet();if(++n>40)clearInterval(t);},500);document.addEventListener("DOMContentLoaded",quet);})();</script><meta name="robots" content="noindex,nofollow"><meta charset="utf-8"><!--VA-LAMNHE-25-09 · trang làm bài nhẹ — SINH TỪ trang học bằng sinh_lam_nhe.py, đừng sửa tay-->
+<script id="VA-HANGCHONOP-09-12">
+/* ==VA-HANGCHONOP-09-12== · HÀNG CHỜ NỘP BÀI KHI SUPABASE / MẠNG HỎNG (thầy 09/12: «làm thêm lớp đó cho khi supabase hỏng»).
+   Bọc window.fetch, CHỈ nhìn POST tới /rest/v1/submissions (bài làm). Gửi hỏng vì MẠNG (fetch ném lỗi) hoặc MÁY CHỦ 5xx / 408 / 429
+   → cất nguyên yêu cầu vào localStorage['hangChoNop'] + báo em «bài đã giữ trên máy, sẽ tự gửi lại».
+   KHÔNG đổi kết quả trả về: mã nộp vẫn nhận đúng lỗi như cũ (vẫn hiện nút nộp lại, sổ lỗi VA-SOLOI vẫn ghi).
+   Tự gửi lại: 4 giây sau khi mở trang · khi có mạng lại (online) · khi quay lại tab · mỗi 60 giây khi còn bài chờ.
+   2xx → xoá khỏi hàng · 4xx (409 trùng, 400 hồ sơ không còn…) → bỏ (gửi lại cũng vô ích) · mạng/5xx → giữ, thử sau. Quá 7 ngày → bỏ.
+   Chống trùng: cùng nội dung (body) chỉ giữ một bản; em bấm nộp lại mà lần ấy vào được → xoá bản đang chờ trùng nội dung.
+   Không giữ: BOARD-… (tín hiệu trên lớp), GAME-…, phiếu bình chọn (poll) — gửi muộn vô nghĩa.
+   Chèn ở VÙNG NGOÀI gói, ngay sau <head>, TRƯỚC mọi lớp bọc fetch khác → thấy body cuối cùng; gửi lại bằng fetch gốc. Nguồn: va_hangchonop.py */
+(function () {
+  var W = window;
+  if (W.__hangChoNop) return; W.__hangChoNop = 1;
+  var goc = W.fetch;
+  if (typeof goc !== 'function') return;
+  var KHOA = 'hangChoNop', TOI_DA = 40, HAN = 7 * 864e5, CO_BAN = 300000;
+  function doc() {
+    try { var a = JSON.parse(W.localStorage.getItem(KHOA) || '[]'); return Array.isArray(a) ? a : []; } catch (_) { return []; }
+  }
+  function luu(a) {
+    try {
+      if (!a.length) W.localStorage.removeItem(KHOA);
+      else W.localStorage.setItem(KHOA, JSON.stringify(a));
+      return true;
+    } catch (_) { return false; }
+  }
+  function laNop(u, o) {
+    try {
+      if (typeof u !== 'string' || !o || typeof o.body !== 'string') return false;
+      if (String(o.method || '').toUpperCase() !== 'POST') return false;
+      return /\/rest\/v1\/submissions(\?|$)/.test(u);
+    } catch (_) { return false; }
+  }
+  function nenGiu(body) {
+    try {
+      var g = JSON.parse(body); if (!g || typeof g !== 'object' || Array.isArray(g)) return false;
+      var ls = String(g.lesson || '');
+      if (/^(BOARD|GAME)-/.test(ls)) return false;
+      var it = g.items;
+      if (Array.isArray(it) && it[0] && (it[0].q === 'poll' || it[0].q === 'here')) return false;
+      return true;
+    } catch (_) { return false; }
+  }
+  function layDau(o) {
+    var h = {}, src = o.headers;
+    try {
+      if (src && typeof src.forEach === 'function' && !Array.isArray(src)) src.forEach(function (v, k) { h[k] = v; });
+      else if (Array.isArray(src)) src.forEach(function (p) { h[p[0]] = p[1]; });
+      else if (src) for (var k in src) if (Object.prototype.hasOwnProperty.call(src, k)) h[k] = src[k];
+    } catch (_) {}
+    return h;
+  }
+  function loiTam(st) { return st >= 500 || st === 408 || st === 429; }
+  var hop = null, hen = 0;
+  function bao(chu, mau) {
+    try {
+      var D = W.document; if (!D || !D.body) return;
+      if (!hop) {
+        hop = D.createElement('div'); hop.id = 'hangChoNopBao';
+        hop.style.cssText = 'position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:2147482000;max-width:92vw;'
+          + 'box-sizing:border-box;padding:12px 16px;border-radius:12px;font:600 15px/1.4 system-ui,sans-serif;'
+          + 'box-shadow:0 6px 24px rgba(0,0,0,.35);text-align:center;';
+        D.body.appendChild(hop);
+      }
+      hop.style.background = mau || '#7a4b00'; hop.style.color = '#fff'; hop.textContent = chu; hop.style.display = 'block';
+      clearTimeout(hen); hen = setTimeout(function () { if (hop) hop.style.display = 'none'; }, 9000);
+    } catch (_) {}
+  }
+  function giu(u, o) {
+    var a = doc(), b = o.body;
+    if (b.length > CO_BAN) return false;
+    for (var i = 0; i < a.length; i++) if (a[i].b === b) return true;
+    a.push({ luc: Date.now(), u: u, h: layDau(o), b: b, n: 0 });
+    while (a.length > TOI_DA) a.shift();
+    return luu(a);
+  }
+  function boTrung(b) {
+    var a = doc(), c = a.filter(function (x) { return x.b !== b; });
+    if (c.length !== a.length) luu(c);
+  }
+  var dangGui = false;
+  function guiLai() {
+    if (dangGui) return;
+    var a = doc(); if (!a.length) return;
+    var bay = Date.now();
+    a = a.filter(function (x) { return x && x.u && typeof x.b === 'string' && bay - (x.luc || 0) < HAN; });
+    luu(a);
+    var x = null;
+    for (var i = 0; i < a.length; i++) if (!a[i].dang || bay - a[i].dang > 30000) { x = a[i]; break; }
+    if (!x) return;
+    x.dang = bay; luu(a);
+    dangGui = true;
+    var xong = function (bo) {
+      dangGui = false;
+      var c = doc(), con = [];
+      for (var j = 0; j < c.length; j++) {
+        if (c[j].b === x.b) { if (!bo) { c[j].dang = 0; c[j].n = (c[j].n || 0) + 1; con.push(c[j]); } }
+        else con.push(c[j]);
+      }
+      luu(con);
+      if (bo === 'ok') {
+        if (!con.length) bao('✅ Đã gửi xong bài đang chờ lên máy chủ.', '#1f6b3a');
+        setTimeout(guiLai, 300);
+      }
+    };
+    try {
+      goc.call(W, x.u, { method: 'POST', headers: x.h, body: x.b }).then(function (r) {
+        var st = (r && r.status) || 0;
+        if (r && r.ok) xong('ok');
+        else if (st && !loiTam(st)) xong('bo');
+        else xong(false);
+      }, function () { xong(false); });
+    } catch (_) { xong(false); }
+  }
+  W.fetch = function (u, o) {
+    var nop = laNop(u, o);
+    var p = goc.apply(this, arguments);
+    if (!nop) return p;
+    var b = o.body;
+    return p.then(function (r) {
+      try {
+        if (r && r.ok) boTrung(b);
+        else if (r && loiTam(r.status) && nenGiu(b) && giu(u, o))
+          bao('📶 Máy chủ đang trục trặc — bài của em đã được GIỮ TRÊN MÁY và sẽ tự gửi lại. Đừng xoá dữ liệu trình duyệt nhé.');
+      } catch (_) {}
+      return r;
+    }, function (e) {
+      try {
+        if (nenGiu(b) && giu(u, o))
+          bao('📶 Mạng đang trục trặc — bài của em đã được GIỮ TRÊN MÁY và sẽ tự gửi lại khi có mạng.');
+      } catch (_) {}
+      throw e;
+    });
+  };
+  W.fetch.__daBocHangCho = 1;
+  W.__hangChoNopXem = function () { return doc(); };
+  W.__hangChoNopGui = guiLai;
+  try {
+    setTimeout(guiLai, 4000);
+    setInterval(function () { if (doc().length) guiLai(); }, 60000);
+    W.addEventListener('online', function () { setTimeout(guiLai, 1500); });
+    W.document.addEventListener('visibilitychange', function () { if (!W.document.hidden) setTimeout(guiLai, 1000); });
+  } catch (_) {}
+})();
+</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>A2 LS Ch7 L2 · Comparing Differences and Similarities · làm bài</title>
 <style>
@@ -64,42 +209,20 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <div class="vi">Trang này dùng khi trang học trên máy không mở được. Số câu giống hệt trang học. Làm xong phần nào bấm «📤 Nộp phần này» — biết điểm ngay.</div>
 <div id="vao"></div>
 <section class="phan" data-si="8" data-p="1">
-<div class="phead"><span class="pso">Phần 1/6</span> · ✍ Add the comparative · câu 1–6</div>
+<div class="phead"><span class="pso">Phần 1/5</span> · ✍ Add the comparative · câu 1–5</div>
 <details class="hoc"><summary>📘 Học trước khi làm · Today&#x27;s plan</summary><div class="kick k-sky"><span class="dot"></span>Lesson 2 · Speaking</div>
   <h2>Today’s plan · 60 minutes</h2>
   <div class="road">
-    <div class="stop here">
-      <div class="ic">📊</div>
-      <div class="lb">Warm-up</div>
-      <div class="n">Poll + Vocab · 8&nbsp;min</div>
-    </div>
-    <div class="stop">
-      <div class="ic">⚖</div>
-      <div class="lb">Skill</div>
-      <div class="n">Venn diagram · 10&nbsp;min</div>
-    </div>
-    <div class="stop">
-      <div class="ic">✍</div>
-      <div class="lb">Grammar</div>
-      <div class="n">Comparatives · 12&nbsp;min</div>
-    </div>
-    <div class="stop">
-      <div class="ic">🎧</div>
-      <div class="lb">Listen</div>
-      <div class="n">Two kinds of farming · 16&nbsp;min</div>
-    </div>
-    <div class="stop">
-      <div class="ic">🗣</div>
-      <div class="lb">Speak</div>
-      <div class="n">Your turn · 14&nbsp;min</div>
-    </div>
-  </div></details><details class="hoc"><summary>📘 Học trước khi làm · Skill · Venn diagram + phrases</summary><div class="kick"><span class="dot"></span>Speaking skill · p.137–138 · three steps</div>
-  <h2>Draw a <span class="glow">Venn diagram</span>, then say it ⚖<span class="note gyCho"></span></h2>
-  <div class="vi">① Mỗi vòng ghi đặc điểm riêng, phần giao ghi điểm chung. ② Câu mở đầu nêu hai thứ so sánh. ③ Dùng cụm chỉ khác (≠) hoặc giống (=).</div>
-  <div class="skG"><b>1 · Plan your Venn diagram.</b> Write keywords in it. Then compare the two types.</div>
-  <div class="skCot"><div class="skC c1" tabindex="-1"><div class="skT">🐟 Fish farming only</div><ul class="skUl goiY"><li>raises a large number of fish in large tanks</li><li>uses natural resources</li><li>clean and helps the environment</li></ul></div><div class="skC c2" tabindex="-1"><div class="skT">Both</div><ul class="skUl goiY"><li>can sell to restaurants and supermarkets</li></ul></div><div class="skC c3" tabindex="-1"><div class="skT">🌾 Crop farming only</div><ul class="skUl goiY"><li>grows fruits, vegetables and grain</li><li>uses chemicals to kill insects</li><li>chemicals get into the groundwater</li></ul></div></div>
-  <div class="skCot sm2"><div class="skC c4" tabindex="-1"><div class="skT"><span class="skN">2</span>Introductory sentence</div><div class="skChip"><span>a few</span><span>several</span><span>a lot of</span><span>many</span></div><div class="skF">There are ___ differences between ___ and ___.</div><div class="smMau"><span class="goiY">There are <b>several</b> differences between fish farming and crop farming.<br>There are <b>many</b> similarities between farming vegetables and farming fruits.</span> <audio controls preload="none" src="audio/A2_LS_C7L2_skill_a_v4.mp3"></audio></div></div><div class="skC c5" tabindex="-1"><div class="skT"><span class="skN">3</span>Show exactly what</div><div class="skChip smKhac"><span class="smKy">≠</span><span>unlike</span><span>compared to</span><span>different from</span></div><div class="skChip smGiong"><span class="smKy">=</span><span>just like</span><span>much the same as</span><span>similar to</span></div><div class="smMau"><span class="goiY">Farming on a small farm is <b>unlike</b> large farm production.<br>Small farms in the United States are <b>just like</b> small farms in Europe.</span> <audio controls preload="none" src="audio/A2_LS_C7L2_skill_b_v4.mp3"></audio></div></div></div>
-  <div class="sub">⏳ Still exists today → <b>present</b> form. No longer exists → <b>past</b> form.</div></details><details class="hoc"><summary>📘 Học trước khi làm · ✍ Grammar · comparatives &amp; as … as</summary><div class="kick k-amber"><span class="dot"></span>Grammar for speaking · p.140</div>
+    <div class="stop here"><div class="ic">📊</div><div class="lb">Start</div><div class="n">Poll · 5 min</div></div>
+    <div class="stop"><div class="ic">🗂</div><div class="lb">Words</div><div class="n">3 min</div></div>
+    <div class="stop"><div class="ic">⚖</div><div class="lb">Skill + grammar</div><div class="n">Venn · as … as · 9 min</div></div>
+    <div class="stop"><div class="ic">🎧</div><div class="lb">Listen</div><div class="n">Two farms · 10 min</div></div>
+    <div class="stop"><div class="ic">🗣</div><div class="lb">Speak</div><div class="n">Compare · 23 min</div></div>
+    <div class="stop"><div class="ic">🏁</div><div class="lb">Wrap-up</div><div class="n">5 min</div></div>
+  </div></details><details class="hoc"><summary>📘 Học trước khi làm · Skill · Venn diagram + phrases</summary><div class="kick"><span class="dot"></span>Speaking skill · p.137–138</div>
+  <h2>Compare two things ⚖</h2>
+  <div class="vi">Giống nhau → vòng giữa · khác nhau → hai bên.</div>
+  <div class="grid"><div class="card"><div class="sub">Put what is <b>the same</b> in the middle: <i>Both… · …, too</i>.</div></div><div class="card"><div class="sub">Put what is <b>different</b> on the sides: <i>Unlike… · …, but…</i></div></div></div></details><details class="hoc"><summary>📘 Học trước khi làm · ✍ Grammar · comparatives &amp; as … as</summary><div class="kick k-amber"><span class="dot"></span>Grammar for speaking · p.140</div>
   <h2>Comparisons: <span class="glow">-er</span>, <span class="glow">more</span>, <span class="glow">as … as</span> ✍</h2>
   <div class="vi">So sánh hơn (đếm âm tiết + bất quy tắc) và so sánh ngang bằng as … as.</div>
   <div class="gpBang"><div class="gpR"><div class="gpL"><span class="gpN">1</span><span>1 syllable <small>→ add <b>-er</b></small></span></div><div class="gpX">large → larg<b class="gpV">er</b> · big → big<b class="gpV">ger</b></div></div><div class="gpR"><div class="gpL"><span class="gpN">2</span><span>2 syllables ending in <b>-y</b> <small>→ y becomes <b>-ier</b></small></span></div><div class="gpX">busy → bus<b class="gpV">ier</b> · easy → eas<b class="gpV">ier</b></div></div><div class="gpR"><div class="gpL"><span class="gpN">3</span><span>most other 2+ syllables <small>→ use <b>more</b></small></span></div><div class="gpX">careful → <b class="gpV">more</b> careful · famous → <b class="gpV">more</b> famous</div></div><div class="gpR bq"><div class="gpL"><span class="gpN">!</span><span>irregular</span></div><div class="gpX">good → <b class="gpV">better</b> · bad → <b class="gpV">worse</b> · far → <b class="gpV">farther / further</b></div></div></div>
@@ -113,84 +236,57 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
     <div class="qitem card" data-qn="13"><div class="qline"><span class="qno">2</span>The countryside is <input class="gap" data-a="more beautiful" placeholder="adjective"> <b>(beautiful)</b> than the city.</div></div>
     <div class="qitem card" data-qn="14"><div class="qline"><span class="qno">3</span>A bag of rice is <input class="gap" data-a="heavier" placeholder="adjective"> <b>(heavy)</b> than a bag of tea.</div></div>
     <div class="qitem card" data-qn="15"><div class="qline"><span class="qno">4</span>The weather is as <input class="gap" data-a="important" placeholder="adjective"> <b>(important)</b> as the type of soil on a farm.</div></div>
-    <div class="qitem card" data-qn="16"><div class="qline"><span class="qno">5</span>The chemicals used on plants are <input class="gap" data-a="stronger" placeholder="adjective"> <b>(strong)</b> than chemicals used in other products.</div></div>
-    <div class="qitem card" data-qn="17"><div class="qline"><span class="qno">6</span>Carrots from a small farm are as <input class="gap" data-a="sweet" placeholder="adjective"> <b>(sweet)</b> as carrots from the supermarket.</div></div>
+    <div class="qitem card" data-qn="17"><div class="qline"><span class="qno">5</span>Carrots from a small farm are as <input class="gap" data-a="sweet" placeholder="adjective"> <b>(sweet)</b> as carrots from the supermarket.</div></div>
   </div></div>
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
 <section class="phan" data-si="9" data-p="2">
-<div class="phead"><span class="pso">Phần 2/6</span> · 🎧 Listen · the T-chart · câu 7–9</div>
+<div class="phead"><span class="pso">Phần 2/5</span> · 🎧 Listen · the T-chart · câu 6–12</div>
 
 <div class="cham"><div class="rws-body">
     <div class="rws-left">
-      <div class="rhead">Audio · a class discussion</div>
-      <div class="lws-player">
+      <div class="rhead">Audio · agroecology vs industrial farming</div>
+      <div class="lws-player" data-anca="VA-ANCABAI-26-11">
         <audio controls preload="none" src="audio/USA2_OC_SB_aud_SAG_CH7_02_cham.mp3"></audio>
-        <div><div>Play the discussion</div><div class="lbl">professor · students · Jill</div></div>
+        <div><div>Play the whole conversation</div><div class="lbl">professor · Jill · students</div></div>
+      </div>
+      <div class="lws-player">
+        <audio controls preload="none" src="audio/USA2_OC_SB_aud_SAG_CH7_02_cham.mp3#t=0,148.02"></audio>
+        <div><div>Listen 1 → Part A · Listen 2 → Part B</div><div class="lbl">0:00 – 2:28</div></div>
       </div>
       <div class="lws-player">
       </div>
-      <div class="card"></div>
       <div class="rtext">
-        <p class="rp" data-p="1"><span class="pn">💡</span><span><span class="rs">A professor and her students talk about two kinds of farming.</span> <span class="rs">Listen for what each speaker thinks.</span></span></p>
+        <p class="rp" data-p="1"><span class="pn">💡</span><span><span class="rs">Listen 1 → Part A.</span> <span class="rs">Listen 2 → Part B.</span></span></p>
       </div>
     </div>
     <div class="rws-right">
-      <div class="rhead">Questions 7–9</div>
+      <div class="rhead">Part A + Part B</div>
       <div class="rqs">
         <div class="qgroup">
-          <div class="qhead">Questions 7–9 · Multiple choice</div>
-          <span class="qrule">Choose the correct letter, <b>A</b>, <b>B</b> or <b>C</b></span>
-          <div class="qvi-vi">👉 Nghe rồi chọn đáp án đúng. Câu hỏi theo thứ tự trong bài nghe.</div>
-          <div class="qitem" data-qn="23" id="rq17" data-loi="5,6" data-loi-tay="1" data-cum="5:farming today|6:It puts chemicals into the Earth." data-cum-t="39.26-49.33"><div class="qt"><span class="qno">7</span>What is one problem with farming today?</div>
+          <div class="qhead">Part A · Choose A, B or C</div>
+          <span class="qrule">Listen 1 (the whole conversation) → Part A.</span>
+<div class="qitem" data-qn="23" id="rq17" data-loi="5,6" data-loi-tay="1" data-cum="5:farming today|6:It puts chemicals into the Earth." data-cum-t="39.26-49.33"><div class="qt"><span class="qno">6</span>What is one problem with farming today?</div>
             <div class="qopt" data-q="t1" data-ok="">A · It puts chemicals into the Earth.</div>
             <div class="qopt" data-q="t1">B · It uses far too much water from rivers.</div>
             <div class="qopt" data-q="t1">C · It needs too many workers on each farm.</div></div>
-          <div class="qitem" data-qn="24" id="rq18" data-loi="9" data-loi-tay="1" data-cum="9:industrial farming is more dangerous to the Earth" data-cum-t="57.23-63.93"><div class="qt"><span class="qno">8</span>In the professor’s opinion, which is more dangerous to the Earth?</div>
+<div class="qitem" data-qn="24" id="rq18" data-loi="9" data-loi-tay="1" data-cum="9:industrial farming is more dangerous to the Earth" data-cum-t="57.23-63.93"><div class="qt"><span class="qno">7</span>In the professor’s opinion, which is more dangerous to the Earth?</div>
             <div class="qopt" data-q="t2">A · agroecology</div>
             <div class="qopt" data-q="t2">B · both are equally dangerous</div>
             <div class="qopt" data-q="t2" data-ok="">C · industrial farming</div></div>
-          <div class="qitem" data-qn="26" id="rq20" data-loi="15" data-loi-tay="1" data-cum="15:less pollution when we use natural things" data-cum-t="86.14-93.71"><div class="qt"><span class="qno">9</span>Why is there less pollution with agroecology?</div>
+<div class="qitem" data-qn="26" id="rq20" data-loi="15" data-loi-tay="1" data-cum="15:less pollution when we use natural things" data-cum-t="86.14-93.71"><div class="qt"><span class="qno">8</span>Why is there less pollution with agroecology?</div>
             <div class="qopt" data-q="t4">A · Farmers use small machines.</div>
             <div class="qopt" data-q="t4" data-ok="">B · Farmers use natural things.</div>
             <div class="qopt" data-q="t4">C · Farmers grow fewer crops each year.</div></div>
         </div>
-      </div>
-    </div>
-  </div></div>
-<div class="ket"></div>
-<div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
-</section>
-<section class="phan" data-si="10" data-p="3">
-<div class="phead"><span class="pso">Phần 3/6</span> · ✅ Listen again · complete the notes · câu 10–14</div>
-
-<div class="cham"><div class="rws-body">
-    <div class="rws-left">
-      <div class="rhead">Audio · a class discussion</div>
-      <div class="lws-player">
-        <audio controls preload="none" src="audio/USA2_OC_SB_aud_SAG_CH7_02_cham.mp3"></audio>
-        <div><div>Play the discussion</div><div class="lbl">professor · students · Jill</div></div>
-      </div>
-      <div class="lws-player">
-      </div>
-      <div class="rtext">
-        <p class="rp" data-p="1"><span class="pn">💡</span><span><span class="rs">Listen again.</span> <span class="rs">What does each speaker say about modern farming?</span></span></p>
-      </div>
-    </div>
-    <div class="rws-right">
-      <div class="rhead">Questions 10–14</div>
-      <div class="rqs">
         <div class="qgroup">
-          <div class="qhead">Questions 10–14 · Note completion</div>
-          <span class="qrule">Write <b>ONE WORD AND/OR A NUMBER</b> for each answer</span>
-          <div class="qvi-vi">👉 Nghe lại rồi điền MỘT từ hoặc MỘT con số vào mỗi chỗ trống. Chú ý chính tả.</div>
-          <div class="qvi">🌱 Industrial farming vs agroecology · notes</div>
-          <div class="qitem" data-qn="27" id="rq21" data-loi="7" data-loi-tay="1" data-cum="7:like bugs and insects" data-cum-t="49.83-55.33"><div class="qline"><span class="qno">10</span>Jill: modern farming kills things that are natural to an area, like <input class="gap" data-a="bugs" placeholder="word"> and insects.</div></div>
-          <div class="qitem" data-qn="28" id="rq22" data-loi="10" data-loi-tay="1" data-cum="10:Agroecology is kinder to the Earth." data-cum-t="64.34-67.44"><div class="qline"><span class="qno">11</span>Professor: agroecology is <input class="gap" data-a="kinder" placeholder="word"> to the Earth.</div></div>
-          <div class="qitem" data-qn="29" id="rq23" data-loi="18" data-loi-tay="1" data-cum="18:one ear of corn is as yellow as the next ear of corn." data-cum-t="105.83-110.89"><div class="qline"><span class="qno">12</span>Student A: one ear of corn is as <input class="gap" data-a="yellow" placeholder="word"> as the next ear of corn.</div></div>
-          <div class="qitem" data-qn="30" id="rq24" data-loi="21" data-loi-tay="1" data-cum="21:we have to think about all those things we don’t see." data-cum-t="121.9-125.91"><div class="qline"><span class="qno">13</span>Professor: we have to think about all those things we don’t <input class="gap" data-a="see" placeholder="word">.</div></div>
-          <div class="qitem" data-qn="31" id="rq25" data-loi="23" data-loi-tay="1" data-cum="23:what about the wide variety of things living below the ground?" data-cum-t="132.68-138.56"><div class="qline"><span class="qno">14</span>Professor: what about the wide <input class="gap" data-a="variety" placeholder="word"> of things living below the ground?</div></div>
+          <div class="qhead">Part B · Write ONE WORD</div>
+          <span class="qrule">Listen 2 (the whole conversation again) → Part B: complete the T-chart notes.</span>
+<div class="qitem" data-qn="27" id="rq21" data-loi="7" data-loi-tay="1" data-cum="7:like bugs and insects" data-cum-t="49.83-55.33"><div class="qline"><span class="qno">9</span>Jill: modern farming kills things that are natural to an area, like <input class="gap" data-a="bugs" placeholder="word"> and insects.</div></div>
+<div class="qitem" data-qn="28" id="rq22" data-loi="10" data-loi-tay="1" data-cum="10:Agroecology is kinder to the Earth." data-cum-t="64.34-67.44"><div class="qline"><span class="qno">10</span>Professor: agroecology is <input class="gap" data-a="kinder" placeholder="word"> to the Earth.</div></div>
+<div class="qitem" data-qn="29" id="rq23" data-loi="18" data-loi-tay="1" data-cum="18:one ear of corn is as yellow as the next ear of corn." data-cum-t="105.83-110.89"><div class="qline"><span class="qno">11</span>Student A: one ear of corn is as <input class="gap" data-a="yellow" placeholder="word"> as the next ear of corn.</div></div>
+<div class="qitem" data-qn="30" id="rq24" data-loi="21" data-loi-tay="1" data-cum="21:we have to think about all those things we don’t see." data-cum-t="121.9-125.91"><div class="qline"><span class="qno">12</span>Professor: we have to think about all those things we don’t <input class="gap" data-a="see" placeholder="word">.</div></div>
         </div>
       </div>
     </div>
@@ -198,112 +294,56 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
-<section class="phan" data-si="19" data-p="4" id="extra">
-<div class="phead"><span class="pso">Phần 4/6 · EXTRA</span> · ✍ Find the mistake · câu 20–24</div>
-<details class="hoc"><summary>📘 Học trước khi làm · 🗣 Speaking 1/4 · model</summary><div class="kick k-amber"><span class="dot"></span>Speaking practice</div>
-  <div id="vaNoi4" class="vaNoi4B" data-n4-slide="0" data-va-build="VA-NOI4TACH-29-09">
-    <div class="n4Tabs" role="group" aria-label="Bốn bước phần nói">
-    </div>
-    <div class="n4Buoc" data-n4-buoc="0">
-  <h2>How a comparison sounds 🗣</h2>
-  <div class="vi">Nêu MỘT điểm khác, dùng «unlike» và một tính từ so sánh hơn — nói về chỗ em biết, không nói chung chung.</div> <div class="n4NgheHang">
-      <span class="n4NgheBao"></span><div class="mnThanh" id="mnThanh" hidden><input type="range" class="mnTruot" id="mnTruot" min="0" max="1000" value="0" step="1" aria-label="Vị trí trong bài nghe"><span class="mnGio" id="mnGio">0:00 / 0:00</span></div></div>
-  <div class="grid">
-    <div>
-      <div>A · asks</div>
-      <div data-n4-cau="A" data-kt="0.0" data-kd="4.08"><span class="kwT" data-kw="0.0" data-kwd="0.16">“What</span> <span class="kwT" data-kw="0.28" data-kwd="0.4">is</span> <span class="kwT" data-kw="0.48" data-kwd="0.64">one</span> <span class="kwT" data-kw="0.72" data-kwd="1.12">difference</span> <span class="kwT" data-kw="1.2" data-kwd="1.52">between</span> <span class="kwT" data-kw="1.6" data-kwd="1.68">a</span> <span class="kwT" data-kw="1.76" data-kwd="2.16">farmers'</span> <span class="kwT" data-kw="2.44" data-kwd="2.72">market</span> <span class="kwT" data-kw="2.8" data-kwd="2.88">and</span> <span class="kwT" data-kw="2.93" data-kwd="2.99">a</span> <span class="kwT" data-kw="3.04" data-kwd="4.08">supermarket?”</span></div></div>
-    <div>
-      <div>B · answers</div>
-      <div data-n4-cau="B" data-kt="4.08" data-kd="14.84"><span class="kwT" data-kw="4.08" data-kwd="4.32">“One</span> <span class="kwT" data-kw="4.4" data-kwd="4.8">difference</span> <span class="kwT" data-kw="4.88" data-kwd="5.04">is</span> <span class="kwT" data-kw="5.08" data-kwd="5.12">the</span> <span class="kwT" data-kw="5.2" data-kwd="5.52">opening</span> <span class="kwT" data-kw="5.6" data-kwd="6.4">time.</span> <span class="kwT" data-kw="6.56" data-kwd="6.72">Unlike</span> <span class="kwT" data-kw="6.8" data-kwd="6.88">the</span> <span class="kwT" data-kw="7.04" data-kwd="7.52">supermarket</span> <span class="kwT" data-kw="7.6" data-kwd="7.68">near</span> <span class="kwT" data-kw="7.76" data-kwd="7.84">my</span> <span class="kwT" data-kw="7.92" data-kwd="8.64">house,</span> <span class="kwT" data-kw="8.72" data-kwd="8.8">the</span> <span class="kwT" data-kw="8.92" data-kwd="9.24">farmers'</span> <span class="kwT" data-kw="9.28" data-kwd="9.52">market</span> <span class="kwT" data-kw="9.6" data-kwd="9.68">in</span> <span class="kwT" data-kw="9.76" data-kwd="9.84">my</span> <span class="kwT" data-kw="10.04" data-kwd="10.24">town</span> <span class="kwT" data-kw="10.32" data-kwd="10.48">is</span> <span class="kwT" data-kw="10.56" data-kwd="10.8">only</span> <span class="kwT" data-kw="10.88" data-kwd="11.12">open</span> <span class="kwT" data-kw="11.16" data-kwd="11.2">in</span> <span class="kwT" data-kw="11.24" data-kwd="11.28">the</span> <span class="kwT" data-kw="11.36" data-kwd="12.12">morning,</span> <span class="kwT" data-kw="12.16" data-kwd="12.4">so</span> <span class="kwT" data-kw="12.48" data-kwd="12.56">the</span> <span class="kwT" data-kw="12.64" data-kwd="13.28">supermarket</span> <span class="kwT" data-kw="13.36" data-kwd="13.44">is</span> <span class="kwT" data-kw="13.52" data-kwd="13.6">more</span> <span class="kwT" data-kw="13.68" data-kwd="14.16">convenient</span> <span class="kwT" data-kw="14.24" data-kwd="14.32">for</span> <span class="kwT" data-kw="14.4" data-kwd="14.84">me.”</span></div></div>
-  </div>
-  <div class="pill amber">💡 One difference is … → Unlike … → -er</div>
-  </div>
-  </div></details><details class="hoc"><summary>📘 Học trước khi làm · 🗣 Speaking 2/4 · prepare</summary><div class="kick k-amber"><span class="dot"></span>Speaking practice · ⏱ 2 min + 30 sec</div>
-  <div class="vaNoi4B" data-n4-slide="1" data-va-build="VA-NOI4TACH-29-09">
-    <div class="n4Tabs" role="group" aria-label="Bốn bước phần nói">
-    </div>
-    <div class="n4Buoc" data-n4-buoc="1">
-  <h2>Plan one difference and one comparative for each pair. 🗣<span class="note gyCho"></span></h2><div class="sub n4Lenh">Write keywords for both topics. Write one full opening sentence for each.</div><div class="vi">Ghi vài TỪ KHOÁ cho CẢ HAI chủ đề. Riêng câu MỞ ĐẦU thì viết đủ câu.</div>
-  <div class="n4Khung"><p>One difference between … and … is …</p><p>Unlike …, …</p><p>It is <span>[-er]</span> than …</p></div>
-  <div class="grid">
-    <div>
-      <div>🥕 Market vs supermarket</div>
-      <div class="goiY">opening time · distance · price</div>
-      <div class="n4Nhan">Keywords</div><div class="n4Nhan">Opening sentence</div></div>
-    <div>
-      <div>🍳 Home vs restaurant</div>
-      <div class="goiY">price · time</div>
-      <div class="n4Nhan">Keywords</div><div class="n4Nhan">Opening sentence</div></div>
-    </div>
-    <div class="n4Nhac">🤫 Say one answer quietly. Use your keywords.</div></div>
-  </div></details><details class="hoc"><summary>📘 Học trước khi làm · 🗣 Speaking 3/4 · answer</summary><div class="kick k-amber"><span class="dot"></span>Speaking practice</div>
-  <div class="vaNoi4B" data-n4-slide="2" data-va-build="VA-NOI4TACH-29-09">
-    <div class="n4Tabs" role="group" aria-label="Bốn bước phần nói">
-    </div>
-    <div class="n4Buoc" data-n4-buoc="2"> <div class="n4T3Dau"><div class="n4T3Trai"><h2>Listen, then answer 🗣</h2> <div class="vi">Em làm MỘT MÌNH: bấm 🔊 nghe câu hỏi, rồi trả lời thành tiếng. Mở đầu bằng câu em đã viết ở bước 2.</div> </div><div class="n4T3Phai"><div class="n4Nho"> <h4>📝 Your notes from step 2</h4> <ul></ul> <div class="n4Trong">No notes yet. Go back to step 2 and add a few keywords.</div> </div></div></div> <div class="n4T3Tro">   <div class="n4KhungHop" data-n4-khung-hop="1" hidden><div class="n4Khung"><p class="n4Mau3"> <b>Sample:</b> “<span class="n4HoiChu" data-n4-mau3="1">One difference is the opening time. Unlike the supermarket near my house, the farmers' market in my town is only open in the morning, so the supermarket is more convenient for me.</span>”</p><p>One difference between … and … is …</p><p>Unlike …, …  It is <span>[-er]</span> than …</p></div></div></div> <div class="grid">
-        <div class="card"><div class="sub">🥕 Market vs supermarket</div><div class="n4Hoi"><span class="n4HoiChu" data-n4-hoi="1">What is one difference between a farmers' market and a supermarket?</span></div></div>
-        <div class="card"><div class="sub">🍳 Home vs restaurant</div><div class="n4Hoi"><span class="n4HoiChu" data-n4-hoi="2">What is one difference between cooking at home and eating at a restaurant?</span></div></div>
-        </div> </div>
-  </div></details><details class="hoc"><summary>📘 Học trước khi làm · 🗣 Speaking 4/4 · check</summary><div class="kick k-amber"><span class="dot"></span>Speaking practice</div>
-  <div class="vaNoi4B" data-n4-slide="3" data-va-build="VA-NOI4TACH-29-09">
-    <div class="n4Tabs" role="group" aria-label="Bốn bước phần nói">
-    </div>
-    <div class="n4Buoc" data-n4-buoc="3">
-  <h2>Check your answer ✅</h2>
-  <div class="vi">Em tự kiểm: tick những gì em ĐÃ làm, rồi trả lời lại một câu cho rõ hơn.</div>
-  <div class="grid">
-    <div class="card"><div class="big">1 · Check</div><div class="n4GyDan">✅ Tick what you did.<span class="note gyCho"></span></div><div class="n4Gy" role="group" aria-label="Speaking checklist"></div></div>
-    <div class="card"><div class="big">2 · 🎧 Listen again</div><div class="n4Thu" data-n4-thu="1"><div class="n4ThuTrong">No recording yet.<div class="vi">Chưa có bài thu — quay lại bước 3 thu âm rồi sang đây nghe lại.</div></div></div><div class="n4Noi2">Compare with step 1. What can you add?</div></div>
-    <div class="card"><div class="big">3 · Optional: Which one do you prefer? Why?</div><div class="n4Tuy">Write keywords, then say your answer.</div></div>
-  </div>
-  <div class="n4NoiLai">🔁 Go back to step 3. <b>Say one answer more clearly.</b></div>
-    </div>
-  </div></details>
-<div class="cham"><div class="kick k-sky"><span class="dot"></span>Game 3 · spot the error</div>
-  <h2>Find and correct the mistake ✍</h2>
-  <div class="vi">Mỗi câu có một lỗi. Chọn cách sửa đúng. 🔑 chấm điểm.</div>
-  <div class="grid">
-    <div class="crow tight" data-qn="18"><span class="qno">20</span> She is <b>busyer</b> than she was last week.<span class="qopt inline" data-q="e12" data-ok="">busier</span><span class="qopt inline" data-q="e12">more busy</span><span class="qopt inline" data-q="e12">busyier</span></div>
-    <div class="crow tight" data-qn="19"><span class="qno">21</span> Working on a farm is <b>difficulter</b> than working in an office.<span class="qopt inline" data-q="e13">difficultier</span><span class="qopt inline" data-q="e13" data-ok="">more difficult</span><span class="qopt inline" data-q="e13">most difficult</span></div>
-    <div class="crow tight" data-qn="20"><span class="qno">22</span> You work <b>as hard she does.</b><span class="qopt inline" data-q="e14">as harder she does</span><span class="qopt inline" data-q="e14" data-ok="">as hard as she does</span><span class="qopt inline" data-q="e14">harder as she does</span></div>
-    <div class="crow tight" data-qn="21"><span class="qno">23</span> Eating vegetables is <b>healthier as</b> eating fruit.<span class="qopt inline" data-q="e15" data-ok="">healthier than</span><span class="qopt inline" data-q="e15">more healthy as</span><span class="qopt inline" data-q="e15">as healthier as</span></div>
-    <div class="crow tight" data-qn="22"><span class="qno">24</span> Is buying food from a farm <b>as better as</b> buying food from a supermarket?<span class="qopt inline" data-q="e16">as best as</span><span class="qopt inline" data-q="e16" data-ok="">as good as</span><span class="qopt inline" data-q="e16">as more good as</span></div>
-  </div></div>
-<div class="ket"></div>
-<div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
-</section>
-<section class="phan" data-si="21" data-p="5">
-<div class="phead"><span class="pso">Phần 5/6 · EXTRA</span> · 🎧 Dictation · Round 1 · câu 15–19</div>
-<details class="hoc"><summary>📘 Học trước khi làm · 🎤 Bài nói về nhà</summary><div class="kick k-amber"><span class="dot"></span>🎤 Bài nói về nhà · Same and different</div>
-  <h2>Record and submit each answer separately 🎤<span class="note gyCho"></span></h2>
-  <div class="sub nhXich"><span><b class="nhSo">1</b>🎙 Tap Record</span><i>→</i><span><b class="nhSo">2</b>🔊 Play the question</span><i>→</i><span><b class="nhSo">3</b>🗣 Answer in English</span></div>
-  <div class="sub vi">🎯 Mỗi câu so sánh HAI thứ: nói điểm giống và điểm khác, dùng -er than · more … than · as … as.</div>
-  <div class="card">
-    <div class="ytNoi">① Think about rice and noodles. How are they the same, and how are they different?</div>
-    <div class="ytNoi">② Do you prefer chicken or fish? Why is one better than the other for you?</div>
-    <div class="ytNoi">③ How is farming today different from farming in your grandparents’ time? Is anything still the same?</div>
-  </div>
-  <div class="sub goiY">💬 Sample answer <span class="vi">— dùng khung này rồi THAY bằng thông tin của em, đừng đọc y nguyên</span></div>
-  <div class="cauNoiMau goiY">“Rice and noodles are similar because both are cheap and we eat them almost every day. One difference is that noodles are quicker to cook than rice.”</div>
-  <div class="sub"><span class="nhGio">⏱ more than 10 seconds per answer · you can submit again — the latest one counts.</span></div>
-  <div id="oThuNoi"></div></details>
+<section class="phan" data-si="17" data-p="3" id="extra">
+<div class="phead"><span class="pso">Phần 3/5 · EXTRA</span> · 🎧 Dictation · Round 1 · câu 13–17</div>
+<details class="hoc"><summary>📘 Học trước khi làm · 🗣 Speaking 1/3 · frame</summary><div class="kick k-amber"><span class="dot"></span>Speaking practice</div>
+  <h2>Listen and repeat. 🗣</h2>
+  <div class="spStep"><span class="st on"><b>1</b><i>frame</i></span><span class="ar">→</span><span class="st"><b>2</b><i>prepare</i></span><span class="ar">→</span><span class="st"><b>3</b><i>speak</i></span></div><div class="spStepTen">frame</div>
+  <div class="vi">Khung so sánh hai thứ (3 câu) — thầy đọc, lớp tắt mic đọc theo.</div>
+  <div class="card"><div class="big">Both <span class="spO"></span> and <span class="spO"></span> are <span class="spO"></span>.<br><span class="spO"></span> is <span class="spO"></span><i>er</i> / more <span class="spO"></span> than <span class="spO"></span>.<br><span class="spO"></span> is (not) as <span class="spO"></span> as <span class="spO"></span>.</div></div>
+  <div class="sub goiY">💡 Model: <i>Both markets and supermarkets sell fresh fruit. A supermarket is bigger than a market. A market is not as clean as a supermarket.</i></div></details><details class="hoc"><summary>📘 Học trước khi làm · 🗣 Speaking 2/3 · prepare</summary><div class="kick k-amber"><span class="dot"></span>Speaking practice</div>
+  <h2>Choose two things. Fill in your Venn. ⏱ 2 min</h2>
+  <div class="spStep"><span class="st xong"><b>✓</b><i>frame</i></span><span class="ar">→</span><span class="st on"><b>2</b><i>prepare</i></span><span class="ar">→</span><span class="st"><b>3</b><i>speak</i></span></div><div class="spStepTen">prepare</div>
+  <div class="vi">Chọn MỘT cặp, ghi điểm giống và khác (ô này không gửi đi).</div>
+  <div class="grid"><div class="card"><div class="big">🛒 a market vs a supermarket</div><div class="sub goiY">cheaper · fresher · busier · cleaner</div></div><div class="card"><div class="big">🍎 fruit from a farm vs fruit from a supermarket</div><div class="sub goiY">fresher · sweeter · more expensive</div></div><div class="card"><div class="big">🍜 home cooking vs fast food</div><div class="sub goiY">healthier · faster · cheaper</div></div></div></details><details class="hoc"><summary>📘 Học trước khi làm · 🗣 Speaking 3/3 · speak</summary><div class="kick k-amber"><span class="dot"></span>Speaking practice</div>
+  <div></div>
+  <h2 class="c4lenh">Compare your two things in three sentences. Listen to one correction. Say it again.</h2>
+  <div class="spStep"><span class="st xong"><b>✓</b><i>frame</i></span><span class="ar">→</span><span class="st xong"><b>✓</b><i>prepare</i></span><span class="ar">→</span><span class="st on"><b>3</b><i>speak</i></span></div><div class="spStepTen">speak</div>
+  <div class="vi">Mỗi lúc một lệnh: ① so sánh – sửa một lỗi – nói lại · ② thêm một điểm khác · ③ em thích cái nào hơn.</div>
+  <div class="card c4khung"><div class="big">Both <span class="spO"></span> and <span class="spO"></span> are <span class="spO"></span>.<br><span class="spO"></span> is <span class="spO"></span><i>er</i> / more <span class="spO"></span> than <span class="spO"></span>.<br><span class="spO"></span> is (not) as <span class="spO"></span> as <span class="spO"></span>.</div></div></details>
 <div class="cham"><div class="kick k-sky"><span class="dot"></span>🎮 End-of-lesson game · Dictation</div><div class="vgHang"></div>
   <h2>Listen twice and fill the gap 🎧</h2>
 <div class="vi">Nghe câu 2 lần, rồi điền 1 từ còn thiếu trước khi hết giờ ⏱. Không phân biệt chữ hoa, chữ thường.</div>
   <div class="dictBar"><span class="dictSo">Next: 1/5</span><span class="dictDem"></span></div>
-  <div class="dictGhi">📌 Bắt buộc ở nhà (5 câu · 1 từ) — Bấm ▶ ×2 để nghe lại thoải mái, không giới hạn thời gian.</div>
+  <div class="dictGhi">📌 Bắt buộc ở nhà (5 câu · 1 từ) — Bấm ▶ ở từng câu để nghe lại thoải mái, không giới hạn thời gian.</div>
   <div class="grid">
-    <div class="crow dictRow" data-qn="120" data-dt-a="49.83" data-dt-b="55.46" data-tu="50.00:50.31,50.47:50.62,50.71:51.09,51.13:51.51,51.56:51.67,51.71:51.82,51.91:52.44,52.53:52.62,52.67:52.80,52.89:53.29,53.60:53.84,53.93:54.33,54.38:54.49,54.56:55.18"><span class="dictDau"><span class="qno">15</span></span>And, it kills things that are natural to an area, like bugs and <input class="gap" data-a="insects" placeholder="1 word">.</div>
-    <div class="crow dictRow" data-qn="121" data-dt-a="57.23" data-dt-b="63.93" data-tu="57.40:57.49,57.56:57.76,57.82:58.40,58.82:59.51,59.60:60.00,60.07:60.22,60.29:60.56,60.62:61.18,61.22:61.31,61.38:61.47,61.56:62.04,62.11:62.33,62.49:63.60"><span class="dictDau"><span class="qno">16</span></span>In my opinion, <input class="gap" data-a="industrial" placeholder="1 word"> farming is more dangerous to the Earth than agroecology.</div>
-    <div class="crow dictRow" data-qn="122" data-dt-a="86.14" data-dt-b="93.71" data-tu="86.31:86.47,86.53:86.69,86.82:87.11,87.18:87.82,87.89:88.04,88.09:88.22,88.36:88.58,88.69:89.20,89.27:89.62,89.67:89.80,89.91:90.33,90.96:91.09,91.16:91.64,91.69:91.78,91.82:92.00,92.07:92.18,92.29:92.49,92.58:93.38"><span class="dictDau"><span class="qno">17</span></span>There is less <input class="gap" data-a="pollution" placeholder="1 word"> when we use natural things to farm as compared to when we use chemicals.</div>
-    <div class="crow dictRow" data-qn="123" data-dt-a="93.99" data-dt-b="99.69" data-tu="94.16:94.44,94.51:95.09,95.53:95.69,95.78:96.09,96.18:96.40,96.56:96.84,97.33:97.53,97.60:97.98,98.40:98.56,98.62:98.80,98.89:99.36"><span class="dictDau"><span class="qno">18</span></span>Those chemicals get into our air, our water, and our <input class="gap" data-a="soil" placeholder="1 word">.</div>
-    <div class="crow dictRow" data-qn="124" data-dt-a="132.68" data-dt-b="138.56" data-tu="132.84:133.02,133.09:133.22,133.29:133.56,133.62:133.78,133.87:134.22,134.27:134.91,134.98:135.09,135.56:135.96,136.44:136.80,136.87:137.31,137.36:137.47,137.53:138.22"><span class="dictDau"><span class="qno">19</span></span>But what about the wide variety of things living below the <input class="gap" data-a="ground" placeholder="1 word">?</div>
+    <div class="crow dictRow" data-qn="120" data-dt-a="132.54" data-dt-b="138.92"><span class="dictDau"><span class="qno">13</span><audio controls preload="none" src="audio/USA2_OC_SB_aud_SAG_CH7_02_cham.mp3#t=132.54,138.92"></audio></span>But what about the wide <input class="gap" data-a="variety" placeholder="1 word"> of things living below the ground?</div>
+    <div class="crow dictRow" data-qn="121" data-dt-a="138.63" data-dt-b="141.48"><span class="dictDau"><span class="qno">14</span><audio controls preload="none" src="audio/USA2_OC_SB_aud_SAG_CH7_02_cham.mp3#t=138.63,141.48"></audio></span>And many people get their <input class="gap" data-a="water" placeholder="1 word"> from the ground.</div>
+    <div class="crow dictRow" data-qn="122" data-dt-a="145.43" data-dt-b="148.02"><span class="dictDau"><span class="qno">15</span><audio controls preload="none" src="audio/USA2_OC_SB_aud_SAG_CH7_02_cham.mp3#t=145.43,148.02"></audio></span>All of these things are <input class="gap" data-a="dying" placeholder="1 word">.</div>
+    <div class="crow dictRow" data-qn="123" data-dt-a="110.88" data-dt-b="115.61"><span class="dictDau"><span class="qno">16</span><audio controls preload="none" src="audio/USA2_OC_SB_aud_SAG_CH7_02_cham.mp3#t=110.88,115.61"></audio></span>That doesn’t happen with more natural farming <input class="gap" data-a="methods" placeholder="1 word">.</div>
+    <div class="crow dictRow" data-qn="124" data-dt-a="27.48" data-dt-b="31.54"><span class="dictDau"><span class="qno">17</span><audio controls preload="none" src="audio/USA2_OC_SB_aud_SAG_CH7_02_cham.mp3#t=27.48,31.54"></audio></span>Well, today, let’s look at the <input class="gap" data-a="benefits" placeholder="1 word"> of agroecology and how it compares to modern farming, or industrial farming as we know it.</div>
   </div></div>
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
-<section class="phan" data-si="22" data-p="6">
-<div class="phead"><span class="pso">Phần 6/6 · EXTRA</span> · 🎧 Dictation · Round 2 · câu 25–29</div>
+<section class="phan" data-si="18" data-p="4">
+<div class="phead"><span class="pso">Phần 4/5 · EXTRA</span> · ✍ Find the mistake · câu 18–22</div>
+
+<div class="cham"><div class="kick k-sky"><span class="dot"></span>Game 3 · spot the error</div>
+  <h2>Find and correct the mistake ✍</h2>
+  <div class="vi">Mỗi câu có một lỗi. Chọn cách sửa đúng. 🔑 chấm điểm.</div>
+  <div class="grid">
+    <div class="crow tight" data-qn="18"><span class="qno">18</span> She is <b>busyer</b> than she was last week.<span class="qopt inline" data-q="e12" data-ok="">busier</span><span class="qopt inline" data-q="e12">more busy</span><span class="qopt inline" data-q="e12">busyier</span></div>
+    <div class="crow tight" data-qn="19"><span class="qno">19</span> Working on a farm is <b>difficulter</b> than working in an office.<span class="qopt inline" data-q="e13">difficultier</span><span class="qopt inline" data-q="e13" data-ok="">more difficult</span><span class="qopt inline" data-q="e13">most difficult</span></div>
+    <div class="crow tight" data-qn="20"><span class="qno">20</span> You work <b>as hard she does.</b><span class="qopt inline" data-q="e14">as harder she does</span><span class="qopt inline" data-q="e14" data-ok="">as hard as she does</span><span class="qopt inline" data-q="e14">harder as she does</span></div>
+    <div class="crow tight" data-qn="21"><span class="qno">21</span> Eating vegetables is <b>healthier as</b> eating fruit.<span class="qopt inline" data-q="e15" data-ok="">healthier than</span><span class="qopt inline" data-q="e15">more healthy as</span><span class="qopt inline" data-q="e15">as healthier as</span></div>
+    <div class="crow tight" data-qn="22"><span class="qno">22</span> Is buying food from a farm <b>as better as</b> buying food from a supermarket?<span class="qopt inline" data-q="e16">as best as</span><span class="qopt inline" data-q="e16" data-ok="">as good as</span><span class="qopt inline" data-q="e16">as more good as</span></div>
+  </div></div>
+<div class="ket"></div>
+<div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
+</section>
+<section class="phan" data-si="19" data-p="5">
+<div class="phead"><span class="pso">Phần 5/5 · EXTRA</span> · 🎧 Dictation · Round 2 · câu 23–27</div>
 
 <div class="cham"><div class="kick k-sky"><span class="dot"></span>🎮 End-of-lesson game · Dictation</div><div class="vgHang"></div>
   <h2>Listen twice and fill the gap 🎧</h2>
@@ -311,18 +351,18 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
   <div class="dictBar"><span class="dictSo">Next: 1/5</span><span class="dictDem"></span></div>
   <div class="dictGhi">⭐ Tự chọn ở nhà (5 câu) — Thử thách thêm để luyện nghe, không giới hạn thời gian.</div>
   <div class="grid">
-    <div class="crow dictRow" data-qn="125" data-dt-a="39.26" data-dt-b="42.91" data-tu="39.42:39.58,39.62:39.76,39.82:39.98,40.09:40.53,40.58:40.71,40.80:41.04,41.13:41.47,41.56:41.96,42.00:42.58"><span class="dictDau"><span class="qno">25</span></span>What are some ideas you have about <input class="gap" data-a="farming" placeholder="1 word"> today?</div>
-    <div class="crow dictRow" data-qn="126" data-dt-a="43.39" data-dt-b="46.64" data-tu="43.56:43.93,44.42:44.58,44.64:44.89,44.96:45.20,45.27:45.38,45.42:46.31"><span class="dictDau"><span class="qno">26</span></span>Well, it can hurt the <input class="gap" data-a="environment" placeholder="1 word">.</div>
-    <div class="crow dictRow" data-qn="127" data-dt-a="72.32" data-dt-b="75.56" data-tu="72.49:72.73,72.80:72.93,73.04:73.27,73.33:73.93,74.31:74.44,74.51:75.22"><span class="dictDau"><span class="qno">27</span></span>Just as Jill mentioned, it <input class="gap" data-a="kills" placeholder="1 word">.</div>
-    <div class="crow dictRow" data-qn="128" data-dt-a="75.92" data-dt-b="78.67" data-tu="76.09:76.33,76.42:76.64,76.78:77.02,77.09:77.64,77.71:77.84,77.91:78.33"><span class="dictDau"><span class="qno">28</span></span>There are other <input class="gap" data-a="differences" placeholder="1 word"> as well.</div>
-    <div class="crow dictRow" data-qn="129" data-dt-a="142.43" data-dt-b="145.29" data-tu="142.60:143.22,143.29:143.47,143.53:143.93,143.98:144.07,144.11:144.96"><span class="dictDau"><span class="qno">29</span></span>Chemicals can pollute the <input class="gap" data-a="groundwater" placeholder="1 word">.</div>
+    <div class="crow dictRow" data-qn="125" data-dt-a="39.12" data-dt-b="42.66"><span class="dictDau"><span class="qno">23</span><audio controls preload="none" src="audio/USA2_OC_SB_aud_SAG_CH7_02_cham.mp3#t=39.12,42.66"></audio></span>What are some ideas you have about <input class="gap" data-a="farming" placeholder="1 word"> today?</div>
+    <div class="crow dictRow" data-qn="126" data-dt-a="43.26" data-dt-b="47.01"><span class="dictDau"><span class="qno">24</span><audio controls preload="none" src="audio/USA2_OC_SB_aud_SAG_CH7_02_cham.mp3#t=43.26,47.01"></audio></span>Well, it can hurt the <input class="gap" data-a="environment" placeholder="1 word">.</div>
+    <div class="crow dictRow" data-qn="127" data-dt-a="72.19" data-dt-b="75.92"><span class="dictDau"><span class="qno">25</span><audio controls preload="none" src="audio/USA2_OC_SB_aud_SAG_CH7_02_cham.mp3#t=72.19,75.92"></audio></span>Just as Jill mentioned, it <input class="gap" data-a="kills" placeholder="1 word">.</div>
+    <div class="crow dictRow" data-qn="128" data-dt-a="75.79" data-dt-b="78.34"><span class="dictDau"><span class="qno">26</span><audio controls preload="none" src="audio/USA2_OC_SB_aud_SAG_CH7_02_cham.mp3#t=75.79,78.34"></audio></span>There are other <input class="gap" data-a="differences" placeholder="1 word"> as well.</div>
+    <div class="crow dictRow" data-qn="129" data-dt-a="100.08" data-dt-b="103.34"><span class="dictDau"><span class="qno">27</span><audio controls preload="none" src="audio/USA2_OC_SB_aud_SAG_CH7_02_cham.mp3#t=100.08,103.34"></audio></span>But vegetables look <input class="gap" data-a="prettier" placeholder="1 word"> when they are farmed using modern methods.</div>
   </div></div>
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
 <section class="phan" id="btvn"><div class="phead">✍️ Bài về nhà</div><div class="kick k-amber"><span class="dot"></span>📚 Bài tập về nhà · Lesson 2</div>
   <h2>Bài tập về nhà 📚</h2>
-<div class="btvnDs"><div class="btvnTieu">📚 Bắt buộc · Required</div><div class="btvnDong">🔁 Làm lại các câu em làm sai</div><div class="btvnDong">⭐ Làm phần Extra</div><div class="btvnDong">🎤 Thu bài nói ở nhà</div><div class="btvnDong">🎯 Bài riêng của em: 5 câu</div><div class="btvnTieu">Tự chọn · Optional</div><div class="btvnDong">📒 Ghi vào vở: từ vựng + ngữ pháp (chép tay)</div><div class="btvnDong">🃏 Học từ vựng bài mới</div></div>
+<div class="btvnDs"><div class="btvnTieu">📚 Bắt buộc · Required</div><div class="btvnDong">🎧 Dictation Round 1 (5 câu, cuối bài) · 🗣 nói to ba câu so sánh của em</div><div class="btvnDong">🔁 Làm lại các câu em làm sai</div><div class="btvnDong">⭐ Làm phần Extra</div><div class="btvnDong">🎤 Thu bài nói ở nhà</div><div class="btvnDong">🎯 Bài riêng của em: 5 câu</div><div class="btvnTieu">Tự chọn · Optional</div><div class="btvnDong">📒 Ghi vào vở: từ vựng + ngữ pháp (chép tay)</div><div class="btvnDong">🃏 Học từ vựng bài mới</div></div>
   <div class="sub">💬 <b>Exit ticket (chat):</b> one comparison sentence about food. 👋 Next: <span class="glow">Lesson 3 · Apply and Soft Skills</span></div>
 </section>
 </main>

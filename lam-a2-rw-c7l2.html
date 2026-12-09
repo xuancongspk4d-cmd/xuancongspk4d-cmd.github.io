@@ -1,5 +1,150 @@
 <!DOCTYPE html>
 <html lang="en"><head><script>/* ==VA-DUPHONGGH-05-12== ban du phong GitHub: tieng -> kho tieng-1/tieng-2 */(function(){var T1="https://xuancongspk4d-cmd.github.io/tieng-1/",T2="https://xuancongspk4d-cmd.github.io/tieng-2/";function map(u){try{if(!u||typeof u!=="string")return u;var x=new URL(u,location.href),k=null;if(x.hostname==="audio.thaycong.com")k=x.pathname.slice(1);else if(x.origin===location.origin&&/^\/audio\//i.test(x.pathname))k=x.pathname.slice(7);if(k===null)return u;var d=decodeURIComponent(k);if(/^(USA1|USA2|USOC|assess)/i.test(d.split("/").pop()))return u;if(d.indexOf("/")<0)return T1+k+x.search;if(d.indexOf("luyen-noi/")===0)return "https://audio.thaycong.com/"+k;return T2+k+x.search;}catch(e){return u;}}window.__duPhongTieng=map;function boc(P){var d=Object.getOwnPropertyDescriptor(P,"src");if(d&&d.set)Object.defineProperty(P,"src",{get:d.get,set:function(v){d.set.call(this,map(v));},configurable:true});}boc(HTMLMediaElement.prototype);boc(HTMLSourceElement.prototype);var sa=Element.prototype.setAttribute;Element.prototype.setAttribute=function(n,v){if((this instanceof HTMLMediaElement||this instanceof HTMLSourceElement)&&String(n).toLowerCase()==="src")v=map(v);return sa.call(this,n,v);};var A=window.Audio;if(A){var N=function(s){return arguments.length?new A(map(s)):new A();};N.prototype=A.prototype;window.Audio=N;}var f=window.fetch;if(f)window.fetch=function(i,o){try{if(typeof i==="string")i=map(i);else if(i instanceof URL)i=map(String(i));else if(typeof Request!=="undefined"&&i instanceof Request){var m=map(i.url);if(m!==i.url)i=new Request(m,i);}}catch(_){}return f.call(this,i,o);};var xo=XMLHttpRequest.prototype.open;XMLHttpRequest.prototype.open=function(m,u){arguments[1]=map(u);return xo.apply(this,arguments);};function quet(){try{var e=document.querySelectorAll("audio[src],source[src],video[src]");for(var i=0;i<e.length;i++){var s=e[i].getAttribute("src"),m=map(s);if(m!==s)sa.call(e[i],"src",m);}}catch(_){}}var n=0,t=setInterval(function(){quet();if(++n>40)clearInterval(t);},500);document.addEventListener("DOMContentLoaded",quet);})();</script><meta name="robots" content="noindex,nofollow"><meta charset="utf-8"><!--VA-LAMNHE-25-09 · trang làm bài nhẹ — SINH TỪ trang học bằng sinh_lam_nhe.py, đừng sửa tay-->
+<script id="VA-HANGCHONOP-09-12">
+/* ==VA-HANGCHONOP-09-12== · HÀNG CHỜ NỘP BÀI KHI SUPABASE / MẠNG HỎNG (thầy 09/12: «làm thêm lớp đó cho khi supabase hỏng»).
+   Bọc window.fetch, CHỈ nhìn POST tới /rest/v1/submissions (bài làm). Gửi hỏng vì MẠNG (fetch ném lỗi) hoặc MÁY CHỦ 5xx / 408 / 429
+   → cất nguyên yêu cầu vào localStorage['hangChoNop'] + báo em «bài đã giữ trên máy, sẽ tự gửi lại».
+   KHÔNG đổi kết quả trả về: mã nộp vẫn nhận đúng lỗi như cũ (vẫn hiện nút nộp lại, sổ lỗi VA-SOLOI vẫn ghi).
+   Tự gửi lại: 4 giây sau khi mở trang · khi có mạng lại (online) · khi quay lại tab · mỗi 60 giây khi còn bài chờ.
+   2xx → xoá khỏi hàng · 4xx (409 trùng, 400 hồ sơ không còn…) → bỏ (gửi lại cũng vô ích) · mạng/5xx → giữ, thử sau. Quá 7 ngày → bỏ.
+   Chống trùng: cùng nội dung (body) chỉ giữ một bản; em bấm nộp lại mà lần ấy vào được → xoá bản đang chờ trùng nội dung.
+   Không giữ: BOARD-… (tín hiệu trên lớp), GAME-…, phiếu bình chọn (poll) — gửi muộn vô nghĩa.
+   Chèn ở VÙNG NGOÀI gói, ngay sau <head>, TRƯỚC mọi lớp bọc fetch khác → thấy body cuối cùng; gửi lại bằng fetch gốc. Nguồn: va_hangchonop.py */
+(function () {
+  var W = window;
+  if (W.__hangChoNop) return; W.__hangChoNop = 1;
+  var goc = W.fetch;
+  if (typeof goc !== 'function') return;
+  var KHOA = 'hangChoNop', TOI_DA = 40, HAN = 7 * 864e5, CO_BAN = 300000;
+  function doc() {
+    try { var a = JSON.parse(W.localStorage.getItem(KHOA) || '[]'); return Array.isArray(a) ? a : []; } catch (_) { return []; }
+  }
+  function luu(a) {
+    try {
+      if (!a.length) W.localStorage.removeItem(KHOA);
+      else W.localStorage.setItem(KHOA, JSON.stringify(a));
+      return true;
+    } catch (_) { return false; }
+  }
+  function laNop(u, o) {
+    try {
+      if (typeof u !== 'string' || !o || typeof o.body !== 'string') return false;
+      if (String(o.method || '').toUpperCase() !== 'POST') return false;
+      return /\/rest\/v1\/submissions(\?|$)/.test(u);
+    } catch (_) { return false; }
+  }
+  function nenGiu(body) {
+    try {
+      var g = JSON.parse(body); if (!g || typeof g !== 'object' || Array.isArray(g)) return false;
+      var ls = String(g.lesson || '');
+      if (/^(BOARD|GAME)-/.test(ls)) return false;
+      var it = g.items;
+      if (Array.isArray(it) && it[0] && (it[0].q === 'poll' || it[0].q === 'here')) return false;
+      return true;
+    } catch (_) { return false; }
+  }
+  function layDau(o) {
+    var h = {}, src = o.headers;
+    try {
+      if (src && typeof src.forEach === 'function' && !Array.isArray(src)) src.forEach(function (v, k) { h[k] = v; });
+      else if (Array.isArray(src)) src.forEach(function (p) { h[p[0]] = p[1]; });
+      else if (src) for (var k in src) if (Object.prototype.hasOwnProperty.call(src, k)) h[k] = src[k];
+    } catch (_) {}
+    return h;
+  }
+  function loiTam(st) { return st >= 500 || st === 408 || st === 429; }
+  var hop = null, hen = 0;
+  function bao(chu, mau) {
+    try {
+      var D = W.document; if (!D || !D.body) return;
+      if (!hop) {
+        hop = D.createElement('div'); hop.id = 'hangChoNopBao';
+        hop.style.cssText = 'position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:2147482000;max-width:92vw;'
+          + 'box-sizing:border-box;padding:12px 16px;border-radius:12px;font:600 15px/1.4 system-ui,sans-serif;'
+          + 'box-shadow:0 6px 24px rgba(0,0,0,.35);text-align:center;';
+        D.body.appendChild(hop);
+      }
+      hop.style.background = mau || '#7a4b00'; hop.style.color = '#fff'; hop.textContent = chu; hop.style.display = 'block';
+      clearTimeout(hen); hen = setTimeout(function () { if (hop) hop.style.display = 'none'; }, 9000);
+    } catch (_) {}
+  }
+  function giu(u, o) {
+    var a = doc(), b = o.body;
+    if (b.length > CO_BAN) return false;
+    for (var i = 0; i < a.length; i++) if (a[i].b === b) return true;
+    a.push({ luc: Date.now(), u: u, h: layDau(o), b: b, n: 0 });
+    while (a.length > TOI_DA) a.shift();
+    return luu(a);
+  }
+  function boTrung(b) {
+    var a = doc(), c = a.filter(function (x) { return x.b !== b; });
+    if (c.length !== a.length) luu(c);
+  }
+  var dangGui = false;
+  function guiLai() {
+    if (dangGui) return;
+    var a = doc(); if (!a.length) return;
+    var bay = Date.now();
+    a = a.filter(function (x) { return x && x.u && typeof x.b === 'string' && bay - (x.luc || 0) < HAN; });
+    luu(a);
+    var x = null;
+    for (var i = 0; i < a.length; i++) if (!a[i].dang || bay - a[i].dang > 30000) { x = a[i]; break; }
+    if (!x) return;
+    x.dang = bay; luu(a);
+    dangGui = true;
+    var xong = function (bo) {
+      dangGui = false;
+      var c = doc(), con = [];
+      for (var j = 0; j < c.length; j++) {
+        if (c[j].b === x.b) { if (!bo) { c[j].dang = 0; c[j].n = (c[j].n || 0) + 1; con.push(c[j]); } }
+        else con.push(c[j]);
+      }
+      luu(con);
+      if (bo === 'ok') {
+        if (!con.length) bao('✅ Đã gửi xong bài đang chờ lên máy chủ.', '#1f6b3a');
+        setTimeout(guiLai, 300);
+      }
+    };
+    try {
+      goc.call(W, x.u, { method: 'POST', headers: x.h, body: x.b }).then(function (r) {
+        var st = (r && r.status) || 0;
+        if (r && r.ok) xong('ok');
+        else if (st && !loiTam(st)) xong('bo');
+        else xong(false);
+      }, function () { xong(false); });
+    } catch (_) { xong(false); }
+  }
+  W.fetch = function (u, o) {
+    var nop = laNop(u, o);
+    var p = goc.apply(this, arguments);
+    if (!nop) return p;
+    var b = o.body;
+    return p.then(function (r) {
+      try {
+        if (r && r.ok) boTrung(b);
+        else if (r && loiTam(r.status) && nenGiu(b) && giu(u, o))
+          bao('📶 Máy chủ đang trục trặc — bài của em đã được GIỮ TRÊN MÁY và sẽ tự gửi lại. Đừng xoá dữ liệu trình duyệt nhé.');
+      } catch (_) {}
+      return r;
+    }, function (e) {
+      try {
+        if (nenGiu(b) && giu(u, o))
+          bao('📶 Mạng đang trục trặc — bài của em đã được GIỮ TRÊN MÁY và sẽ tự gửi lại khi có mạng.');
+      } catch (_) {}
+      throw e;
+    });
+  };
+  W.fetch.__daBocHangCho = 1;
+  W.__hangChoNopXem = function () { return doc(); };
+  W.__hangChoNopGui = guiLai;
+  try {
+    setTimeout(guiLai, 4000);
+    setInterval(function () { if (doc().length) guiLai(); }, 60000);
+    W.addEventListener('online', function () { setTimeout(guiLai, 1500); });
+    W.document.addEventListener('visibilitychange', function () { if (!W.document.hidden) setTimeout(guiLai, 1000); });
+  } catch (_) {}
+})();
+</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>A2 RW Ch7 L2 · Making Comparisons · làm bài</title>
 <style>
@@ -63,53 +208,51 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <h1>A2 RW Ch7 L2 · Making Comparisons</h1>
 <div class="vi">Trang này dùng khi trang học trên máy không mở được. Số câu giống hệt trang học. Làm xong phần nào bấm «📤 Nộp phần này» — biết điểm ngay.</div>
 <div id="vao"></div>
-<section class="phan" data-si="8" data-p="1">
-<div class="phead"><span class="pso">Phần 1/6</span> · Model A · Organic or Conventional? · câu 1–3</div>
+<section class="phan" data-si="7" data-p="1">
+<div class="phead"><span class="pso">Phần 1/8</span> · Grammar C · dairy farmers vs ranchers · câu 1–3</div>
 <details class="hoc"><summary>📘 Học trước khi làm · Skill · Making comparisons</summary><div class="kick"><span class="dot"></span>Writing skill</div>
-  <h2>Making comparisons ✍️</h2>
-<div class="vi">Cách viết câu so sánh cho rõ ý.</div>
-  <div class="grid twocol">
-    <div class="card">
-      <div class="big">✅ Express similarities</div>
-      <div class="sub">
-        <b>Both</b> X and Y … → <i>Both dairy farmers and cattle farmers work with cows.</i><br>
-        <b>Like</b> X, Y … → <i>Like animal science, horticulture is an area of sustainable agriculture.</i><br>
-        X … <b>Similarly,</b> Y … → <i>Fatty acids are good for the heart. Similarly, antioxidants clear the blood of toxins.</i>
-      </div>
-    </div>
-    <div class="card">
-      <div class="big">🔀 Express differences</div>
-      <div class="sub">
-        <b>Unlike</b> X, Y … → <i>Unlike store-bought vegetables, farmers' market vegetables are fresh.</i><br>
-        X … <b>However / But,</b> Y … &nbsp;·&nbsp; X … <b>On the other hand,</b> Y …<br>
-        <b>While</b> X … , Y … → <i>While horticulturists study plant life, animal scientists study animal life.</i>
-      </div>
-    </div>
+  <h2>Making comparisons ⚖</h2>
+  <div class="vi">Giống nhau · khác nhau · kết bằng ý kiến của em.</div>
+  <div class="card"><div class="sub">To compare in a paragraph: show what is <b>the same</b> (<i>Both · Like · Similarly</i>) and what is <b>different</b> (<i>Unlike · While · However</i>). End with your opinion.</div></div></details>
+<div class="cham"><div class="kick k-amber"><span class="dot"></span>Game 3 · build the sentence</div>
+  <h2>Dairy farmers vs ranchers</h2>
+<div class="vi">Dựa vào sơ đồ Venn, chọn vế đúng để hoàn thành câu.</div>
+  <div class="grid">
+    <div class="card"><div class="big">Dairy Farmers</div><div class="sub">raise cows for <b>milk</b> · must milk cows a few times a day · cows kept in fields close to barns</div></div>
+    <div class="card"><div class="big">Both</div><div class="sub">work with cows · must feed, water, care for cows · use farm equipment like tractors · have barns</div></div>
+    <div class="card"><div class="big">Ranchers</div><div class="sub">raise cows for <b>meat</b> · cows may graze over a lot of land · their farm is called a <b>ranch</b></div></div>
   </div>
-  <div class="grid twocol">
-    <div class="card"><div class="big">📌 Point-by-Point</div><div class="sub">Both things compared <b>back-to-back, in the SAME paragraph</b>.</div></div>
-    <div class="card"><div class="big">🧱 Block (Subject-by-Subject)</div><div class="sub">Each idea gets <b>its OWN paragraph</b>.</div></div>
-  </div></details>
+  <div class="grid">
+    <div class="qitem cols" data-qn="24"><div class="qline"><span class="qno">1</span><b>Like</b> ranchers, dairy farmers ___.</div><div class="opts"><div class="qopt" data-q="c2">let cows graze over a lot of land</div><div class="qopt" data-q="c2" data-ok="">use farm equipment like tractors</div><div class="qopt" data-q="c2">call their farm a ranch</div></div></div>
+    <div class="qitem cols" data-qn="25"><div class="qline"><span class="qno">2</span><b>Unlike</b> ranchers, dairy farmers ___.</div><div class="opts"><div class="qopt" data-q="c3">have barns</div><div class="qopt" data-q="c3" data-ok="">must milk cows a few times a day</div><div class="qopt" data-q="c3">must feed and water cows</div></div></div>
+    <div class="qitem cols" data-qn="26"><div class="qline"><span class="qno">3</span><b>While</b> dairy farmers raise cows for milk, ranchers ___.</div><div class="opts"><div class="qopt" data-q="c4">keep cows close to barns</div><div class="qopt" data-q="c4" data-ok="">raise cows for meat</div><div class="qopt" data-q="c4">work with tractors</div></div></div>
+  </div></div>
+<div class="ket"></div>
+<div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
+</section>
+<section class="phan" data-si="8" data-p="2">
+<div class="phead"><span class="pso">Phần 2/8</span> · Model A · Organic or Conventional? · câu 4–6</div>
+
 <div class="cham"><div class="rws-body">
     <div class="rws-left">
       <div class="rhead">Model · Organic or Conventional?</div>
       <div class="rtext"><div class="card"><div class="big">Venn diagram</div><div><b>Organic only:</b> grown without chemicals · more expensive · more nutritious · more fatty acids &amp; antioxidants<br> <b>Both:</b> necessary for survival · costs money · grown on farms and sold to consumers<br> <b>Conventional only:</b> grown with chemicals · cheaper · less nutritious · fewer fatty acids &amp; antioxidants</div></div><p class="rp" data-p="1"><span class="pn">1</span><span><span class="rs">Is organic food healthier than conventionally grown food?</span> <span class="rs">Organic food is grown without dangerous chemicals, while conventional food is produced with chemical pesticides.</span> <span class="rs">Unlike a lot of conventional food, most organic food is expensive.</span> <span class="rs">However, recent research shows organic food is also more nutritious.</span> <span class="rs">A study by the <i>British Journal of Nutrition</i> shows organic dairy and meat contains more omega-3 fatty acids, which help reduce heart disease.</span> <span class="rs">Similarly, another study showed organic crops have more antioxidants.</span> <span class="rs">Some critics say the extra <b class="rw" data-nghia="something in food that plants or animals need">nutrients</b> are too small to matter, so it's not worth the money.</span> <span class="rs">On the other hand, supporters believe the extra costs are worth the health benefits.</span> <span class="rs">In the end, consumers must choose for themselves.</span></span></p></div>
     </div>
     <div class="rws-right">
-      <div class="rhead">Questions 1–3</div>
+      <div class="rhead">Questions 4–6</div>
 <div class="vi">Bài mẫu point-by-point — đọc, tự gạch chân các từ so sánh, rồi trả lời ba câu. 🔑 chấm điểm.</div><div class="rqs">
       <div class="qgroup">
-        <div class="qhead">Questions 1–3 · Multiple choice</div>
+        <div class="qhead">Questions 4–6 · Multiple choice</div>
         <span class="qrule">Choose the correct letter, <b>A</b>, <b>B</b> or <b>C</b></span>
-        <div class="qitem" data-qn="10"><div class="qt"><span class="qno">1</span>The study by the <i>British Journal of Nutrition</i> says organic dairy and meat contain more ___ .</div>
+        <div class="qitem" data-qn="10"><div class="qt"><span class="qno">4</span>The study by the <i>British Journal of Nutrition</i> says organic dairy and meat contain more ___ .</div>
           <div class="qopt" data-q="o4">A · antioxidants</div>
           <div class="qopt" data-q="o4">B · chemical pesticides</div>
           <div class="qopt" data-q="o4" data-ok="">C · omega-3 fatty acids</div></div>
-        <div class="qitem" data-qn="9"><div class="qt"><span class="qno">2</span>What do some critics say about organic food?</div>
+        <div class="qitem" data-qn="9"><div class="qt"><span class="qno">5</span>What do some critics say about organic food?</div>
           <div class="qopt" data-q="o3">A · It is grown with dangerous chemical pesticides.</div>
           <div class="qopt" data-q="o3" data-ok="">B · Its extra nutrients are too small to matter.</div>
           <div class="qopt" data-q="o3">C · It is cheaper than most conventional food.</div></div>
-        <div class="qitem" data-qn="11"><div class="qt"><span class="qno">3</span>The last sentence says that ___ .</div>
+        <div class="qitem" data-qn="11"><div class="qt"><span class="qno">6</span>The last sentence says that ___ .</div>
           <div class="qopt" data-q="o5" data-ok="">A · consumers must choose for themselves</div>
           <div class="qopt" data-q="o5">B · organic food is always better</div>
           <div class="qopt" data-q="o5">C · organic food is not worth the extra money</div></div>
@@ -122,8 +265,8 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
-<section class="phan" data-si="10" data-p="2">
-<div class="phead"><span class="pso">Phần 2/6</span> · Grammar A · which superlative? · câu 4–7</div>
+<section class="phan" data-si="10" data-p="3">
+<div class="phead"><span class="pso">Phần 3/8</span> · Grammar A · which superlative? · câu 7–9</div>
 <details class="hoc"><summary>📘 Học trước khi làm · Grammar · superlative adjectives</summary><div class="kick k-lav"><span class="dot"></span>Grammar for writing</div>
   <h2>The superlative form 🧩</h2>
   <div class="vi">So sánh nhất (từ 3 thứ trở lên): the -est hoặc the most.</div>
@@ -139,17 +282,16 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
   <h2>Complete the sentence</h2>
 <div class="vi">Bài tập ngữ pháp: chọn dạng đúng.</div>
   <div class="grid">
-    <div class="qitem cols" data-qn="12"><div class="qline"><span class="qno">4</span>Farmers are some of ___ (<b>busy</b>) people in the world.</div><div class="opts"><div class="qopt" data-q="a1">the busyest</div><div class="qopt" data-q="a1" data-ok="">the busiest</div><div class="qopt" data-q="a1">the busier</div></div></div>
-    <div class="qitem cols" data-qn="13"><div class="qline"><span class="qno">5</span>Historians believe one of ___ (<b>important</b>) steps in human development was learning to raise plants and animals.</div><div class="opts"><div class="qopt" data-q="a2">the importantest</div><div class="qopt" data-q="a2" data-ok="">the most important</div><div class="qopt" data-q="a2">the more important</div></div></div>
+    <div class="qitem cols" data-qn="12"><div class="qline"><span class="qno">7</span>Farmers are some of ___ (<b>busy</b>) people in the world.</div><div class="opts"><div class="qopt" data-q="a1">the busyest</div><div class="qopt" data-q="a1" data-ok="">the busiest</div><div class="qopt" data-q="a1">the busier</div></div></div>
+    <div class="qitem cols" data-qn="13"><div class="qline"><span class="qno">8</span>Historians believe one of ___ (<b>important</b>) steps in human development was learning to raise plants and animals.</div><div class="opts"><div class="qopt" data-q="a2">the importantest</div><div class="qopt" data-q="a2" data-ok="">the most important</div><div class="qopt" data-q="a2">the more important</div></div></div>
     <div class="sub">💬 Say it (no points): These humans stayed in one place, which was ___ (<b>good</b>) way to grow food.  </div>
-    <div class="qitem cols" data-qn="15"><div class="qline"><span class="qno">6</span>Inside the 23,000-year-old hut was ___ (<b>large</b>) collection of seeds from that time period.</div><div class="opts"><div class="qopt" data-q="a4" data-ok="">the largest</div><div class="qopt" data-q="a4">the most large</div><div class="qopt" data-q="a4">the larger</div></div></div>
-    <div class="qitem cols" data-qn="16"><div class="qline"><span class="qno">7</span>It was discovered in 1989 when the lake was at ___ (<b>low</b>) level in years.</div><div class="opts"><div class="qopt" data-q="a5">the most low</div><div class="qopt" data-q="a5" data-ok="">the lowest</div><div class="qopt" data-q="a5">the lower</div></div></div>
+    <div class="qitem cols" data-qn="15"><div class="qline"><span class="qno">9</span>Inside the 23,000-year-old hut was ___ (<b>large</b>) collection of seeds from that time period.</div><div class="opts"><div class="qopt" data-q="a4" data-ok="">the largest</div><div class="qopt" data-q="a4">the most large</div><div class="qopt" data-q="a4">the larger</div></div></div>
   </div></div>
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
-<section class="phan" data-si="11" data-p="3">
-<div class="phead"><span class="pso">Phần 3/6</span> · Grammar B2 · the right superlative · câu 8–10</div>
+<section class="phan" data-si="11" data-p="4">
+<div class="phead"><span class="pso">Phần 4/8</span> · Grammar B2 · the right superlative · câu 10–12</div>
 
 <div class="cham"><div class="kick k-sky"><span class="dot"></span>Game 2 · complete the superlatives</div>
   <h2>A Farming Life — complete the superlatives</h2>
@@ -161,34 +303,72 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
     <div></div>
   </div>
   <div class="grid">
-    <div class="crow" data-qn="19"><span class="qno">8</span>…In addition, farmers have to go to bed and get up <select class="gap" data-a="the earliest"><option value="">— choose —</option><option value="the most early">the most early</option><option value="the earliest">the earliest</option><option value="the earlyest">the earlyest</option></select> of anyone I know.</div>
-    <div class="crow" data-qn="20"><span class="qno">9</span>…However, farmers are also <select class="gap" data-a="some of the healthiest"><option value="">— choose —</option><option value="some of the healthyest">some of the healthyest</option><option value="some of the most healthiest">some of the most healthiest</option><option value="some of the healthiest">some of the healthiest</option></select> people I know.</div>
-    <div class="crow" data-qn="21"><span class="qno">10</span>…Farming is not <select class="gap" data-a="the highest-paying"><option value="">— choose —</option><option value="the highest-paying">the highest-paying</option><option value="the higher-paying">the higher-paying</option><option value="the most highest-paying">the most highest-paying</option></select> job in the world.</div>
+    <div class="crow" data-qn="19"><span class="qno">10</span>…In addition, farmers have to go to bed and get up <select class="gap" data-a="the earliest"><option value="">— choose —</option><option value="the most early">the most early</option><option value="the earliest">the earliest</option><option value="the earlyest">the earlyest</option></select> of anyone I know.</div>
+    <div class="crow" data-qn="20"><span class="qno">11</span>…However, farmers are also <select class="gap" data-a="some of the healthiest"><option value="">— choose —</option><option value="some of the healthyest">some of the healthyest</option><option value="some of the most healthiest">some of the most healthiest</option><option value="some of the healthiest">some of the healthiest</option></select> people I know.</div>
+    <div class="crow" data-qn="21"><span class="qno">12</span>…Farming is not <select class="gap" data-a="the highest-paying"><option value="">— choose —</option><option value="the highest-paying">the highest-paying</option><option value="the higher-paying">the higher-paying</option><option value="the most highest-paying">the most highest-paying</option></select> job in the world.</div>
   </div></div>
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
-<section class="phan" data-si="12" data-p="4">
-<div class="phead"><span class="pso">Phần 4/6</span> · Grammar C · dairy farmers vs ranchers · câu 11–13</div>
-
-<div class="cham"><div class="kick k-amber"><span class="dot"></span>Game 3 · build the sentence</div>
-  <h2>Dairy farmers vs ranchers</h2>
-<div class="vi">Dựa vào sơ đồ Venn, chọn vế đúng để hoàn thành câu.</div>
+<section class="phan" data-si="18" data-p="5" id="extra">
+<div class="phead"><span class="pso">Phần 5/8 · EXTRA</span> · 🔎 Word Hunt · Round 1 · câu 13–17</div>
+<details class="hoc"><summary>📘 Học trước khi làm · 🗺 Plan + write</summary><div class="kick k-green"><span class="dot"></span>✍️ Write · compare / contrast</div>
+  <h2>Eating in, eating out, or take-out?</h2>
+<div class="vi">Ở lớp: lập bảng T-chart rồi viết MỘT câu. Đoạn văn làm ở nhà.</div>
   <div class="grid">
-    <div class="card"><div class="big">Dairy Farmers</div><div class="sub">raise cows for <b>milk</b> · must milk cows a few times a day · cows kept in fields close to barns</div></div>
-    <div class="card"><div class="big">Both</div><div class="sub">work with cows · must feed, water, care for cows · use farm equipment like tractors · have barns</div></div>
-    <div class="card"><div class="big">Ranchers</div><div class="sub">raise cows for <b>meat</b> · cows may graze over a lot of land · their farm is called a <b>ranch</b></div></div>
+    <div class="card">
+      <div class="big">1 · Venn — same in the middle, different on the sides</div>
+      <div class="sub">
+        <b>Cooking at home</b> — pros? cons?<br>
+        <b>Eating out</b> — pros? cons?<br>
+        <b>Getting take-out</b> — pros? cons?<br>
+        <i>Example: organic food → pro: is healthy · con: can be expensive</i>
+      </div>
+    </div>
+    <div class="card">
+      <div class="big">2 · Write TWO sentences now</div>
+      <div class="sub">
+        • Look at your T-chart as you write<br>
+        • Use compare and contrast language<br>
+        • Choose <b>point-by-point</b> or <b>block</b><br>
+        • Use <b>superlatives</b>
+      </div>
+      <div class="sub">Organic, conventional, and home-grown foods can all taste good. The most important thing is …</div>
+      <div class="wcount"><span class="n">0</span><span class="tgt">/ 15–45 words</span></div>
+    </div>
   </div>
+  <div class="note">
+    <div class="notehead">📝 Notes for discussion · not graded</div>
+    <div class="sub">Where do you prefer to eat? Why? &nbsp;·&nbsp; Which organizational pattern did you use — point-by-point or block? Why?</div>
+  </div>
+  <div class="sub">✅ <b>Proofread:</b> indent the paragraph · capital letter at the start of each sentence · correct end punctuation · clear organization · compare and contrast language · <b>superlatives</b>.</div></details><details class="hoc"><summary>📘 Học trước khi làm · ✍ Read – correct – rewrite</summary><div class="kick k-green"><span class="dot"></span>✍ Read – correct – rewrite</div>
+  <h2>Check your two sentences ✅</h2>
+  <div class="vi">Đọc nhỏ hai câu, kiểm 4 ô, sửa MỘT chỗ, đọc lại. Câu đúng, rõ thì không tìm lỗi cho đủ bước.</div>
+  <div class="card"><div class="sub">1 · Read your sentences quietly.<br>2 · Check: ☐ one sentence shows the same ☐ one shows a difference ☐ one superlative in the right form ☐ capital letter + full stop<br>3 · Fix one thing.<br>4 · Read it again.</div></div></details>
+<div class="cham"><div class="kick k-sky"><span class="dot"></span>🎮 Game cuối buổi · Word Hunt · Round 1</div>
+  <h2>Find it fast 🔎</h2>
+<div class="vi">Mỗi lần một từ — chạm thật nhanh đúng từ ấy trong đoạn văn ⏱.</div>
+  <div class="dictBar"><span class="dictSo">Câu tiếp: 1/5</span><span class="dictDem"></span></div>
+  <div class="dictGhi">📌 Bắt buộc ở nhà (5 từ) — mỗi lần một từ: chạm đúng từ ấy trong đoạn văn. Xong cả 5 thì bấm 📤 Nộp bài.</div>
+  <div class="whCho"></div>
   <div class="grid">
-    <div class="qitem cols" data-qn="24"><div class="qline"><span class="qno">11</span><b>Like</b> ranchers, dairy farmers ___.</div><div class="opts"><div class="qopt" data-q="c2">let cows graze over a lot of land</div><div class="qopt" data-q="c2" data-ok="">use farm equipment like tractors</div><div class="qopt" data-q="c2">call their farm a ranch</div></div></div>
-    <div class="qitem cols" data-qn="25"><div class="qline"><span class="qno">12</span><b>Unlike</b> ranchers, dairy farmers ___.</div><div class="opts"><div class="qopt" data-q="c3">have barns</div><div class="qopt" data-q="c3" data-ok="">must milk cows a few times a day</div><div class="qopt" data-q="c3">must feed and water cows</div></div></div>
-    <div class="qitem cols" data-qn="26"><div class="qline"><span class="qno">13</span><b>While</b> dairy farmers raise cows for milk, ranchers ___.</div><div class="opts"><div class="qopt" data-q="c4">keep cows close to barns</div><div class="qopt" data-q="c4" data-ok="">raise cows for meat</div><div class="qopt" data-q="c4">work with tractors</div></div></div>
-  </div></div>
+    <div class="crow dictRow" data-qn="120" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">13</span></span>Find: <b class="whDich">illness</b> <input class="gap" data-a="illness" readonly></div>
+    <div class="crow dictRow" data-qn="121" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">14</span></span>Find: <b class="whDich">demand</b> <input class="gap" data-a="demand" readonly></div>
+    <div class="crow dictRow" data-qn="122" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">15</span></span>Find: <b class="whDich">water supply</b> <input class="gap" data-a="water supply" readonly></div>
+    <div class="crow dictRow" data-qn="123" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">16</span></span>Find: <b class="whDich">British Journal of Nutrition</b> <input class="gap" data-a="British Journal of Nutrition" readonly></div>
+    <div class="crow dictRow" data-qn="124" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">17</span></span>Find: <b class="whDich">Brazil</b> <input class="gap" data-a="Brazil" readonly></div>
+  </div>
+  <div class="whBao"></div>
+    <div class="whDoan" data-qn="120"><p><span class="wh">More</span> <span class="wh">food</span> <span class="wh">at</span> <span class="wh">a</span> <span class="wh">lower</span> <span class="wh">price</span> <span class="wh">sounds</span> <span class="wh">good,</span> <span class="wh">but</span> <span class="wh">many</span> <span class="wh">believe</span> <span class="wh">that</span> <span class="wh">these</span> <span class="wh">kinds</span> <span class="wh">of</span> <span class="wh">industrialized</span> <span class="wh">farming</span> <span class="wh">practices</span> <span class="wh">are</span> <span class="wh">more</span> <span class="wh">harmful</span> <span class="wh">than</span> <span class="wh">helpful.</span> <span class="wh">This</span> <span class="wh">fertilizer,</span> <span class="wh">for</span> <span class="wh">example,</span> <span class="wh">causes</span> <span class="wh">pollution</span> <span class="wh">and</span> <span class="wh">leads</span> <span class="wh">to</span> <span class="wh">global</span> <span class="wh">warming.</span> <span class="wh">In</span> <span class="wh">addition,</span> <span class="wh">planting</span> <span class="wh">the</span> <span class="wh">same</span> <span class="wh">crop</span> <span class="wh">year</span> <span class="wh">after</span> <span class="wh">year</span> <span class="wh">harms</span> <span class="wh">the</span> <span class="wh">soil.</span> <span class="wh">Also,</span> <span class="wh">large</span> <span class="wh">animal</span> <span class="wh">farms</span> <span class="wh">produce</span> <span class="wh">a</span> <span class="wh">lot</span> <span class="wh">of</span> <span class="wh">waste,</span> <span class="wh">which</span> <span class="wh">can</span> <span class="wh">make</span> <span class="wh">the</span> <span class="wh">water</span> <span class="wh">supply</span> <span class="wh">dangerous</span> <span class="wh">to</span> <span class="wh">drink.</span> <span class="wh">Critics</span> <span class="wh">also</span> <span class="wh">say</span> <span class="wh">the</span> <span class="wh">animals'</span> <span class="wh">living</span> <span class="wh">conditions</span> <span class="wh">are</span> <span class="wh">bad.</span> <span class="wh">Finally,</span> <span class="wh">some</span> <span class="wh">believe</span> <span class="wh">antibiotics</span> <span class="wh">can</span> <span class="wh">cause</span> <span class="wh">illness</span> <span class="wh">or</span> <span class="wh">even</span> <span class="wh">death</span> <span class="wh">in</span> <span class="wh">both</span> <span class="wh">animals</span> <span class="wh">and</span> <span class="wh">humans.</span></p></div>
+    <div class="whDoan" data-qn="121"><p><span class="wh">This</span> <span class="wh">fertilizer,</span> <span class="wh">for</span> <span class="wh">example,</span> <span class="wh">causes</span> <span class="wh">pollution</span> <span class="wh">and</span> <span class="wh">leads</span> <span class="wh">to</span> <span class="wh">global</span> <span class="wh">warming.</span> <span class="wh">In</span> <span class="wh">addition,</span> <span class="wh">planting</span> <span class="wh">the</span> <span class="wh">same</span> <span class="wh">crop</span> <span class="wh">year</span> <span class="wh">after</span> <span class="wh">year</span> <span class="wh">harms</span> <span class="wh">the</span> <span class="wh">soil.</span> <span class="wh">Also,</span> <span class="wh">large</span> <span class="wh">animal</span> <span class="wh">farms</span> <span class="wh">produce</span> <span class="wh">a</span> <span class="wh">lot</span> <span class="wh">of</span> <span class="wh">waste,</span> <span class="wh">which</span> <span class="wh">can</span> <span class="wh">make</span> <span class="wh">the</span> <span class="wh">water</span> <span class="wh">supply</span> <span class="wh">dangerous</span> <span class="wh">to</span> <span class="wh">drink.</span> <span class="wh">Critics</span> <span class="wh">also</span> <span class="wh">say</span> <span class="wh">the</span> <span class="wh">animals'</span> <span class="wh">living</span> <span class="wh">conditions</span> <span class="wh">are</span> <span class="wh">bad.</span> <span class="wh">Finally,</span> <span class="wh">some</span> <span class="wh">believe</span> <span class="wh">antibiotics</span> <span class="wh">can</span> <span class="wh">cause</span> <span class="wh">illness</span> <span class="wh">or</span> <span class="wh">even</span> <span class="wh">death</span> <span class="wh">in</span> <span class="wh">both</span> <span class="wh">animals</span> <span class="wh">and</span> <span class="wh">humans.</span> <span class="wh">As</span> <span class="wh">the</span> <span class="wh">world</span> <span class="wh">population</span> <span class="wh">grows,</span> <span class="wh">the</span> <span class="wh">demand</span> <span class="wh">for</span> <span class="wh">food</span> <span class="wh">will,</span> <span class="wh">too.</span></p></div>
+    <div class="whDoan" data-qn="122"><p><span class="wh">Not</span> <span class="wh">everyone</span> <span class="wh">agrees.</span> <span class="wh">More</span> <span class="wh">food</span> <span class="wh">at</span> <span class="wh">a</span> <span class="wh">lower</span> <span class="wh">price</span> <span class="wh">sounds</span> <span class="wh">good,</span> <span class="wh">but</span> <span class="wh">many</span> <span class="wh">believe</span> <span class="wh">that</span> <span class="wh">these</span> <span class="wh">kinds</span> <span class="wh">of</span> <span class="wh">industrialized</span> <span class="wh">farming</span> <span class="wh">practices</span> <span class="wh">are</span> <span class="wh">more</span> <span class="wh">harmful</span> <span class="wh">than</span> <span class="wh">helpful.</span> <span class="wh">This</span> <span class="wh">fertilizer,</span> <span class="wh">for</span> <span class="wh">example,</span> <span class="wh">causes</span> <span class="wh">pollution</span> <span class="wh">and</span> <span class="wh">leads</span> <span class="wh">to</span> <span class="wh">global</span> <span class="wh">warming.</span> <span class="wh">In</span> <span class="wh">addition,</span> <span class="wh">planting</span> <span class="wh">the</span> <span class="wh">same</span> <span class="wh">crop</span> <span class="wh">year</span> <span class="wh">after</span> <span class="wh">year</span> <span class="wh">harms</span> <span class="wh">the</span> <span class="wh">soil.</span> <span class="wh">Also,</span> <span class="wh">large</span> <span class="wh">animal</span> <span class="wh">farms</span> <span class="wh">produce</span> <span class="wh">a</span> <span class="wh">lot</span> <span class="wh">of</span> <span class="wh">waste,</span> <span class="wh">which</span> <span class="wh">can</span> <span class="wh">make</span> <span class="wh">the</span> <span class="wh">water supply</span> <span class="wh">dangerous</span> <span class="wh">to</span> <span class="wh">drink.</span> <span class="wh">Critics</span> <span class="wh">also</span> <span class="wh">say</span> <span class="wh">the</span> <span class="wh">animals'</span> <span class="wh">living</span> <span class="wh">conditions</span> <span class="wh">are</span> <span class="wh">bad.</span> <span class="wh">Finally,</span> <span class="wh">some</span> <span class="wh">believe</span> <span class="wh">antibiotics</span> <span class="wh">can</span> <span class="wh">cause</span> <span class="wh">illness</span> <span class="wh">or</span> <span class="wh">even</span> <span class="wh">death</span> <span class="wh">in</span> <span class="wh">both</span> <span class="wh">animals</span> <span class="wh">and</span> <span class="wh">humans.</span></p></div>
+    <div class="whDoan" data-qn="123"><p><span class="wh">Unlike</span> <span class="wh">a</span> <span class="wh">lot</span> <span class="wh">of</span> <span class="wh">conventional</span> <span class="wh">food,</span> <span class="wh">most</span> <span class="wh">organic</span> <span class="wh">food</span> <span class="wh">is</span> <span class="wh">expensive.</span> <span class="wh">However,</span> <span class="wh">recent</span> <span class="wh">research</span> <span class="wh">shows</span> <span class="wh">organic</span> <span class="wh">food</span> <span class="wh">is</span> <span class="wh">also</span> <span class="wh">more</span> <span class="wh">nutritious.</span> <span class="wh">A</span> <span class="wh">study</span> <span class="wh">by</span> <span class="wh">the</span> <span class="wh">British Journal of Nutrition</span> <span class="wh">shows</span> <span class="wh">organic</span> <span class="wh">dairy</span> <span class="wh">and</span> <span class="wh">meat</span> <span class="wh">contains</span> <span class="wh">more</span> <span class="wh">omega-3</span> <span class="wh">fatty</span> <span class="wh">acids,</span> <span class="wh">which</span> <span class="wh">help</span> <span class="wh">reduce</span> <span class="wh">heart</span> <span class="wh">disease.</span> <span class="wh">Similarly,</span> <span class="wh">another</span> <span class="wh">study</span> <span class="wh">showed</span> <span class="wh">organic</span> <span class="wh">crops</span> <span class="wh">have</span> <span class="wh">more</span> <span class="wh">antioxidants.</span> <span class="wh">Some</span> <span class="wh">critics</span> <span class="wh">say</span> <span class="wh">the</span> <span class="wh">extra</span> <span class="wh">nutrients</span> <span class="wh">are</span> <span class="wh">too</span> <span class="wh">small</span> <span class="wh">to</span> <span class="wh">matter,</span> <span class="wh">so</span> <span class="wh">it's</span> <span class="wh">not</span> <span class="wh">worth</span> <span class="wh">the</span> <span class="wh">money.</span> <span class="wh">On</span> <span class="wh">the</span> <span class="wh">other</span> <span class="wh">hand,</span> <span class="wh">supporters</span> <span class="wh">believe</span> <span class="wh">the</span> <span class="wh">extra</span> <span class="wh">costs</span> <span class="wh">are</span> <span class="wh">worth</span> <span class="wh">the</span> <span class="wh">health</span> <span class="wh">benefits.</span> <span class="wh">In</span> <span class="wh">the</span> <span class="wh">end,</span> <span class="wh">consumers</span> <span class="wh">must</span> <span class="wh">choose</span> <span class="wh">for</span> <span class="wh">themselves.</span></p></div>
+    <div class="whDoan" data-qn="124"><p><span class="wh">In</span> <span class="wh">Brazil,</span> <span class="wh">the</span> <span class="wh">Bom</span> <span class="wh">Futuro</span> <span class="wh">Farm</span> <span class="wh">is</span> <span class="wh">the</span> <span class="wh">largest</span> <span class="wh">producer</span> <span class="wh">of</span> <span class="wh">soybeans</span> <span class="wh">in</span> <span class="wh">the</span> <span class="wh">world,</span> <span class="wh">producing</span> <span class="wh">950,000</span> <span class="wh">metric</span> <span class="wh">tons</span> <span class="wh">(1</span> <span class="wh">million</span> <span class="wh">US</span> <span class="wh">tons)</span> <span class="wh">in</span> <span class="wh">2017.</span> <span class="wh">Similarly,</span> <span class="wh">in</span> <span class="wh">China,</span> <span class="wh">the</span> <span class="wh">Mudanjiang</span> <span class="wh">City</span> <span class="wh">Mega</span> <span class="wh">Farm</span> <span class="wh">is</span> <span class="wh">the</span> <span class="wh">biggest</span> <span class="wh">dairy</span> <span class="wh">farm</span> <span class="wh">in</span> <span class="wh">the</span> <span class="wh">world,</span> <span class="wh">producing</span> <span class="wh">800</span> <span class="wh">million</span> <span class="wh">liters</span> <span class="wh">(211</span> <span class="wh">million</span> <span class="wh">gal.)</span> <span class="wh">of</span> <span class="wh">milk</span> <span class="wh">each</span> <span class="wh">year.</span> <span class="wh">Their</span> <span class="wh">secret?</span> <span class="wh">Chemical</span> <span class="wh">fertilizers</span> <span class="wh">and</span> <span class="wh">antibiotics</span> <span class="wh">for</span> <span class="wh">animals.</span> <span class="wh">Since</span> <span class="wh">its</span> <span class="wh">introduction,</span> <span class="wh">chemical</span> <span class="wh">fertilizer</span> <span class="wh">has</span> <span class="wh">forever</span> <span class="wh">changed</span> <span class="wh">the</span> <span class="wh">way</span> <span class="wh">farmers</span> <span class="wh">grow</span> <span class="wh">crops.</span> <span class="wh">In</span> <span class="wh">the</span> <span class="wh">past,</span> <span class="wh">farmers</span> <span class="wh">planted</span> <span class="wh">a</span> <span class="wh">crop</span> <span class="wh">for</span> <span class="wh">a</span> <span class="wh">year</span> <span class="wh">or</span> <span class="wh">two</span> <span class="wh">but</span> <span class="wh">then</span> <span class="wh">waited</span> <span class="wh">until</span> <span class="wh">the</span> <span class="wh">nutrients</span> <span class="wh">returned</span> <span class="wh">before</span> <span class="wh">they</span> <span class="wh">reused</span> <span class="wh">that</span> <span class="wh">same</span> <span class="wh">land.</span></p></div></div>
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
-<section class="phan" data-si="13" data-p="5">
-<div class="phead"><span class="pso">Phần 5/6</span> · 📖 Feeding the World · read to write · câu 14–16</div>
+<section class="phan" data-si="19" data-p="6">
+<div class="phead"><span class="pso">Phần 6/8 · EXTRA</span> · 📖 Feeding the World · read to write · câu 18–20</div>
 
 <div class="cham"><div class="rws-body">
     <div class="rws-left">
@@ -200,25 +380,25 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
       </div>
     </div>
     <div class="rws-right">
-      <div class="rhead">Questions 14–16</div>
+      <div class="rhead">Questions 18–20</div>
       <div class="rqs">
       <div class="qgroup">
-        <div class="qhead">Questions 14–15 · Multiple choice</div>
+        <div class="qhead">Questions 18–19 · Multiple choice</div>
         <span class="qrule">Choose the correct letter</span>
-        <div class="qitem" data-qn="27"><div class="qt"><span class="qno">14</span>In Sentence 1 of Paragraph 1, the author is comparing the farm to ___ .</div>
+        <div class="qitem" data-qn="27"><div class="qt"><span class="qno">18</span>In Sentence 1 of Paragraph 1, the author is comparing the farm to ___ .</div>
           <div class="qopt" data-q="w1">A · all other vegetable producers</div>
           <div class="qopt" data-q="w1" data-ok="">B · all other soybean producers</div>
           <div class="qopt" data-q="w1">C · all other farms</div></div>
-        <div class="qitem" data-qn="28"><div class="qt"><span class="qno">15</span>In the last sentence of Paragraph 2, <i>lowest</i> describes the ___ .</div>
+        <div class="qitem" data-qn="28"><div class="qt"><span class="qno">19</span>In the last sentence of Paragraph 2, <i>lowest</i> describes the ___ .</div>
           <div class="qopt" data-q="w2">A · cost of fertilizers for farmers</div>
           <div class="qopt" data-q="w2">B · amount of crops produced</div>
           <div class="qopt" data-q="w2" data-ok="">C · cost of crops for farmers</div></div>
       </div>
       <div class="qgroup">
-        <div class="qhead">Question 16 · Find the word</div>
+        <div class="qhead">Question 20 · Find the word</div>
         <span class="qrule">Write <b>ONE WORD ONLY</b> from the passage</span>
         <div class="qvi">Find the superlative the writer uses.</div>
-        <div class="qitem" data-qn="30"><div class="qline"><span class="qno">16</span>Mudanjiang City Mega Farm in China is the world's <input class="gap" data-a="biggest" placeholder="adjective"> dairy farm.</div></div>
+        <div class="qitem" data-qn="30"><div class="qline"><span class="qno">20</span>Mudanjiang City Mega Farm in China is the world's <input class="gap" data-a="biggest" placeholder="adjective"> dairy farm.</div></div>
       </div>
       </div>
     </div>
@@ -226,32 +406,9 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
-<section class="phan" data-si="20" data-p="6" id="extra">
-<div class="phead"><span class="pso">Phần 6/6 · EXTRA</span> · 📖 Read again · harmful or helpful? · câu 17–22</div>
-<details class="hoc"><summary>📘 Học trước khi làm · 🗺 Vocabulary strategy · word maps</summary><div class="kick k-lav"><span class="dot"></span>🗺 Vocabulary strategy</div>
-  <h2>Using word maps</h2>
-<div class="vi">Vẽ bản đồ từ: gom từ cùng chủ đề vào một chỗ cho dễ nhớ.</div>
-  <div class="sub">A <b>word map</b> helps you learn a new word by putting the definition <b>plus other information</b> in one place.</div>
-  <div class="grid twocol">
-    <div class="card">
-      <div class="big">Always include</div>
-      <div class="sub">• the word &nbsp; • the definition<br>• a picture &nbsp; • a sentence with the word (from the reading)</div>
-    </div>
-    <div class="card">
-      <div class="big">Other information</div>
-      <div class="sub">• <b>synonyms</b> — similar meaning &nbsp; • <b>antonyms</b> — different meaning<br>• <b>part of speech</b> &nbsp; • <b>word family</b> &nbsp; • <b>association</b> — what you think of</div>
-    </div>
-  </div>
-  <div class="grid twocol">
-    <div class="card">
-      <div class="big">Example · <b>SOIL</b></div>
-      <div class="sub"><b>Definition:</b> the earth plants grow in · <b>Synonyms:</b> earth, dirt<br><b>Sentence:</b> "The right soil is important for making plants grow their best."</div>
-    </div>
-    <div class="card">
-      <div class="big">Example · <b>FARMING</b></div>
-      <div class="sub"><b>Part of speech:</b> noun (noncount) · <b>Word family:</b> farmer (n), farm (n), farm (v)<br><b>Association:</b> "Farming reminds me of my grandparents, who were dairy farmers."</div>
-    </div>
-  </div></details>
+<section class="phan" data-si="20" data-p="7">
+<div class="phead"><span class="pso">Phần 7/8 · EXTRA</span> · 📖 Read again · harmful or helpful? · câu 21–25</div>
+
 <div class="cham"><div class="rws-body">
     <div class="rws-left">
       <div class="rhead">Feeding the World or Harming It? · ¶3–5</div>
@@ -263,27 +420,24 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
       </div>
     </div>
     <div class="rws-right">
-      <div class="rhead">Questions 17–22</div>
+      <div class="rhead">Questions 21–25</div>
       <div class="rqs">
       <div class="qgroup">
-        <div class="qhead">Questions 17–18 · Multiple choice</div>
+        <div class="qhead">Question 21 · Multiple choice</div>
         <span class="qrule">Choose the correct letter</span>
-        <div class="qitem" data-qn="33"><div class="qt"><span class="qno">17</span>In Paragraph 3, the author uses <i>highest</i> and <i>lowest</i> to describe ___ . <b>Choose TWO.</b></div><div class="opts"><div class="qopt" data-q="v1" data-multi="">A · crops</div>
-          <div class="qopt" data-q="v1" data-multi="" data-ok="">B · rates</div>
-          <div class="qopt" data-q="v1" data-multi="" data-ok="">C · costs</div></div></div>
-        <div class="qitem" data-qn="34"><div class="qt"><span class="qno">18</span>The purpose of the article is to ___ .</div>
+        <div class="qitem" data-qn="34"><div class="qt"><span class="qno">21</span>The purpose of the article is to ___ .</div>
           <div class="qopt" data-q="v2">A · explain how industrialized farming is good for the world</div>
           <div class="qopt" data-q="v2" data-ok="">B · compare the best and worst parts of industrialized farming</div>
           <div class="qopt" data-q="v2">C · show why farmers must think about global warming</div></div>
       </div>
       <div class="qgroup">
-        <div class="qhead">Questions 19–22 · True or False</div>
+        <div class="qhead">Questions 22–25 · True or False</div>
         <span class="qrule">Write <b>T</b> if the statement agrees with the passage, <b>F</b> if it does not</span>
         <div class="qvi">Answer on your own device.</div>
-        <div class="qitem" data-qn="35"><div class="tfrow tfcheck" data-qn="47"><div class="qt"><span class="qno">19</span>Antibiotics were given to animals to make them bigger and live longer.</div><div class="tfwrap"><div class="qopt" data-q="tf19" data-ok="">True</div><div class="qopt" data-q="tf19">False</div></div><span class="fix"></span></div></div>
-        <div class="qitem" data-qn="36"><div class="tfrow tfcheck" data-qn="48"><div class="qt"><span class="qno">20</span>Chemical fertilizer helps stop global warming.</div><div class="tfwrap"><div class="qopt" data-q="tf20">True</div><div class="qopt" data-q="tf20" data-ok="">False</div></div><span class="fix">✓ Fertilizer <b>causes pollution and leads to</b> global warming.</span></div></div>
-        <div class="qitem" data-qn="37"><div class="tfrow tfcheck" data-qn="49"><div class="qt"><span class="qno">21</span>Waste from large animal farms can make water dangerous to drink.</div><div class="tfwrap"><div class="qopt" data-q="tf21" data-ok="">True</div><div class="qopt" data-q="tf21">False</div></div><span class="fix"></span></div></div>
-        <div class="qitem" data-qn="38"><div class="tfrow tfcheck" data-qn="50"><div class="qt"><span class="qno">22</span>The writer says growing MORE food matters more than growing it safely.</div><div class="tfwrap"><div class="qopt" data-q="tf22">True</div><div class="qopt" data-q="tf22" data-ok="">False</div></div><span class="fix">food must be grown safely as demand grows</span></div></div>
+        <div class="qitem" data-qn="35"><div class="tfrow tfcheck" data-qn="47"><div class="qt"><span class="qno">22</span>Antibiotics were given to animals to make them bigger and live longer.</div><div class="tfwrap"><div class="qopt" data-q="tf19" data-ok="">True</div><div class="qopt" data-q="tf19">False</div></div><span class="fix"></span></div></div>
+        <div class="qitem" data-qn="36"><div class="tfrow tfcheck" data-qn="48"><div class="qt"><span class="qno">23</span>Chemical fertilizer helps stop global warming.</div><div class="tfwrap"><div class="qopt" data-q="tf20">True</div><div class="qopt" data-q="tf20" data-ok="">False</div></div><span class="fix">✓ Fertilizer <b>causes pollution and leads to</b> global warming.</span></div></div>
+        <div class="qitem" data-qn="37"><div class="tfrow tfcheck" data-qn="49"><div class="qt"><span class="qno">24</span>Waste from large animal farms can make water dangerous to drink.</div><div class="tfwrap"><div class="qopt" data-q="tf21" data-ok="">True</div><div class="qopt" data-q="tf21">False</div></div><span class="fix"></span></div></div>
+        <div class="qitem" data-qn="38"><div class="tfrow tfcheck" data-qn="50"><div class="qt"><span class="qno">25</span>The writer says growing MORE food matters more than growing it safely.</div><div class="tfwrap"><div class="qopt" data-q="tf22">True</div><div class="qopt" data-q="tf22" data-ok="">False</div></div><span class="fix">food must be grown safely as demand grows</span></div></div>
       </div>
       </div>
     </div>
@@ -291,9 +445,34 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
+<section class="phan" data-si="21" data-p="8">
+<div class="phead"><span class="pso">Phần 8/8 · EXTRA</span> · 🔎 Word Hunt · Round 2 · câu 26–30</div>
+
+<div class="cham"><div class="kick k-sky"><span class="dot"></span>🎮 Word Hunt · Round 2 · ở nhà</div>
+  <h2>Find it fast 🔎</h2>
+<div class="vi">Đọc nghĩa tiếng Anh — chạm thật nhanh từ đúng trong đoạn văn ⏱.</div>
+  <div class="dictBar"><span class="dictSo">Câu tiếp: 1/5</span><span class="dictDem"></span></div>
+  <div class="dictGhi">⭐ Tự chọn ở nhà (5 từ) — mỗi lần một nghĩa: chạm từ có nghĩa ấy trong đoạn văn. Xong cả 5 thì bấm 📤 Nộp bài. Chạm ĐÚNG DẠNG từ trong đoạn (có thể có -s, -ed…). Tap the word exactly as it appears in the passage.</div>
+  <div class="whCho"></div>
+  <div class="grid">
+    <div class="crow dictRow" data-qn="125" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">26</span></span>Find the word that means: <i class="whDich">a farm that has cows and sells milk</i> <input class="gap" data-a="dairy farm" readonly></div>
+    <div class="crow dictRow" data-qn="126" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">27</span></span>Find the word that means: <i class="whDich">something put on soil to help crops grow</i> <input class="gap" data-a="fertilizers" readonly></div>
+    <div class="crow dictRow" data-qn="127" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">28</span></span>Find the word that means: <i class="whDich">a medicine used to treat infections caused by bacteria</i> <input class="gap" data-a="antibiotics" readonly></div>
+    <div class="crow dictRow" data-qn="128" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">29</span></span>Find the word that means: <i class="whDich">something in food that plants or animals need</i> <input class="gap" data-a="nutrients" readonly></div>
+    <div class="crow dictRow" data-qn="129" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">30</span></span>Find the word that means: <i class="whDich">dangerous or causing damage</i> <input class="gap" data-a="harmful" readonly></div>
+  </div>
+  <div class="whBao"></div>
+    <div class="whDoan" data-qn="125"><p><span class="wh">In</span> <span class="wh">Brazil,</span> <span class="wh">the</span> <span class="wh">Bom</span> <span class="wh">Futuro</span> <span class="wh">Farm</span> <span class="wh">is</span> <span class="wh">the</span> <span class="wh">largest</span> <span class="wh">producer</span> <span class="wh">of</span> <span class="wh">soybeans</span> <span class="wh">in</span> <span class="wh">the</span> <span class="wh">world,</span> <span class="wh">producing</span> <span class="wh">950,000</span> <span class="wh">metric</span> <span class="wh">tons</span> <span class="wh">(1</span> <span class="wh">million</span> <span class="wh">US</span> <span class="wh">tons)</span> <span class="wh">in</span> <span class="wh">2017.</span> <span class="wh">Similarly,</span> <span class="wh">in</span> <span class="wh">China,</span> <span class="wh">the</span> <span class="wh">Mudanjiang</span> <span class="wh">City</span> <span class="wh">Mega</span> <span class="wh">Farm</span> <span class="wh">is</span> <span class="wh">the</span> <span class="wh">biggest</span> <span class="wh">dairy farm</span> <span class="wh">in</span> <span class="wh">the</span> <span class="wh">world,</span> <span class="wh">producing</span> <span class="wh">800</span> <span class="wh">million</span> <span class="wh">liters</span> <span class="wh">(211</span> <span class="wh">million</span> <span class="wh">gal.)</span> <span class="wh">of</span> <span class="wh">milk</span> <span class="wh">each</span> <span class="wh">year.</span> <span class="wh">Their</span> <span class="wh">secret?</span> <span class="wh">Chemical</span> <span class="wh">fertilizers</span> <span class="wh">and</span> <span class="wh">antibiotics</span> <span class="wh">for</span> <span class="wh">animals.</span> <span class="wh">Since</span> <span class="wh">its</span> <span class="wh">introduction,</span> <span class="wh">chemical</span> <span class="wh">fertilizer</span> <span class="wh">has</span> <span class="wh">forever</span> <span class="wh">changed</span> <span class="wh">the</span> <span class="wh">way</span> <span class="wh">farmers</span> <span class="wh">grow</span> <span class="wh">crops.</span> <span class="wh">In</span> <span class="wh">the</span> <span class="wh">past,</span> <span class="wh">farmers</span> <span class="wh">planted</span> <span class="wh">a</span> <span class="wh">crop</span> <span class="wh">for</span> <span class="wh">a</span> <span class="wh">year</span> <span class="wh">or</span> <span class="wh">two</span> <span class="wh">but</span> <span class="wh">then</span> <span class="wh">waited</span> <span class="wh">until</span> <span class="wh">the</span> <span class="wh">nutrients</span> <span class="wh">returned</span> <span class="wh">before</span> <span class="wh">they</span> <span class="wh">reused</span> <span class="wh">that</span> <span class="wh">same</span> <span class="wh">land.</span></p></div>
+    <div class="whDoan" data-qn="126"><p><span class="wh">Similarly,</span> <span class="wh">in</span> <span class="wh">China,</span> <span class="wh">the</span> <span class="wh">Mudanjiang</span> <span class="wh">City</span> <span class="wh">Mega</span> <span class="wh">Farm</span> <span class="wh">is</span> <span class="wh">the</span> <span class="wh">biggest</span> <span class="wh">dairy</span> <span class="wh">farm</span> <span class="wh">in</span> <span class="wh">the</span> <span class="wh">world,</span> <span class="wh">producing</span> <span class="wh">800</span> <span class="wh">million</span> <span class="wh">liters</span> <span class="wh">(211</span> <span class="wh">million</span> <span class="wh">gal.)</span> <span class="wh">of</span> <span class="wh">milk</span> <span class="wh">each</span> <span class="wh">year.</span> <span class="wh">Their</span> <span class="wh">secret?</span> <span class="wh">Chemical</span> <span class="wh">fertilizers</span> <span class="wh">and</span> <span class="wh">antibiotics</span> <span class="wh">for</span> <span class="wh">animals.</span> <span class="wh">Since</span> <span class="wh">its</span> <span class="wh">introduction,</span> <span class="wh">chemical</span> <span class="wh">fertilizer</span> <span class="wh">has</span> <span class="wh">forever</span> <span class="wh">changed</span> <span class="wh">the</span> <span class="wh">way</span> <span class="wh">farmers</span> <span class="wh">grow</span> <span class="wh">crops.</span> <span class="wh">In</span> <span class="wh">the</span> <span class="wh">past,</span> <span class="wh">farmers</span> <span class="wh">planted</span> <span class="wh">a</span> <span class="wh">crop</span> <span class="wh">for</span> <span class="wh">a</span> <span class="wh">year</span> <span class="wh">or</span> <span class="wh">two</span> <span class="wh">but</span> <span class="wh">then</span> <span class="wh">waited</span> <span class="wh">until</span> <span class="wh">the</span> <span class="wh">nutrients</span> <span class="wh">returned</span> <span class="wh">before</span> <span class="wh">they</span> <span class="wh">reused</span> <span class="wh">that</span> <span class="wh">same</span> <span class="wh">land.</span> <span class="wh">With</span> <span class="wh">chemical</span> <span class="wh">fertilizer,</span> <span class="wh">which</span> <span class="wh">adds</span> <span class="wh">the</span> <span class="wh">nutrients</span> <span class="wh">back</span> <span class="wh">to</span> <span class="wh">the</span> <span class="wh">soil,</span> <span class="wh">farmers</span> <span class="wh">can</span> <span class="wh">plant</span> <span class="wh">the</span> <span class="wh">same</span> <span class="wh">crop</span> <span class="wh">in</span> <span class="wh">the</span> <span class="wh">same</span> <span class="wh">place</span> <span class="wh">year</span> <span class="wh">after</span> <span class="wh">year.</span></p></div>
+    <div class="whDoan" data-qn="127"><p><span class="wh">In</span> <span class="wh">Brazil,</span> <span class="wh">the</span> <span class="wh">Bom</span> <span class="wh">Futuro</span> <span class="wh">Farm</span> <span class="wh">is</span> <span class="wh">the</span> <span class="wh">largest</span> <span class="wh">producer</span> <span class="wh">of</span> <span class="wh">soybeans</span> <span class="wh">in</span> <span class="wh">the</span> <span class="wh">world,</span> <span class="wh">producing</span> <span class="wh">950,000</span> <span class="wh">metric</span> <span class="wh">tons</span> <span class="wh">(1</span> <span class="wh">million</span> <span class="wh">US</span> <span class="wh">tons)</span> <span class="wh">in</span> <span class="wh">2017.</span> <span class="wh">Similarly,</span> <span class="wh">in</span> <span class="wh">China,</span> <span class="wh">the</span> <span class="wh">Mudanjiang</span> <span class="wh">City</span> <span class="wh">Mega</span> <span class="wh">Farm</span> <span class="wh">is</span> <span class="wh">the</span> <span class="wh">biggest</span> <span class="wh">dairy</span> <span class="wh">farm</span> <span class="wh">in</span> <span class="wh">the</span> <span class="wh">world,</span> <span class="wh">producing</span> <span class="wh">800</span> <span class="wh">million</span> <span class="wh">liters</span> <span class="wh">(211</span> <span class="wh">million</span> <span class="wh">gal.)</span> <span class="wh">of</span> <span class="wh">milk</span> <span class="wh">each</span> <span class="wh">year.</span> <span class="wh">Their</span> <span class="wh">secret?</span> <span class="wh">Chemical</span> <span class="wh">fertilizers</span> <span class="wh">and</span> <span class="wh">antibiotics</span> <span class="wh">for</span> <span class="wh">animals.</span> <span class="wh">Since</span> <span class="wh">its</span> <span class="wh">introduction,</span> <span class="wh">chemical</span> <span class="wh">fertilizer</span> <span class="wh">has</span> <span class="wh">forever</span> <span class="wh">changed</span> <span class="wh">the</span> <span class="wh">way</span> <span class="wh">farmers</span> <span class="wh">grow</span> <span class="wh">crops.</span></p></div>
+    <div class="whDoan" data-qn="128"><p><span class="wh">Unlike</span> <span class="wh">a</span> <span class="wh">lot</span> <span class="wh">of</span> <span class="wh">conventional</span> <span class="wh">food,</span> <span class="wh">most</span> <span class="wh">organic</span> <span class="wh">food</span> <span class="wh">is</span> <span class="wh">expensive.</span> <span class="wh">However,</span> <span class="wh">recent</span> <span class="wh">research</span> <span class="wh">shows</span> <span class="wh">organic</span> <span class="wh">food</span> <span class="wh">is</span> <span class="wh">also</span> <span class="wh">more</span> <span class="wh">nutritious.</span> <span class="wh">A</span> <span class="wh">study</span> <span class="wh">by</span> <span class="wh">the</span> <span class="wh">British</span> <span class="wh">Journal</span> <span class="wh">of</span> <span class="wh">Nutrition</span> <span class="wh">shows</span> <span class="wh">organic</span> <span class="wh">dairy</span> <span class="wh">and</span> <span class="wh">meat</span> <span class="wh">contains</span> <span class="wh">more</span> <span class="wh">omega-3</span> <span class="wh">fatty</span> <span class="wh">acids,</span> <span class="wh">which</span> <span class="wh">help</span> <span class="wh">reduce</span> <span class="wh">heart</span> <span class="wh">disease.</span> <span class="wh">Similarly,</span> <span class="wh">another</span> <span class="wh">study</span> <span class="wh">showed</span> <span class="wh">organic</span> <span class="wh">crops</span> <span class="wh">have</span> <span class="wh">more</span> <span class="wh">antioxidants.</span> <span class="wh">Some</span> <span class="wh">critics</span> <span class="wh">say</span> <span class="wh">the</span> <span class="wh">extra</span> <span class="wh">nutrients</span> <span class="wh">are</span> <span class="wh">too</span> <span class="wh">small</span> <span class="wh">to</span> <span class="wh">matter,</span> <span class="wh">so</span> <span class="wh">it's</span> <span class="wh">not</span> <span class="wh">worth</span> <span class="wh">the</span> <span class="wh">money.</span> <span class="wh">On</span> <span class="wh">the</span> <span class="wh">other</span> <span class="wh">hand,</span> <span class="wh">supporters</span> <span class="wh">believe</span> <span class="wh">the</span> <span class="wh">extra</span> <span class="wh">costs</span> <span class="wh">are</span> <span class="wh">worth</span> <span class="wh">the</span> <span class="wh">health</span> <span class="wh">benefits.</span> <span class="wh">In</span> <span class="wh">the</span> <span class="wh">end,</span> <span class="wh">consumers</span> <span class="wh">must</span> <span class="wh">choose</span> <span class="wh">for</span> <span class="wh">themselves.</span></p></div>
+    <div class="whDoan" data-qn="129"><p><span class="wh">Like</span> <span class="wh">with</span> <span class="wh">crops,</span> <span class="wh">this</span> <span class="wh">has</span> <span class="wh">meant</span> <span class="wh">some</span> <span class="wh">of</span> <span class="wh">the</span> <span class="wh">highest</span> <span class="wh">production</span> <span class="wh">rates</span> <span class="wh">and</span> <span class="wh">lowest</span> <span class="wh">costs</span> <span class="wh">in</span> <span class="wh">the</span> <span class="wh">history</span> <span class="wh">of</span> <span class="wh">farming.</span> <span class="wh">A</span> <span class="wh">win-win,</span> <span class="wh">right?</span> <span class="wh">Not</span> <span class="wh">everyone</span> <span class="wh">agrees.</span> <span class="wh">More</span> <span class="wh">food</span> <span class="wh">at</span> <span class="wh">a</span> <span class="wh">lower</span> <span class="wh">price</span> <span class="wh">sounds</span> <span class="wh">good,</span> <span class="wh">but</span> <span class="wh">many</span> <span class="wh">believe</span> <span class="wh">that</span> <span class="wh">these</span> <span class="wh">kinds</span> <span class="wh">of</span> <span class="wh">industrialized</span> <span class="wh">farming</span> <span class="wh">practices</span> <span class="wh">are</span> <span class="wh">more</span> <span class="wh">harmful</span> <span class="wh">than</span> <span class="wh">helpful.</span> <span class="wh">This</span> <span class="wh">fertilizer,</span> <span class="wh">for</span> <span class="wh">example,</span> <span class="wh">causes</span> <span class="wh">pollution</span> <span class="wh">and</span> <span class="wh">leads</span> <span class="wh">to</span> <span class="wh">global</span> <span class="wh">warming.</span> <span class="wh">In</span> <span class="wh">addition,</span> <span class="wh">planting</span> <span class="wh">the</span> <span class="wh">same</span> <span class="wh">crop</span> <span class="wh">year</span> <span class="wh">after</span> <span class="wh">year</span> <span class="wh">harms</span> <span class="wh">the</span> <span class="wh">soil.</span> <span class="wh">Also,</span> <span class="wh">large</span> <span class="wh">animal</span> <span class="wh">farms</span> <span class="wh">produce</span> <span class="wh">a</span> <span class="wh">lot</span> <span class="wh">of</span> <span class="wh">waste,</span> <span class="wh">which</span> <span class="wh">can</span> <span class="wh">make</span> <span class="wh">the</span> <span class="wh">water</span> <span class="wh">supply</span> <span class="wh">dangerous</span> <span class="wh">to</span> <span class="wh">drink.</span></p></div></div>
+<div class="ket"></div>
+<div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
+</section>
 <section class="phan" id="btvn"><div class="phead">✍️ Bài về nhà</div><div class="kick k-amber"><span class="dot"></span>📚 Bài tập về nhà · Lesson 2</div>
   <h2>Trước buổi học sau…</h2>
-  <div class="btvnDs"><div class="btvnTieu">📚 Bắt buộc · Required</div><div class="btvnDong">🔁 Làm lại các câu em làm sai</div><div class="btvnDong">⭐ Làm phần Extra</div><div class="btvnDong">✍️ Viết bài về nhà rồi bấm nộp</div><div class="btvnDong">🎯 Bài riêng của em: 5 câu</div><div class="btvnTieu">Tự chọn · Optional</div><div class="btvnDong">📒 Ghi vào vở: từ vựng + ngữ pháp (chép tay)</div><div class="btvnDong">🃏 Học từ vựng bài mới</div></div>
+  <div class="btvnDs"><div class="btvnTieu">📚 Bắt buộc · Required</div><div class="btvnDong">✍ First draft 6–8 câu: so sánh hai món ăn / hai nơi mua thức ăn (câu chủ đề · 2–3 điểm giống · 2–3 điểm khác · câu kết ý kiến · 1 so sánh nhất) → nộp → đọc phản hồi → viết lại</div><div class="btvnDong">🔁 Làm lại các câu em làm sai</div><div class="btvnDong">⭐ Làm phần Extra</div><div class="btvnDong">✍️ Viết bài về nhà rồi bấm nộp</div><div class="btvnDong">🎯 Bài riêng của em: 5 câu</div><div class="btvnTieu">Tự chọn · Optional</div><div class="btvnDong">📒 Ghi vào vở: từ vựng + ngữ pháp (chép tay)</div><div class="btvnDong">🃏 Học từ vựng bài mới</div></div>
   <div class="grid btvnViet"><div class="card">
       <div class="big">✍️ Bài viết về nhà · bắt buộc ⭐</div>
       <div class="sub">✍️ Viết một đoạn <b>so sánh</b> (5–7 câu): em thích nấu ăn ở nhà, ăn ngoài, hay mua mang về? Dùng ít nhất <b>3 từ so sánh</b> (both / like / unlike / however / while) và <b>2 superlative</b>.</div><div class="emailKet"><div class="sub"><b>Hoặc · Or: Write an email</b> — <i>Your English friend Sam wants to have a meal with you this weekend. Write an email to Sam. In your email:</i></div><div class="sub">• <i>say whether you want to cook at home, eat at a restaurant or get takeaway food</i><br>• <i>explain why you prefer this choice</i><br>• <i>suggest a time to meet</i><br><b><i>Write 40 words or more.</i></b></div><div class="sub">Viết email <b>ít nhất 40 từ</b>, trả lời đủ ba ý, có ít nhất một dạng so sánh hơn (vd <i>cheaper than</i>, <i>more convenient than</i>). Em chọn MỘT trong hai đề rồi nộp ở ô viết bên dưới.</div><div class="sub">Gợi ý: Hi Sam, · Let's cook at home. · Let's eat at a restaurant. · Let's get takeaway food. · cheaper than … · healthier than … · more convenient than … · Can we meet at …? · See you soon!</div></div>

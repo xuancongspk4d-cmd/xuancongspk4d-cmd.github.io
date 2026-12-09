@@ -1,5 +1,150 @@
 <!DOCTYPE html>
 <html lang="en"><head><script>/* ==VA-DUPHONGGH-05-12== ban du phong GitHub: tieng -> kho tieng-1/tieng-2 */(function(){var T1="https://xuancongspk4d-cmd.github.io/tieng-1/",T2="https://xuancongspk4d-cmd.github.io/tieng-2/";function map(u){try{if(!u||typeof u!=="string")return u;var x=new URL(u,location.href),k=null;if(x.hostname==="audio.thaycong.com")k=x.pathname.slice(1);else if(x.origin===location.origin&&/^\/audio\//i.test(x.pathname))k=x.pathname.slice(7);if(k===null)return u;var d=decodeURIComponent(k);if(/^(USA1|USA2|USOC|assess)/i.test(d.split("/").pop()))return u;if(d.indexOf("/")<0)return T1+k+x.search;if(d.indexOf("luyen-noi/")===0)return "https://audio.thaycong.com/"+k;return T2+k+x.search;}catch(e){return u;}}window.__duPhongTieng=map;function boc(P){var d=Object.getOwnPropertyDescriptor(P,"src");if(d&&d.set)Object.defineProperty(P,"src",{get:d.get,set:function(v){d.set.call(this,map(v));},configurable:true});}boc(HTMLMediaElement.prototype);boc(HTMLSourceElement.prototype);var sa=Element.prototype.setAttribute;Element.prototype.setAttribute=function(n,v){if((this instanceof HTMLMediaElement||this instanceof HTMLSourceElement)&&String(n).toLowerCase()==="src")v=map(v);return sa.call(this,n,v);};var A=window.Audio;if(A){var N=function(s){return arguments.length?new A(map(s)):new A();};N.prototype=A.prototype;window.Audio=N;}var f=window.fetch;if(f)window.fetch=function(i,o){try{if(typeof i==="string")i=map(i);else if(i instanceof URL)i=map(String(i));else if(typeof Request!=="undefined"&&i instanceof Request){var m=map(i.url);if(m!==i.url)i=new Request(m,i);}}catch(_){}return f.call(this,i,o);};var xo=XMLHttpRequest.prototype.open;XMLHttpRequest.prototype.open=function(m,u){arguments[1]=map(u);return xo.apply(this,arguments);};function quet(){try{var e=document.querySelectorAll("audio[src],source[src],video[src]");for(var i=0;i<e.length;i++){var s=e[i].getAttribute("src"),m=map(s);if(m!==s)sa.call(e[i],"src",m);}}catch(_){}}var n=0,t=setInterval(function(){quet();if(++n>40)clearInterval(t);},500);document.addEventListener("DOMContentLoaded",quet);})();</script><meta name="robots" content="noindex,nofollow"><meta charset="utf-8"><!--VA-LAMNHE-25-09 · trang làm bài nhẹ — SINH TỪ trang học bằng sinh_lam_nhe.py, đừng sửa tay-->
+<script id="VA-HANGCHONOP-09-12">
+/* ==VA-HANGCHONOP-09-12== · HÀNG CHỜ NỘP BÀI KHI SUPABASE / MẠNG HỎNG (thầy 09/12: «làm thêm lớp đó cho khi supabase hỏng»).
+   Bọc window.fetch, CHỈ nhìn POST tới /rest/v1/submissions (bài làm). Gửi hỏng vì MẠNG (fetch ném lỗi) hoặc MÁY CHỦ 5xx / 408 / 429
+   → cất nguyên yêu cầu vào localStorage['hangChoNop'] + báo em «bài đã giữ trên máy, sẽ tự gửi lại».
+   KHÔNG đổi kết quả trả về: mã nộp vẫn nhận đúng lỗi như cũ (vẫn hiện nút nộp lại, sổ lỗi VA-SOLOI vẫn ghi).
+   Tự gửi lại: 4 giây sau khi mở trang · khi có mạng lại (online) · khi quay lại tab · mỗi 60 giây khi còn bài chờ.
+   2xx → xoá khỏi hàng · 4xx (409 trùng, 400 hồ sơ không còn…) → bỏ (gửi lại cũng vô ích) · mạng/5xx → giữ, thử sau. Quá 7 ngày → bỏ.
+   Chống trùng: cùng nội dung (body) chỉ giữ một bản; em bấm nộp lại mà lần ấy vào được → xoá bản đang chờ trùng nội dung.
+   Không giữ: BOARD-… (tín hiệu trên lớp), GAME-…, phiếu bình chọn (poll) — gửi muộn vô nghĩa.
+   Chèn ở VÙNG NGOÀI gói, ngay sau <head>, TRƯỚC mọi lớp bọc fetch khác → thấy body cuối cùng; gửi lại bằng fetch gốc. Nguồn: va_hangchonop.py */
+(function () {
+  var W = window;
+  if (W.__hangChoNop) return; W.__hangChoNop = 1;
+  var goc = W.fetch;
+  if (typeof goc !== 'function') return;
+  var KHOA = 'hangChoNop', TOI_DA = 40, HAN = 7 * 864e5, CO_BAN = 300000;
+  function doc() {
+    try { var a = JSON.parse(W.localStorage.getItem(KHOA) || '[]'); return Array.isArray(a) ? a : []; } catch (_) { return []; }
+  }
+  function luu(a) {
+    try {
+      if (!a.length) W.localStorage.removeItem(KHOA);
+      else W.localStorage.setItem(KHOA, JSON.stringify(a));
+      return true;
+    } catch (_) { return false; }
+  }
+  function laNop(u, o) {
+    try {
+      if (typeof u !== 'string' || !o || typeof o.body !== 'string') return false;
+      if (String(o.method || '').toUpperCase() !== 'POST') return false;
+      return /\/rest\/v1\/submissions(\?|$)/.test(u);
+    } catch (_) { return false; }
+  }
+  function nenGiu(body) {
+    try {
+      var g = JSON.parse(body); if (!g || typeof g !== 'object' || Array.isArray(g)) return false;
+      var ls = String(g.lesson || '');
+      if (/^(BOARD|GAME)-/.test(ls)) return false;
+      var it = g.items;
+      if (Array.isArray(it) && it[0] && (it[0].q === 'poll' || it[0].q === 'here')) return false;
+      return true;
+    } catch (_) { return false; }
+  }
+  function layDau(o) {
+    var h = {}, src = o.headers;
+    try {
+      if (src && typeof src.forEach === 'function' && !Array.isArray(src)) src.forEach(function (v, k) { h[k] = v; });
+      else if (Array.isArray(src)) src.forEach(function (p) { h[p[0]] = p[1]; });
+      else if (src) for (var k in src) if (Object.prototype.hasOwnProperty.call(src, k)) h[k] = src[k];
+    } catch (_) {}
+    return h;
+  }
+  function loiTam(st) { return st >= 500 || st === 408 || st === 429; }
+  var hop = null, hen = 0;
+  function bao(chu, mau) {
+    try {
+      var D = W.document; if (!D || !D.body) return;
+      if (!hop) {
+        hop = D.createElement('div'); hop.id = 'hangChoNopBao';
+        hop.style.cssText = 'position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:2147482000;max-width:92vw;'
+          + 'box-sizing:border-box;padding:12px 16px;border-radius:12px;font:600 15px/1.4 system-ui,sans-serif;'
+          + 'box-shadow:0 6px 24px rgba(0,0,0,.35);text-align:center;';
+        D.body.appendChild(hop);
+      }
+      hop.style.background = mau || '#7a4b00'; hop.style.color = '#fff'; hop.textContent = chu; hop.style.display = 'block';
+      clearTimeout(hen); hen = setTimeout(function () { if (hop) hop.style.display = 'none'; }, 9000);
+    } catch (_) {}
+  }
+  function giu(u, o) {
+    var a = doc(), b = o.body;
+    if (b.length > CO_BAN) return false;
+    for (var i = 0; i < a.length; i++) if (a[i].b === b) return true;
+    a.push({ luc: Date.now(), u: u, h: layDau(o), b: b, n: 0 });
+    while (a.length > TOI_DA) a.shift();
+    return luu(a);
+  }
+  function boTrung(b) {
+    var a = doc(), c = a.filter(function (x) { return x.b !== b; });
+    if (c.length !== a.length) luu(c);
+  }
+  var dangGui = false;
+  function guiLai() {
+    if (dangGui) return;
+    var a = doc(); if (!a.length) return;
+    var bay = Date.now();
+    a = a.filter(function (x) { return x && x.u && typeof x.b === 'string' && bay - (x.luc || 0) < HAN; });
+    luu(a);
+    var x = null;
+    for (var i = 0; i < a.length; i++) if (!a[i].dang || bay - a[i].dang > 30000) { x = a[i]; break; }
+    if (!x) return;
+    x.dang = bay; luu(a);
+    dangGui = true;
+    var xong = function (bo) {
+      dangGui = false;
+      var c = doc(), con = [];
+      for (var j = 0; j < c.length; j++) {
+        if (c[j].b === x.b) { if (!bo) { c[j].dang = 0; c[j].n = (c[j].n || 0) + 1; con.push(c[j]); } }
+        else con.push(c[j]);
+      }
+      luu(con);
+      if (bo === 'ok') {
+        if (!con.length) bao('✅ Đã gửi xong bài đang chờ lên máy chủ.', '#1f6b3a');
+        setTimeout(guiLai, 300);
+      }
+    };
+    try {
+      goc.call(W, x.u, { method: 'POST', headers: x.h, body: x.b }).then(function (r) {
+        var st = (r && r.status) || 0;
+        if (r && r.ok) xong('ok');
+        else if (st && !loiTam(st)) xong('bo');
+        else xong(false);
+      }, function () { xong(false); });
+    } catch (_) { xong(false); }
+  }
+  W.fetch = function (u, o) {
+    var nop = laNop(u, o);
+    var p = goc.apply(this, arguments);
+    if (!nop) return p;
+    var b = o.body;
+    return p.then(function (r) {
+      try {
+        if (r && r.ok) boTrung(b);
+        else if (r && loiTam(r.status) && nenGiu(b) && giu(u, o))
+          bao('📶 Máy chủ đang trục trặc — bài của em đã được GIỮ TRÊN MÁY và sẽ tự gửi lại. Đừng xoá dữ liệu trình duyệt nhé.');
+      } catch (_) {}
+      return r;
+    }, function (e) {
+      try {
+        if (nenGiu(b) && giu(u, o))
+          bao('📶 Mạng đang trục trặc — bài của em đã được GIỮ TRÊN MÁY và sẽ tự gửi lại khi có mạng.');
+      } catch (_) {}
+      throw e;
+    });
+  };
+  W.fetch.__daBocHangCho = 1;
+  W.__hangChoNopXem = function () { return doc(); };
+  W.__hangChoNopGui = guiLai;
+  try {
+    setTimeout(guiLai, 4000);
+    setInterval(function () { if (doc().length) guiLai(); }, 60000);
+    W.addEventListener('online', function () { setTimeout(guiLai, 1500); });
+    W.document.addEventListener('visibilitychange', function () { if (!W.document.hidden) setTimeout(guiLai, 1000); });
+  } catch (_) {}
+})();
+</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>A2 LS Ch5 L2 · Describing a Structure · làm bài</title>
 <style>
@@ -63,59 +208,21 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <h1>A2 LS Ch5 L2 · Describing a Structure</h1>
 <div class="vi">Trang này dùng khi trang học trên máy không mở được. Số câu giống hệt trang học. Làm xong phần nào bấm «📤 Nộp phần này» — biết điểm ngay.</div>
 <div id="vao"></div>
-<section class="phan" data-si="9" data-p="1">
-<div class="phead"><span class="pso">Phần 1/5</span> · ✍ Put them in order · câu 1–8</div>
+<section class="phan" data-si="8" data-p="1">
+<div class="phead"><span class="pso">Phần 1/5</span> · ✍ Put them in order · câu 1–6</div>
 <details class="hoc"><summary>📘 Học trước khi làm · Today&#x27;s plan</summary><div class="kick k-sky"><span class="dot"></span>Lesson 2 · Speaking</div>
   <h2>Today’s plan · 60 minutes</h2>
   <div class="road">
-    <div class="stop here">
-      <div class="ic">🏛</div>
-      <div class="lb">Warm-up</div>
-      <div class="n">Dragon Bridge · 5&nbsp;min</div>
-    </div>
-    <div class="stop">
-      <div class="ic">📁</div>
-      <div class="lb">Vocabulary</div>
-      <div class="n">Nine words · 5&nbsp;min</div>
-    </div>
-    <div class="stop">
-      <div class="ic">📐</div>
-      <div class="lb">Skill</div>
-      <div class="n">Three points · 8&nbsp;min</div>
-    </div>
-    <div class="stop">
-      <div class="ic">✍</div>
-      <div class="lb">Grammar</div>
-      <div class="n">Order &amp; commas · 12&nbsp;min</div>
-    </div>
-    <div class="stop">
-      <div class="ic">🎧</div>
-      <div class="lb">Listen</div>
-      <div class="n">Golden Gate · 16&nbsp;min</div>
-    </div>
-    <div class="stop">
-      <div class="ic">💬</div>
-      <div class="lb">Speak</div>
-      <div class="n">Your talk · 14&nbsp;min</div>
-    </div>
-  </div></details><details class="hoc"><summary>📘 Học trước khi làm · 🐉 Warm-up · Dragon Bridge</summary><div class="kick k-coral"><span class="dot"></span>Getting started · 🏛 think, then tell the class</div>
-  <h2>What is this bridge for? 🐉</h2>
-  <div class="sub">Think alone for 30 seconds. Your teacher will call 2–3 students.</div>
-  <div class="vi">Tự nghĩ 30 giây: cây cầu này trông thế nào, dùng làm gì, làm bằng gì? Thầy gọi 2–3 em.</div>
-  <div class="note">📝 Notes for discussion · not graded</div>
-  <div class="grid">
-    <div class="grid">
-      <div class="card"><div class="sub">1 · <b>What</b> do you see? Describe it in three words.</div></div>
-      <div class="card"><div class="sub">2 · <b>What</b> do you think it is used for?</div></div>
-      <div class="card"><div class="sub">3 · <b>What</b> is it made of?</div></div>
-      <div class="card"><div class="sub"><b>🌏 Culture note ·</b> The Dragon Bridge in Đà Nẵng opened in <b>2013</b>. On weekend nights, the dragon <b>breathes fire and sprays water</b>.</div></div>
-    </div>
-    <div class="card"><div class="vaNguonAnh">Photo: P. Hughes, CC BY 4.0, Wikimedia Commons</div></div>
+    <div class="stop here"><div class="ic">📊</div><div class="lb">Start</div><div class="n">Poll · 5 min</div></div>
+    <div class="stop"><div class="ic">🗂</div><div class="lb">Words</div><div class="n">8 words · 3 min</div></div>
+    <div class="stop"><div class="ic">📐</div><div class="lb">Skill + grammar</div><div class="n">Three points · order · 10 min</div></div>
+    <div class="stop"><div class="ic">🎧</div><div class="lb">Listen</div><div class="n">Golden Gate · 9 min</div></div>
+    <div class="stop"><div class="ic">🗣</div><div class="lb">Speak</div><div class="n">Your bridge · 23 min</div></div>
+    <div class="stop"><div class="ic">🏁</div><div class="lb">Wrap-up</div><div class="n">5 min</div></div>
   </div></details><details class="hoc"><summary>📘 Học trước khi làm · Skill · Three points</summary><div class="kick"><span class="dot"></span>Speaking skill · describing objects completely</div>
   <h2>Describe it in three points 📐<span class="note gyCho"></span></h2>
-  <div class="sub">Use these three points when you describe an object.</div>
   <div class="vi">Ba điểm: công dụng · bộ phận · đặc điểm (bộ phận: bắt đầu từ phần lớn nhất). Khung dưới là bài mẫu.</div>
-  <div class="skCot"><div class="skC c1" tabindex="-1"><div class="skT"><span class="skN">1</span>Function</div><div class="skG">What is it used for?</div><div class="skF">It’s used for…</div><div class="skChip goiY"><span>cars and motorbikes</span><span>trains</span><span>walking</span><span>crossing a river</span></div></div><div class="skC c2" tabindex="-1"><div class="skT"><span class="skN">2</span>Parts</div><div class="skG">Largest part first.</div><div class="skF">It has…</div><div class="skChip goiY"><span>two tall towers</span><span>long cables</span><span>six lanes</span><span>a steel frame</span></div></div><div class="skC c3" tabindex="-1"><div class="skT"><span class="skN">3</span>Characteristics</div><div class="skG">Size · shape · color · material</div><div class="skF">It’s… / It’s made of…</div><div class="skR goiY"><b>size:</b> large · wide · narrow<br><b>shape:</b> circular · square<br><b>color:</b> yellow · red · silver<br><b>material:</b> wood · stone · steel</div></div></div>
+  <div class="skCot"><div class="skC c1" tabindex="-1"><div class="skT"><span class="skN">1</span>Function</div><div class="skG">What is it used for?</div><div class="skF">It’s used for…</div></div><div class="skC c2" tabindex="-1"><div class="skT"><span class="skN">2</span>Parts</div><div class="skG">Largest part first.</div><div class="skF">It has…</div></div><div class="skC c3" tabindex="-1"><div class="skT"><span class="skN">3</span>Characteristics</div><div class="skG">Size · shape · color · material</div><div class="skF">It’s… / It’s made of…</div><div class="skR goiY"><b>size:</b> large · wide · narrow<br><b>shape:</b> circular · square<br><b>color:</b> yellow · red · silver<br><b>material:</b> wood · stone · steel</div></div></div>
   <div class="skMo"><div class="skMH"><span>🐉 Model: Dragon Bridge (Đà Nẵng)</span><audio controls preload="none" src="audio/a2/a2-c5t-ls2-mau.mp3"></audio></div><div class="skMG goiY"><div class="skM c1"><span class="skN">1</span><div>This bridge is <b>used for</b> cars and motorbikes. It carries traffic across the Hàn River in Đà Nẵng.</div></div><div class="skM c2"><span class="skN">2</span><div>It <b>has six lanes</b> and a long steel <b>dragon</b> above the road. The dragon has a big head at one end. On weekend nights, it breathes fire and sprays water.</div></div><div class="skM c3"><span class="skN">3</span><div>It is a <b>long yellow steel</b> bridge. At night, it shines with colorful lights.</div></div></div></div></details><details class="hoc"><summary>📘 Học trước khi làm · ✍ Grammar · adjective order</summary><div class="kick k-lav"><span class="dot"></span>Grammar for speaking · p.96</div>
   <h2>Adjective order + one comma rule ✍</h2>
   <div class="vi">Thứ tự thường gặp; dùng tối đa 3 tính từ. Không đặt dấu phẩy ngay trước danh từ. Không phải cứ hai tính từ là có dấu phẩy.</div>
@@ -125,26 +232,24 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
     <div class="gc">✘ No comma before the noun · different groups: usually no comma — <i>a long steel bridge</i></div>
   </div>
   <div class="sub">💡 e.g. nice · small · old · blue · Asian · wooden</div></details>
-<div class="cham"><div class="kick k-green"><span class="dot"></span>Game 2 · which order? comma or not?</div>
+<div class="cham"><div class="kick k-green"><span class="dot"></span>Choose the correct order and punctuation.</div>
   <h2>Put the adjectives in order ✍</h2>
-  <div class="vi">Câu 1–6: chọn thứ tự đúng cho hai tính từ trong ngoặc. Câu 7–8: có dấu phẩy hay không? 🔑 chấm điểm.</div>
+  <div class="vi">Chọn thứ tự đúng cho hai tính từ trong ngoặc. Câu cuối: có dấu phẩy hay không? 🔑 chấm điểm.</div>
   <div class="grid">
     <div class="crow tight" data-qn="12"><span class="qno">1</span> We drove over a ______ bridge. <i>(steel, long)</i><span class="qopt inline" data-q="o6">steel long</span><span class="qopt inline" data-q="o6" data-ok="">long steel</span></div>
     <div class="crow tight" data-qn="13"><span class="qno">2</span> The Dragon Bridge is a ______ bridge. <i>(big, yellow)</i><span class="qopt inline" data-q="o7" data-ok="">big yellow</span><span class="qopt inline" data-q="o7">yellow big</span></div>
     <div class="crow tight" data-qn="14"><span class="qno">3</span> The tunnel has ______ lights. <i>(white, bright)</i><span class="qopt inline" data-q="o8">white bright</span><span class="qopt inline" data-q="o8" data-ok="">bright white</span></div>
-    <div class="crow tight" data-qn="15"><span class="qno">4</span> Our city has many ______ buildings. <i>(new, glass)</i><span class="qopt inline" data-q="o9" data-ok="">new glass</span><span class="qopt inline" data-q="o9">glass new</span></div>
-    <div class="crow tight" data-qn="16"><span class="qno">5</span> I saw a ______ bridge in Huế. <i>(old, beautiful)</i><span class="qopt inline" data-q="o10">old beautiful</span><span class="qopt inline" data-q="o10" data-ok="">beautiful old</span></div>
-    <div class="crow tight" data-qn="17"><span class="qno">6</span> The path has ______ rails. <i>(metal, short)</i><span class="qopt inline" data-q="o11" data-ok="">short metal</span><span class="qopt inline" data-q="o11">metal short</span></div>
-    <div class="sub">✍ Questions 7–8 · Comma or no comma? <span>Choose the correct one.</span></div>
-    <div class="crow tight" data-qn="41"><span class="qno">7</span> The bridge has ______ towers.<span class="qopt inline" data-q="cm1">tall, narrow,</span><span class="qopt inline" data-q="cm1" data-ok="">tall, narrow</span></div>
-    <div class="crow tight" data-qn="42"><span class="qno">8</span> It is ______ tunnel. <i>(long, concrete)</i><span class="qopt inline" data-q="cm2" data-ok="">a long concrete</span><span class="qopt inline" data-q="cm2">a long, concrete</span></div>
+    <div class="crow tight" data-qn="16"><span class="qno">4</span> I saw a ______ bridge in Huế. <i>(old, beautiful)</i><span class="qopt inline" data-q="o10">old beautiful</span><span class="qopt inline" data-q="o10" data-ok="">beautiful old</span></div>
+    <div class="crow tight" data-qn="17"><span class="qno">5</span> The path has ______ rails. <i>(metal, short)</i><span class="qopt inline" data-q="o11" data-ok="">short metal</span><span class="qopt inline" data-q="o11">metal short</span></div>
+    <div class="sub">✍ Question 6 · Comma or no comma? <span>Choose the correct one.</span></div>
+    <div class="crow tight" data-qn="42"><span class="qno">6</span> It is ______ tunnel. <i>(long, concrete)</i><span class="qopt inline" data-q="cm2" data-ok="">a long concrete</span><span class="qopt inline" data-q="cm2">a long, concrete</span></div>
   </div>
   <div class="pill amber">💡 opinion → size / shape → age → color → origin → material</div></div>
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
-<section class="phan" data-si="10" data-p="2">
-<div class="phead"><span class="pso">Phần 2/5</span> · 🎧 Listen · Golden Gate · câu 9–15</div>
+<section class="phan" data-si="9" data-p="2">
+<div class="phead"><span class="pso">Phần 2/5</span> · 🎧 Listen · Golden Gate · câu 7–12</div>
 
 <div class="cham"><div class="rws-body">
     <div class="rws-left">
@@ -161,33 +266,32 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
       </div>
     </div>
     <div class="rws-right">
-      <div class="rhead">Questions 9–15</div>
+      <div class="rhead">Questions 7–12</div>
       <div class="rqs">
         <div class="qgroup">
-          <div class="qhead">Questions 9–11 · Multiple choice</div>
+          <div class="qhead">Questions 7–9 · Multiple choice</div>
           <span class="qrule">Choose the correct letter, <b>A</b>, <b>B</b> or <b>C</b></span>
-          <div class="qitem" data-qn="24" id="rq18" data-loi="6,7" data-loi-tay="1" data-cum="6:The bridge is used for crossing the Golden Gate.|7:That's the narrow strip of sea between San Francisco and the land to the north." data-cum-t="29.9-40.24"><div class="qt"><span class="qno">9</span>What is the bridge used for?</div>
+          <div class="qitem" data-qn="24" id="rq18" data-loi="6,7" data-loi-tay="1" data-cum="6:The bridge is used for crossing the Golden Gate.|7:That's the narrow strip of sea between San Francisco and the land to the north." data-cum-t="29.9-40.24"><div class="qt"><span class="qno">7</span>What is the bridge used for?</div>
             <div class="qopt" data-q="aq1">A · carrying trains into the city</div>
             <div class="qopt" data-q="aq1" data-ok="">B · crossing a narrow area of sea</div>
             <div class="qopt" data-q="aq1">C · giving ferries a place to stop</div></div>
-          <div class="qitem" data-qn="25" id="rq19" data-loi="12" data-loi-tay="1" data-cum="12:Let's start with the biggest ones, the two towers." data-cum-t="55.25-59.39"><div class="qt"><span class="qno">10</span>Which parts does the speaker describe first?</div>
+          <div class="qitem" data-qn="25" id="rq19" data-loi="12" data-loi-tay="1" data-cum="12:Let's start with the biggest ones, the two towers." data-cum-t="55.25-59.39"><div class="qt"><span class="qno">8</span>Which parts does the speaker describe first?</div>
             <div class="qopt" data-q="aq2">A · the road and the sidewalks</div>
             <div class="qopt" data-q="aq2">B · the main cables</div>
             <div class="qopt" data-q="aq2" data-ok="">C · the two towers</div></div>
-          <div class="qitem" data-qn="26" id="rq20" data-loi="15,16" data-loi-tay="1" data-cum="15:Then there are two main cables.|16:They go over the tops of the towers and hold up the road." data-cum-t="72.39-79.89"><div class="qt"><span class="qno">11</span>What holds up the road?</div>
+          <div class="qitem" data-qn="26" id="rq20" data-loi="15,16" data-loi-tay="1" data-cum="15:Then there are two main cables.|16:They go over the tops of the towers and hold up the road." data-cum-t="72.39-79.89"><div class="qt"><span class="qno">9</span>What holds up the road?</div>
             <div class="qopt" data-q="aq3" data-ok="">A · two main cables</div>
             <div class="qopt" data-q="aq3">B · the sidewalks</div>
             <div class="qopt" data-q="aq3">C · the ferries</div></div>
         </div>
         <div class="qgroup">
-          <div class="qhead">Questions 12–15 · Note completion</div>
+          <div class="qhead">Questions 10–12 · Note completion</div>
           <span class="qrule">Write <b>ONE WORD AND/OR A NUMBER</b> for each answer</span>
           <div class="qvi-vi">👉 Nghe lại rồi điền MỘT từ hoặc MỘT con số vào mỗi chỗ trống. Chú ý chính tả.</div>
           <div class="qvi">🌉 Notes · the Golden Gate Bridge</div>
-          <div class="qitem" data-qn="28" id="rq22" data-loi="13" data-loi-tay="1" data-cum="13:Each tower rises 227 metres above the water." data-cum-t="60.09-65.56"><div class="qline"><span class="qno">12</span>Each tower: <input class="gap" data-a="227" placeholder="number"> metres above the water</div></div>
-          <div class="qitem" data-qn="30" id="rq24" data-loi="17" data-loi-tay="1" data-cum="17:Each cable is made of thousands of thin steel wires." data-cum-t="80.31-85.27"><div class="qline"><span class="qno">13</span>Each main cable = thousands of thin steel <input class="gap" data-a="wires" placeholder="noun"></div></div>
-          <div class="qitem" data-qn="31" id="rq25" data-loi="25" data-loi-tay="1" data-cum="25:People often call it red, but its real name is International Orange." data-cum-t="115.21-121.34"><div class="qline"><span class="qno">14</span>Real name of the colour: International <input class="gap" data-a="Orange|orange" placeholder="word"></div></div>
-          <div class="qitem" data-qn="32" id="rq26" data-loi="29" data-loi-tay="1" data-cum="29:The bridge opened in 1937." data-cum-t="133.45-137.12"><div class="qline"><span class="qno">15</span>Year the bridge opened: <input class="gap" data-a="1937" placeholder="number"></div></div>
+          <div class="qitem" data-qn="28" id="rq22" data-loi="13" data-loi-tay="1" data-cum="13:Each tower rises 227 metres above the water." data-cum-t="60.09-65.56"><div class="qline"><span class="qno">10</span>Each tower: <input class="gap" data-a="227" placeholder="number"> metres above the water</div></div>
+          <div class="qitem" data-qn="30" id="rq24" data-loi="17" data-loi-tay="1" data-cum="17:Each cable is made of thousands of thin steel wires." data-cum-t="80.31-85.27"><div class="qline"><span class="qno">11</span>Each main cable = thousands of thin steel <input class="gap" data-a="wires" placeholder="noun"></div></div>
+          <div class="qitem" data-qn="32" id="rq26" data-loi="29" data-loi-tay="1" data-cum="29:The bridge opened in 1937." data-cum-t="133.45-137.12"><div class="qline"><span class="qno">12</span>Year the bridge opened: <input class="gap" data-a="1937" placeholder="number"></div></div>
         </div>
       </div>
     </div>
@@ -195,95 +299,56 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
-<section class="phan" data-si="20" data-p="3" id="extra">
-<div class="phead"><span class="pso">Phần 3/5 · EXTRA</span> · ✍ Find the mistake · câu 21–26</div>
-<details class="hoc"><summary>📘 Học trước khi làm · 📐 Organizer · Golden Gate</summary><div class="kick k-sky"><span class="dot"></span>Step 1 C · complete the organizer</div>
-  <h2>Structure: the Golden Gate Bridge 📐</h2>
-  <div class="vi">Dùng thông tin vừa nghe, điền ba ô. Đây là khuôn em sẽ dùng cho bài nói của mình.</div>
-  <div class="note">📝 Notes for discussion · not graded</div>
+<section class="phan" data-si="17" data-p="3" id="extra">
+<div class="phead"><span class="pso">Phần 3/5 · EXTRA</span> · 🎧 Dictation · Round 1 · câu 13–17</div>
+<details class="hoc"><summary>📘 Học trước khi làm · 🗣 Speaking 1/3 · frame</summary><div class="kick k-amber"><span class="dot"></span>Speaking practice</div>
+  <h2>Listen and repeat. 🗣</h2>
+  <div class="spStep"><span class="st on"><b>1</b><i>frame</i></span><span class="ar">→</span><span class="st"><b>2</b><i>prepare</i></span><span class="ar">→</span><span class="st"><b>3</b><i>speak</i></span></div><div class="spStepTen">frame</div>
+  <div class="vi">Khung tả cây cầu 3 câu — thầy đọc, lớp tắt mic đọc theo.</div>
+  <div class="card"><div class="big"><b>1 Function</b> · The <span class="spO"></span> is used for <span class="spO"></span>.<br><b>2 Parts</b> · It has <span class="spO"></span> and <span class="spO"></span>.<br><b>3 Characteristics</b> · It’s a <span class="spO"></span> <span class="spO"></span> <span class="spO"></span> bridge.</div><div class="sub">size → colour → material · no commas</div></div>
+  <div class="sub goiY">💡 Model: <i>The Dragon Bridge is used for cars and motorbikes. It has a long steel dragon and six lanes. It’s a long yellow steel bridge.</i></div></details><details class="hoc"><summary>📘 Học trước khi làm · 🗣 Speaking 2/3 · prepare</summary><div class="kick k-amber"><span class="dot"></span>Speaking practice</div>
+  <h2>Choose one bridge. Fill in your frame. ⏱ 2 min</h2>
+  <div class="spStep"><span class="st xong"><b>✓</b><i>frame</i></span><span class="ar">→</span><span class="st on"><b>2</b><i>prepare</i></span><span class="ar">→</span><span class="st"><b>3</b><i>speak</i></span></div><div class="spStepTen">prepare</div>
+  <div class="vi">Chọn MỘT cây cầu, điền khung 3 câu vào ô (ô này không gửi đi).</div>
+  <div class="grid"><div class="card"><div class="big">🌉 Tower Bridge · London</div><div class="sub goiY">river · two towers</div></div><div class="card"><div class="big">🚆 Long Biên Bridge · Hà Nội</div><div class="sub goiY">trains · old</div></div><div class="card"><div class="big">✋ Golden Bridge · Bà Nà</div><div class="sub goiY">walking · golden</div></div><div class="card"><div class="big">🏙 A bridge in your town</div><div class="sub goiY">river · cars</div></div></div></details><details class="hoc"><summary>📘 Học trước khi làm · 🗣 Speaking 3/3 · speak</summary><div class="kick k-amber"><span class="dot"></span>Speaking practice</div>
+  <div></div>
+  <h2 class="c4lenh">Describe your bridge in three sentences. Listen to one correction. Say it again.</h2>
+  <div class="spStep"><span class="st xong"><b>✓</b><i>frame</i></span><span class="ar">→</span><span class="st xong"><b>✓</b><i>prepare</i></span><span class="ar">→</span><span class="st on"><b>3</b><i>speak</i></span></div><div class="spStepTen">speak</div>
+  <div class="vi">Mỗi lúc một lệnh: ① tả – sửa một lỗi – nói lại · ② thêm một ý (simile / năm mở cửa) · ③ không nhìn khung.</div>
+  <div class="card c4khung"><div class="big">1 · The <span class="spO"></span> is used for <span class="spO"></span>.<br>2 · It has <span class="spO"></span> and <span class="spO"></span>.<br>3 · It’s a <span class="spO"></span> <span class="spO"></span> <span class="spO"></span> bridge.</div></div></details>
+<div class="cham"><div class="kick k-sky"><span class="dot"></span>🎮 End-of-lesson game · Dictation</div><div class="vgHang"></div>
+  <h2>Listen twice and fill the gap 🎧</h2>
+<div class="vi">Nghe câu 2 lần, rồi điền 1 từ còn thiếu trước khi hết giờ ⏱. Không phân biệt chữ hoa, chữ thường.</div>
+  <div class="dictBar"><span class="dictSo">Next: 1/5</span><span class="dictDem"></span></div>
+  <div class="dictGhi">📌 Bắt buộc ở nhà (5 câu · 1 từ) — Bấm ▶ ở từng câu để nghe lại thoải mái, không giới hạn thời gian.</div>
   <div class="grid">
-    <div class="card"><div class="big">🎯 Function</div>
-      <div class="sub">What is it used for?</div></div>
-    <div class="card"><div class="big">🧩 Parts</div>
-      <div class="sub">Three parts from the talk.</div></div>
-    <div class="card"><div class="big">🎨 Characteristics</div>
-      <div class="sub">Size · shape · material.</div></div>
-  </div>
-  <div class="card"><div class="vaNguonAnh">Photo: Frank Schulenburg, CC BY-SA 4.0, Wikimedia Commons</div></div></details><details class="hoc"><summary>📘 Học trước khi làm · 🗣 Speaking 1/4 · model</summary><div class="kick k-amber"><span class="dot"></span>Speaking practice</div>
-  <div id="vaNoi4" class="vaNoi4B" data-n4-slide="0" data-va-build="VA-NOI4TACH-29-09">
-    <div class="n4Tabs" role="group" aria-label="Bốn bước phần nói">
-    </div>
-    <div class="n4Buoc" data-n4-buoc="0">
-  <h2>How a three-point description sounds 🗣</h2>
-  <div class="vi">Ba ý theo thứ tự: công dụng → các phần → ít nhất hai tính từ đúng thứ tự.</div> <div class="n4NgheHang">
-      <span class="n4NgheBao"></span><div class="mnThanh" id="mnThanh" hidden><input type="range" class="mnTruot" id="mnTruot" min="0" max="1000" value="0" step="1" aria-label="Vị trí trong bài nghe"><span class="mnGio" id="mnGio">0:00 / 0:00</span></div></div>
-  <div class="grid">
-    <div>
-      <div>A · asks</div>
-      <div data-n4-cau="A" data-kt="0.0" data-kd="2.56">“Describe the Golden Gate Bridge.”</div></div>
-    <div>
-      <div>B · answers</div>
-      <div data-n4-cau="B" data-kt="2.56" data-kd="10.68">“The Golden Gate Bridge is used for crossing the bay. It has two tall towers and long cables. It's a long orange steel bridge.”</div></div>
-  </div>
-  <div class="pill amber">💡 Function → parts → at least two adjectives: size → color → material (no commas)</div>
-  </div>
-  </div></details><details class="hoc"><summary>📘 Học trước khi làm · 🗣 Speaking 2/4 · prepare</summary><div class="kick k-amber"><span class="dot"></span>Speaking practice · ⏱ 2 min + 30 sec</div>
-  <div class="vaNoi4B" data-n4-slide="1" data-va-build="VA-NOI4TACH-29-09">
-    <div class="n4Tabs" role="group" aria-label="Bốn bước phần nói">
-    </div>
-    <div class="n4Buoc" data-n4-buoc="1">
-  <h2>Plan the three points for both bridges. 🗣<span class="note gyCho"></span></h2><div class="sub n4Lenh">Write keywords for both topics. Write one full opening sentence for each.</div><div class="vi">Ghi vài TỪ KHOÁ cho CẢ HAI chủ đề. Riêng câu MỞ ĐẦU thì viết đủ câu.</div>
-  <div class="n4Khung"><p>It is used for …</p><p>It has … and …</p><p>It's a <span>[size]</span> <span>[age / color]</span> <span>[material]</span> … (at least two)</p></div>
-  <div class="grid">
-    <div>
-      <div>🌉 The Golden Gate Bridge</div>
-      <div class="goiY">used for crossing the bay · two towers, cables · long orange steel</div>
-      <div class="n4Nhan">Keywords</div><div class="n4Nhan">Opening sentence</div></div>
-    <div>
-      <div>🐉 The Dragon Bridge (Đà Nẵng)</div>
-      <div class="goiY">used for cars and motorbikes · a steel dragon, six lanes · long yellow steel</div>
-      <div class="n4Nhan">Keywords</div><div class="n4Nhan">Opening sentence</div></div>
-          </div>
-    <div class="n4Nhac">🤫 Say one answer quietly. Use your keywords.</div></div>
-  </div></details><details class="hoc"><summary>📘 Học trước khi làm · 🗣 Speaking 3/4 · answer</summary><div class="kick k-amber"><span class="dot"></span>Speaking practice</div>
-  <div class="vaNoi4B" data-n4-slide="2" data-va-build="VA-NOI4TACH-29-09">
-    <div class="n4Tabs" role="group" aria-label="Bốn bước phần nói">
-    </div>
-    <div class="n4Buoc" data-n4-buoc="2"> <div class="n4T3Dau"><div class="n4T3Trai"><h2>Listen, then answer 🗣</h2> <div class="vi">Em làm MỘT MÌNH: bấm 🔊 nghe câu hỏi, rồi trả lời thành tiếng. Mở đầu bằng câu em đã viết ở bước 2.</div> </div><div class="n4T3Phai"><div class="n4Nho"> <h4>📝 Your notes from step 2</h4> <ul></ul> <div class="n4Trong">No notes yet. Go back to step 2 and add a few keywords.</div> </div></div></div> <div class="n4T3Tro">   <div class="n4KhungHop" data-n4-khung-hop="1" hidden><div class="n4Khung"><p class="n4Mau3"> <b>Sample:</b> “<span class="n4HoiChu" data-n4-mau3="1">The Golden Gate Bridge is used for crossing the bay. It has two tall towers and long cables. It's a long orange steel bridge.</span>”</p><p>It is used for …  It has … and …</p><p>It's a <span>[size]</span> <span>[age / color]</span> <span>[material]</span> … (at least two)</p></div></div></div> <div class="grid">
-        <div class="card"><div class="sub">🌉 The Golden Gate Bridge</div><div class="n4Hoi"><span class="n4HoiChu" data-n4-hoi="1">Describe the Golden Gate Bridge. What is it used for?</span></div></div>
-        <div class="card"><div class="sub">🐉 The Dragon Bridge (Đà Nẵng)</div><div class="n4Hoi"><span class="n4HoiChu" data-n4-hoi="2">Describe the Dragon Bridge in Đà Nẵng. What is it used for?</span></div></div>
-                      </div> </div>
-  </div></details><details class="hoc"><summary>📘 Học trước khi làm · 🗣 Speaking 4/4 · check</summary><div class="kick k-amber"><span class="dot"></span>Speaking practice</div>
-  <div class="vaNoi4B" data-n4-slide="3" data-va-build="VA-NOI4TACH-29-09">
-    <div class="n4Tabs" role="group" aria-label="Bốn bước phần nói">
-    </div>
-    <div class="n4Buoc" data-n4-buoc="3">
-  <h2>Check your answer ✅</h2>
-  <div class="vi">Em tự kiểm: tick những gì em ĐÃ làm, rồi trả lời lại một câu cho rõ hơn.</div>
-  <div class="grid">
-    <div class="card"><div class="big">1 · Check</div><div class="n4GyDan">✅ Tick what you did.<span class="note gyCho"></span></div><div class="n4Gy" role="group" aria-label="Speaking checklist"></div></div>
-    <div class="card"><div class="big">2 · 🎧 Listen again</div><div class="n4Thu" data-n4-thu="1"><div class="n4ThuTrong">No recording yet.<div class="vi">Chưa có bài thu — quay lại bước 3 thu âm rồi sang đây nghe lại.</div></div></div><div class="n4Noi2">Compare with step 1. What can you add?</div></div>
-    <div class="card"><div class="big">3 · Optional: What would you like to know more about? Why?</div><div class="n4Tuy">Write keywords, then say your answer.</div></div>
-  </div>
-  <div class="n4NoiLai">🔁 Go back to step 3. <b>Say one answer more clearly.</b></div>
-    </div>
-  </div></details>
-<div class="cham"><div class="kick k-green"><span class="dot"></span>Game 3 · fix the sentence</div>
-  <h2>Find the mistake 🔎</h2>
-  <div class="vi">Choose the usual adjective order and correct punctuation. — Mỗi câu sai một chỗ; chọn câu đã sửa đúng. 🔑 chấm điểm.</div>
-  <div class="grid">
-    <div class="crow tight" data-qn="18"><span class="qno">21</span> We crossed an old beautiful bridge.<span class="qopt inline" data-q="m12" data-ok="">We crossed a beautiful old bridge.</span><span class="qopt inline" data-q="m12">We crossed a beautiful old, bridge.</span></div>
-    <div class="crow tight" data-qn="19"><span class="qno">22</span> Đà Nẵng has a famous, yellow bridge.<span class="qopt inline" data-q="m13">Đà Nẵng has a yellow famous bridge.</span><span class="qopt inline" data-q="m13" data-ok="">Đà Nẵng has a famous yellow bridge.</span></div>
-    <div class="crow tight" data-qn="20"><span class="qno">23</span> They built a long, steel bridge.<span class="qopt inline" data-q="m14" data-ok="">They built a long steel bridge.</span><span class="qopt inline" data-q="m14">They built a steel, long bridge.</span></div>
-    <div class="crow tight" data-qn="21"><span class="qno">24</span> Sydney has a grey huge bridge.<span class="qopt inline" data-q="m15">…has a grey, huge bridge.</span><span class="qopt inline" data-q="m15" data-ok="">…has a huge grey bridge.</span></div>
-    <div class="crow tight" data-qn="22"><span class="qno">25</span> The station has a glass modern roof.<span class="qopt inline" data-q="m16" data-ok="">…has a modern glass roof.</span><span class="qopt inline" data-q="m16">…has a glass, modern roof.</span></div>
-    <div class="crow tight" data-qn="23"><span class="qno">26</span> Long Biên is a steel old bridge.<span class="qopt inline" data-q="m17">…is a steel, old bridge.</span><span class="qopt inline" data-q="m17" data-ok="">…is an old steel bridge.</span></div>
+    <div class="crow dictRow" data-qn="120" data-dt-a="45.45" data-dt-b="48.68"><span class="dictDau"><span class="qno">13</span><audio controls preload="none" src="audio/a2/a2-c5t-ls2-nghe_cham.mp3#t=45.45,48.68"></audio></span>Today, cars cross in a few <input class="gap" data-a="minutes" placeholder="1 word">.</div>
+    <div class="crow dictRow" data-qn="121" data-dt-a="89.15" data-dt-b="91.58"><span class="dictDau"><span class="qno">14</span><audio controls preload="none" src="audio/a2/a2-c5t-ls2-nghe_cham.mp3#t=89.15,91.58"></audio></span>It has six <input class="gap" data-a="lanes" placeholder="1 word"> for cars and a sidewalk on each side.</div>
+    <div class="crow dictRow" data-qn="122" data-dt-a="123.54" data-dt-b="125.38"><span class="dictDau"><span class="qno">15</span><audio controls preload="none" src="audio/a2/a2-c5t-ls2-nghe_cham.mp3#t=123.54,125.38"></audio></span>Thick <input class="gap" data-a="fog" placeholder="1 word"> often covers the bay here.</div>
+    <div class="crow dictRow" data-qn="123" data-dt-a="110.07" data-dt-b="113.96"><span class="dictDau"><span class="qno">16</span><audio controls preload="none" src="audio/a2/a2-c5t-ls2-nghe_cham.mp3#t=110.07,113.96"></audio></span>It's made of steel, and it's <input class="gap" data-a="painted" placeholder="1 word"> a special colour.</div>
+    <div class="crow dictRow" data-qn="124" data-dt-a="40.55" data-dt-b="45.85"><span class="dictDau"><span class="qno">17</span><audio controls preload="none" src="audio/a2/a2-c5t-ls2-nghe_cham.mp3#t=40.55,45.85"></audio></span>Before the bridge, people had to take a <input class="gap" data-a="ferry" placeholder="1 word">.</div>
   </div></div>
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
-<section class="phan" data-si="22" data-p="4">
-<div class="phead"><span class="pso">Phần 4/5 · EXTRA</span> · 🎧 Dictation · Round 1 · câu 16–20</div>
+<section class="phan" data-si="18" data-p="4">
+<div class="phead"><span class="pso">Phần 4/5 · EXTRA</span> · ✍ Find the mistake · câu 18–22</div>
+
+<div class="cham"><div class="kick k-green"><span class="dot"></span>Game 3 · fix the sentence</div>
+  <h2>Find the mistake 🔎</h2>
+  <div class="vi">Choose the usual adjective order and correct punctuation. — Mỗi câu sai một chỗ; chọn câu đã sửa đúng. 🔑 chấm điểm.</div>
+  <div class="grid">
+    <div class="crow tight" data-qn="18"><span class="qno">18</span> We crossed an old beautiful bridge.<span class="qopt inline" data-q="m12" data-ok="">We crossed a beautiful old bridge.</span><span class="qopt inline" data-q="m12">We crossed a beautiful old, bridge.</span></div>
+    <div class="crow tight" data-qn="19"><span class="qno">19</span> Đà Nẵng has a famous, yellow bridge.<span class="qopt inline" data-q="m13">Đà Nẵng has a yellow famous bridge.</span><span class="qopt inline" data-q="m13" data-ok="">Đà Nẵng has a famous yellow bridge.</span></div>
+    <div class="crow tight" data-qn="20"><span class="qno">20</span> They built a long, steel bridge.<span class="qopt inline" data-q="m14" data-ok="">They built a long steel bridge.</span><span class="qopt inline" data-q="m14">They built a steel, long bridge.</span></div>
+    <div class="crow tight" data-qn="21"><span class="qno">21</span> Sydney has a grey huge bridge.<span class="qopt inline" data-q="m15">…has a grey, huge bridge.</span><span class="qopt inline" data-q="m15" data-ok="">…has a huge grey bridge.</span></div>
+    <div class="crow tight" data-qn="22"><span class="qno">22</span> The station has a glass modern roof.<span class="qopt inline" data-q="m16" data-ok="">…has a modern glass roof.</span><span class="qopt inline" data-q="m16">…has a glass, modern roof.</span></div>
+  </div></div>
+<div class="ket"></div>
+<div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
+</section>
+<section class="phan" data-si="20" data-p="5">
+<div class="phead"><span class="pso">Phần 5/5 · EXTRA</span> · 🎧 Dictation · Round 2 · câu 23–27</div>
 <details class="hoc"><summary>📘 Học trước khi làm · 🎤 Bài nói về nhà</summary><div class="kick k-amber"><span class="dot"></span>🎤 Bài nói về nhà · Bridges near you</div>
   <h2>Record and submit each answer separately 🎤<span class="note gyCho"></span></h2>
   <div class="sub nhXich"><span><b class="nhSo">1</b>🎙 Tap Record</span><i>→</i><span><b class="nhSo">2</b>🔊 Play the question</span><i>→</i><span><b class="nhSo">3</b>🗣 Answer in English</span></div>
@@ -300,38 +365,20 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
   <h2>Listen twice and fill the gap 🎧</h2>
 <div class="vi">Nghe câu 2 lần, rồi điền 1 từ còn thiếu trước khi hết giờ ⏱. Không phân biệt chữ hoa, chữ thường.</div>
   <div class="dictBar"><span class="dictSo">Next: 1/5</span><span class="dictDem"></span></div>
-  <div class="dictGhi">📌 Bắt buộc ở nhà (5 câu · 1 từ) — Bấm ▶ ×2 để nghe lại thoải mái, không giới hạn thời gian.</div>
-  <div class="grid">
-    <div class="crow dictRow" data-qn="120" data-dt-a="33.96" data-dt-b="40.39"><span class="dictDau"><span class="qno">16</span></span>That's the <input class="gap" data-a="narrow" placeholder="1 word"> strip of sea between San Francisco and the land to the north.</div>
-    <div class="crow dictRow" data-qn="121" data-dt-a="89.39" data-dt-b="94.26"><span class="dictDau"><span class="qno">17</span></span>It has six <input class="gap" data-a="lanes" placeholder="1 word"> for cars and a sidewalk on each side.</div>
-    <div class="crow dictRow" data-qn="122" data-dt-a="123.77" data-dt-b="127.54"><span class="dictDau"><span class="qno">18</span></span>Thick <input class="gap" data-a="fog" placeholder="1 word"> often covers the bay here.</div>
-    <div class="crow dictRow" data-qn="123" data-dt-a="110.31" data-dt-b="114.65"><span class="dictDau"><span class="qno">19</span></span>It's made of steel, and it's <input class="gap" data-a="painted" placeholder="1 word"> a special colour.</div>
-    <div class="crow dictRow" data-qn="124" data-dt-a="60.02" data-dt-b="65.71"><span class="dictDau"><span class="qno">20</span></span>Each tower <input class="gap" data-a="rises" placeholder="1 word"> 227 metres above the water.</div>
-  </div></div>
-<div class="ket"></div>
-<div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
-</section>
-<section class="phan" data-si="23" data-p="5">
-<div class="phead"><span class="pso">Phần 5/5 · EXTRA</span> · 🎧 Dictation · Round 2 · câu 27–31</div>
-
-<div class="cham"><div class="kick k-sky"><span class="dot"></span>🎮 End-of-lesson game · Dictation</div><div class="vgHang"></div>
-  <h2>Listen twice and fill the gap 🎧</h2>
-<div class="vi">Nghe câu 2 lần, rồi điền 1 từ còn thiếu trước khi hết giờ ⏱. Không phân biệt chữ hoa, chữ thường.</div>
-  <div class="dictBar"><span class="dictSo">Next: 1/5</span><span class="dictDem"></span></div>
   <div class="dictGhi">⭐ Tự chọn ở nhà (5 câu · 1 từ) — Thử thách thêm để luyện nghe, không giới hạn thời gian.</div>
   <div class="grid">
-    <div class="crow dictRow" data-qn="125" data-dt-a="127.65" data-dt-b="133.16"><span class="dictDau"><span class="qno">27</span></span>A <input class="gap" data-a="bright" placeholder="1 word"> colour helps ships see the bridge, even on grey mornings.</div>
-    <div class="crow dictRow" data-qn="126" data-dt-a="137.57" data-dt-b="142.88"><span class="dictDau"><span class="qno">28</span></span>At that time, its main <input class="gap" data-a="span" placeholder="1 word"> was the longest in the world.</div>
-    <div class="crow dictRow" data-qn="127" data-dt-a="66.04" data-dt-b="71.60"><span class="dictDau"><span class="qno">29</span></span>From the beach, they look like two <input class="gap" data-a="giant" placeholder="1 word"> red doors to the city.</div>
-    <div class="crow dictRow" data-qn="128" data-dt-a="103.55" data-dt-b="110.04"><span class="dictDau"><span class="qno">30</span></span>With its <input class="gap" data-a="approach" placeholder="1 word"> roads, it's about 2.7 kilometres from end to end.</div>
-    <div class="crow dictRow" data-qn="129" data-dt-a="80.25" data-dt-b="85.42"><span class="dictDau"><span class="qno">31</span></span>Each <input class="gap" data-a="cable" placeholder="1 word"> is made of thousands of thin steel wires.</div>
+    <div class="crow dictRow" data-qn="125" data-dt-a="127.41" data-dt-b="129.05"><span class="dictDau"><span class="qno">23</span><audio controls preload="none" src="audio/a2/a2-c5t-ls2-nghe_cham.mp3#t=127.41,129.05"></audio></span>A <input class="gap" data-a="bright" placeholder="1 word"> colour helps ships see the bridge, even on grey mornings.</div>
+    <div class="crow dictRow" data-qn="126" data-dt-a="137.34" data-dt-b="140.71"><span class="dictDau"><span class="qno">24</span><audio controls preload="none" src="audio/a2/a2-c5t-ls2-nghe_cham.mp3#t=137.34,140.71"></audio></span>At that time, its main <input class="gap" data-a="span" placeholder="1 word"> was the longest in the world.</div>
+    <div class="crow dictRow" data-qn="127" data-dt-a="65.80" data-dt-b="70.48"><span class="dictDau"><span class="qno">25</span><audio controls preload="none" src="audio/a2/a2-c5t-ls2-nghe_cham.mp3#t=65.80,70.48"></audio></span>From the beach, they look like two <input class="gap" data-a="giant" placeholder="1 word"> red doors to the city.</div>
+    <div class="crow dictRow" data-qn="128" data-dt-a="103.31" data-dt-b="105.90"><span class="dictDau"><span class="qno">26</span><audio controls preload="none" src="audio/a2/a2-c5t-ls2-nghe_cham.mp3#t=103.31,105.90"></audio></span>With its <input class="gap" data-a="approach" placeholder="1 word"> roads, it's about 2.7 kilometres from end to end.</div>
+    <div class="crow dictRow" data-qn="129" data-dt-a="48.25" data-dt-b="51.87"><span class="dictDau"><span class="qno">27</span><audio controls preload="none" src="audio/a2/a2-c5t-ls2-nghe_cham.mp3#t=48.25,51.87"></audio></span>People can also walk or <input class="gap" data-a="cycle" placeholder="1 word"> across.</div>
   </div></div>
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
 <section class="phan" id="btvn"><div class="phead">✍️ Bài về nhà</div><div class="kick k-amber"><span class="dot"></span>📚 Bài tập về nhà · Lesson 2</div>
   <h2>Bài tập về nhà 📚</h2>
-<div class="btvnDs"><div class="btvnTieu">📚 Bắt buộc · Required</div><div class="btvnDong">🔁 Làm lại các câu em làm sai</div><div class="btvnDong">⭐ Làm phần Extra</div><div class="btvnDong">🎤 Thu bài nói ở nhà</div><div class="btvnDong">🎯 Bài riêng của em: 5 câu</div><div class="btvnTieu">Tự chọn · Optional</div><div class="btvnDong">📒 Ghi vào vở: từ vựng + ngữ pháp (chép tay)</div><div class="btvnDong">🃏 Học từ vựng bài mới</div></div>
+<div class="btvnDs"><div class="btvnTieu">📚 Bắt buộc · Required</div><div class="btvnDong">🎧 Dictation Round 1 (5 câu, cuối bài) · 🗣 tả lại cây cầu của em (3 câu)</div><div class="btvnDong">🔁 Làm lại các câu em làm sai</div><div class="btvnDong">⭐ Làm phần Extra</div><div class="btvnDong">🎤 Thu bài nói ở nhà</div><div class="btvnDong">🎯 Bài riêng của em: 5 câu</div><div class="btvnTieu">Tự chọn · Optional</div><div class="btvnDong">📒 Ghi vào vở: từ vựng + ngữ pháp (chép tay)</div><div class="btvnDong">🃏 Học từ vựng bài mới</div></div>
 </section>
 </main>
 <div id="tong">Chưa nộp phần nào</div>

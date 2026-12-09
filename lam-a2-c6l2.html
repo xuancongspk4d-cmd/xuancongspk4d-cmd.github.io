@@ -1,5 +1,150 @@
 <!DOCTYPE html>
 <html lang="en"><head><script>/* ==VA-DUPHONGGH-05-12== ban du phong GitHub: tieng -> kho tieng-1/tieng-2 */(function(){var T1="https://xuancongspk4d-cmd.github.io/tieng-1/",T2="https://xuancongspk4d-cmd.github.io/tieng-2/";function map(u){try{if(!u||typeof u!=="string")return u;var x=new URL(u,location.href),k=null;if(x.hostname==="audio.thaycong.com")k=x.pathname.slice(1);else if(x.origin===location.origin&&/^\/audio\//i.test(x.pathname))k=x.pathname.slice(7);if(k===null)return u;var d=decodeURIComponent(k);if(/^(USA1|USA2|USOC|assess)/i.test(d.split("/").pop()))return u;if(d.indexOf("/")<0)return T1+k+x.search;if(d.indexOf("luyen-noi/")===0)return "https://audio.thaycong.com/"+k;return T2+k+x.search;}catch(e){return u;}}window.__duPhongTieng=map;function boc(P){var d=Object.getOwnPropertyDescriptor(P,"src");if(d&&d.set)Object.defineProperty(P,"src",{get:d.get,set:function(v){d.set.call(this,map(v));},configurable:true});}boc(HTMLMediaElement.prototype);boc(HTMLSourceElement.prototype);var sa=Element.prototype.setAttribute;Element.prototype.setAttribute=function(n,v){if((this instanceof HTMLMediaElement||this instanceof HTMLSourceElement)&&String(n).toLowerCase()==="src")v=map(v);return sa.call(this,n,v);};var A=window.Audio;if(A){var N=function(s){return arguments.length?new A(map(s)):new A();};N.prototype=A.prototype;window.Audio=N;}var f=window.fetch;if(f)window.fetch=function(i,o){try{if(typeof i==="string")i=map(i);else if(i instanceof URL)i=map(String(i));else if(typeof Request!=="undefined"&&i instanceof Request){var m=map(i.url);if(m!==i.url)i=new Request(m,i);}}catch(_){}return f.call(this,i,o);};var xo=XMLHttpRequest.prototype.open;XMLHttpRequest.prototype.open=function(m,u){arguments[1]=map(u);return xo.apply(this,arguments);};function quet(){try{var e=document.querySelectorAll("audio[src],source[src],video[src]");for(var i=0;i<e.length;i++){var s=e[i].getAttribute("src"),m=map(s);if(m!==s)sa.call(e[i],"src",m);}}catch(_){}}var n=0,t=setInterval(function(){quet();if(++n>40)clearInterval(t);},500);document.addEventListener("DOMContentLoaded",quet);})();</script><meta name="robots" content="noindex,nofollow"><meta charset="utf-8"><!--VA-LAMNHE-25-09 · trang làm bài nhẹ — SINH TỪ trang học bằng sinh_lam_nhe.py, đừng sửa tay-->
+<script id="VA-HANGCHONOP-09-12">
+/* ==VA-HANGCHONOP-09-12== · HÀNG CHỜ NỘP BÀI KHI SUPABASE / MẠNG HỎNG (thầy 09/12: «làm thêm lớp đó cho khi supabase hỏng»).
+   Bọc window.fetch, CHỈ nhìn POST tới /rest/v1/submissions (bài làm). Gửi hỏng vì MẠNG (fetch ném lỗi) hoặc MÁY CHỦ 5xx / 408 / 429
+   → cất nguyên yêu cầu vào localStorage['hangChoNop'] + báo em «bài đã giữ trên máy, sẽ tự gửi lại».
+   KHÔNG đổi kết quả trả về: mã nộp vẫn nhận đúng lỗi như cũ (vẫn hiện nút nộp lại, sổ lỗi VA-SOLOI vẫn ghi).
+   Tự gửi lại: 4 giây sau khi mở trang · khi có mạng lại (online) · khi quay lại tab · mỗi 60 giây khi còn bài chờ.
+   2xx → xoá khỏi hàng · 4xx (409 trùng, 400 hồ sơ không còn…) → bỏ (gửi lại cũng vô ích) · mạng/5xx → giữ, thử sau. Quá 7 ngày → bỏ.
+   Chống trùng: cùng nội dung (body) chỉ giữ một bản; em bấm nộp lại mà lần ấy vào được → xoá bản đang chờ trùng nội dung.
+   Không giữ: BOARD-… (tín hiệu trên lớp), GAME-…, phiếu bình chọn (poll) — gửi muộn vô nghĩa.
+   Chèn ở VÙNG NGOÀI gói, ngay sau <head>, TRƯỚC mọi lớp bọc fetch khác → thấy body cuối cùng; gửi lại bằng fetch gốc. Nguồn: va_hangchonop.py */
+(function () {
+  var W = window;
+  if (W.__hangChoNop) return; W.__hangChoNop = 1;
+  var goc = W.fetch;
+  if (typeof goc !== 'function') return;
+  var KHOA = 'hangChoNop', TOI_DA = 40, HAN = 7 * 864e5, CO_BAN = 300000;
+  function doc() {
+    try { var a = JSON.parse(W.localStorage.getItem(KHOA) || '[]'); return Array.isArray(a) ? a : []; } catch (_) { return []; }
+  }
+  function luu(a) {
+    try {
+      if (!a.length) W.localStorage.removeItem(KHOA);
+      else W.localStorage.setItem(KHOA, JSON.stringify(a));
+      return true;
+    } catch (_) { return false; }
+  }
+  function laNop(u, o) {
+    try {
+      if (typeof u !== 'string' || !o || typeof o.body !== 'string') return false;
+      if (String(o.method || '').toUpperCase() !== 'POST') return false;
+      return /\/rest\/v1\/submissions(\?|$)/.test(u);
+    } catch (_) { return false; }
+  }
+  function nenGiu(body) {
+    try {
+      var g = JSON.parse(body); if (!g || typeof g !== 'object' || Array.isArray(g)) return false;
+      var ls = String(g.lesson || '');
+      if (/^(BOARD|GAME)-/.test(ls)) return false;
+      var it = g.items;
+      if (Array.isArray(it) && it[0] && (it[0].q === 'poll' || it[0].q === 'here')) return false;
+      return true;
+    } catch (_) { return false; }
+  }
+  function layDau(o) {
+    var h = {}, src = o.headers;
+    try {
+      if (src && typeof src.forEach === 'function' && !Array.isArray(src)) src.forEach(function (v, k) { h[k] = v; });
+      else if (Array.isArray(src)) src.forEach(function (p) { h[p[0]] = p[1]; });
+      else if (src) for (var k in src) if (Object.prototype.hasOwnProperty.call(src, k)) h[k] = src[k];
+    } catch (_) {}
+    return h;
+  }
+  function loiTam(st) { return st >= 500 || st === 408 || st === 429; }
+  var hop = null, hen = 0;
+  function bao(chu, mau) {
+    try {
+      var D = W.document; if (!D || !D.body) return;
+      if (!hop) {
+        hop = D.createElement('div'); hop.id = 'hangChoNopBao';
+        hop.style.cssText = 'position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:2147482000;max-width:92vw;'
+          + 'box-sizing:border-box;padding:12px 16px;border-radius:12px;font:600 15px/1.4 system-ui,sans-serif;'
+          + 'box-shadow:0 6px 24px rgba(0,0,0,.35);text-align:center;';
+        D.body.appendChild(hop);
+      }
+      hop.style.background = mau || '#7a4b00'; hop.style.color = '#fff'; hop.textContent = chu; hop.style.display = 'block';
+      clearTimeout(hen); hen = setTimeout(function () { if (hop) hop.style.display = 'none'; }, 9000);
+    } catch (_) {}
+  }
+  function giu(u, o) {
+    var a = doc(), b = o.body;
+    if (b.length > CO_BAN) return false;
+    for (var i = 0; i < a.length; i++) if (a[i].b === b) return true;
+    a.push({ luc: Date.now(), u: u, h: layDau(o), b: b, n: 0 });
+    while (a.length > TOI_DA) a.shift();
+    return luu(a);
+  }
+  function boTrung(b) {
+    var a = doc(), c = a.filter(function (x) { return x.b !== b; });
+    if (c.length !== a.length) luu(c);
+  }
+  var dangGui = false;
+  function guiLai() {
+    if (dangGui) return;
+    var a = doc(); if (!a.length) return;
+    var bay = Date.now();
+    a = a.filter(function (x) { return x && x.u && typeof x.b === 'string' && bay - (x.luc || 0) < HAN; });
+    luu(a);
+    var x = null;
+    for (var i = 0; i < a.length; i++) if (!a[i].dang || bay - a[i].dang > 30000) { x = a[i]; break; }
+    if (!x) return;
+    x.dang = bay; luu(a);
+    dangGui = true;
+    var xong = function (bo) {
+      dangGui = false;
+      var c = doc(), con = [];
+      for (var j = 0; j < c.length; j++) {
+        if (c[j].b === x.b) { if (!bo) { c[j].dang = 0; c[j].n = (c[j].n || 0) + 1; con.push(c[j]); } }
+        else con.push(c[j]);
+      }
+      luu(con);
+      if (bo === 'ok') {
+        if (!con.length) bao('✅ Đã gửi xong bài đang chờ lên máy chủ.', '#1f6b3a');
+        setTimeout(guiLai, 300);
+      }
+    };
+    try {
+      goc.call(W, x.u, { method: 'POST', headers: x.h, body: x.b }).then(function (r) {
+        var st = (r && r.status) || 0;
+        if (r && r.ok) xong('ok');
+        else if (st && !loiTam(st)) xong('bo');
+        else xong(false);
+      }, function () { xong(false); });
+    } catch (_) { xong(false); }
+  }
+  W.fetch = function (u, o) {
+    var nop = laNop(u, o);
+    var p = goc.apply(this, arguments);
+    if (!nop) return p;
+    var b = o.body;
+    return p.then(function (r) {
+      try {
+        if (r && r.ok) boTrung(b);
+        else if (r && loiTam(r.status) && nenGiu(b) && giu(u, o))
+          bao('📶 Máy chủ đang trục trặc — bài của em đã được GIỮ TRÊN MÁY và sẽ tự gửi lại. Đừng xoá dữ liệu trình duyệt nhé.');
+      } catch (_) {}
+      return r;
+    }, function (e) {
+      try {
+        if (nenGiu(b) && giu(u, o))
+          bao('📶 Mạng đang trục trặc — bài của em đã được GIỮ TRÊN MÁY và sẽ tự gửi lại khi có mạng.');
+      } catch (_) {}
+      throw e;
+    });
+  };
+  W.fetch.__daBocHangCho = 1;
+  W.__hangChoNopXem = function () { return doc(); };
+  W.__hangChoNopGui = guiLai;
+  try {
+    setTimeout(guiLai, 4000);
+    setInterval(function () { if (doc().length) guiLai(); }, 60000);
+    W.addEventListener('online', function () { setTimeout(guiLai, 1500); });
+    W.document.addEventListener('visibilitychange', function () { if (!W.document.hidden) setTimeout(guiLai, 1000); });
+  } catch (_) {}
+})();
+</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>A2 LS Ch6 L2 · Describing a Process · làm bài</title>
 <style>
@@ -64,35 +209,16 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <div class="vi">Trang này dùng khi trang học trên máy không mở được. Số câu giống hệt trang học. Làm xong phần nào bấm «📤 Nộp phần này» — biết điểm ngay.</div>
 <div id="vao"></div>
 <section class="phan" data-si="8" data-p="1">
-<div class="phead"><span class="pso">Phần 1/7</span> · ✍ Imperative or simple past? · câu 1–5</div>
+<div class="phead"><span class="pso">Phần 1/5</span> · ✍ Imperative or simple past? · câu 1–5</div>
 <details class="hoc"><summary>📘 Học trước khi làm · Today&#x27;s plan</summary><div class="kick k-sky"><span class="dot"></span>Lesson 2 · Speaking</div>
   <h2>Today’s plan · 60 minutes</h2>
   <div class="road">
-    <div class="stop here">
-      <div class="ic">📊</div>
-      <div class="lb">Warm-up</div>
-      <div class="n">Poll + Vocab · 6&nbsp;min</div>
-    </div>
-    <div class="stop">
-      <div class="ic">🔢</div>
-      <div class="lb">Skill</div>
-      <div class="n">Steps in order · 10&nbsp;min</div>
-    </div>
-    <div class="stop">
-      <div class="ic">✍</div>
-      <div class="lb">Grammar</div>
-      <div class="n">Imperative · past · 12&nbsp;min</div>
-    </div>
-    <div class="stop">
-      <div class="ic">🎧</div>
-      <div class="lb">Listen</div>
-      <div class="n">Dr. Gomes · 18&nbsp;min</div>
-    </div>
-    <div class="stop">
-      <div class="ic">💬</div>
-      <div class="lb">Speak</div>
-      <div class="n">Your process · 14&nbsp;min</div>
-    </div>
+    <div class="stop here"><div class="ic">📊</div><div class="lb">Start</div><div class="n">Poll · 5 min</div></div>
+    <div class="stop"><div class="ic">🗂</div><div class="lb">Words</div><div class="n">3 min</div></div>
+    <div class="stop"><div class="ic">🔢</div><div class="lb">Skill + grammar</div><div class="n">Steps · past · 9 min</div></div>
+    <div class="stop"><div class="ic">🎧</div><div class="lb">Listen</div><div class="n">Congress Hall · 10 min</div></div>
+    <div class="stop"><div class="ic">🗣</div><div class="lb">Speak</div><div class="n">Your project · 23 min</div></div>
+    <div class="stop"><div class="ic">🏁</div><div class="lb">Wrap-up</div><div class="n">5 min</div></div>
   </div></details><details class="hoc"><summary>📘 Học trước khi làm · Skill · Introduction + steps</summary><div class="kick"><span class="dot"></span>Speaking skill · p.115 · introduction + steps in order</div>
   <h2>Introduce it, then give the steps in order 🔢<span class="note gyCho"></span></h2>
   <div class="sub">Say <b>four facts</b>. Then explain the steps in order.</div>
@@ -121,81 +247,58 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
 <section class="phan" data-si="9" data-p="2">
-<div class="phead"><span class="pso">Phần 2/7</span> · 🎧 Listen · the sequence map · câu 6–9</div>
+<div class="phead"><span class="pso">Phần 2/5</span> · 🎧 Listen · National Congress Hall · câu 6–12</div>
 
 <div class="cham"><div class="rws-body">
     <div class="rws-left">
-      <div class="rhead">Audio · an interview with Dr. Gomes</div>
-      <div class="lws-player">
+      <div class="rhead">Audio · the National Congress Hall</div>
+      <div class="lws-player" data-anca="VA-ANCABAI-26-11">
         <audio controls preload="none" src="audio/USA2_OC_SB_aud_CIV_CH6_02_cham.mp3"></audio>
-        <div><div>Play the interview</div><div class="lbl">the National Congress Hall, Brazil</div></div>
+        <div><div>Play the whole interview</div><div class="lbl">Dr. Gomes</div></div>
+      </div>
+      <div class="lws-player">
+        <audio controls preload="none" src="audio/USA2_OC_SB_aud_CIV_CH6_02_cham.mp3#t=0,189.06"></audio>
+        <div><div>Listen 1 · Part A</div><div class="lbl">0:00 – 3:09</div></div>
+      </div>
+      <div class="lws-player">
+        <audio controls preload="none" src="audio/USA2_OC_SB_aud_CIV_CH6_02_cham.mp3#t=59,158.5"></audio>
+        <div><div>Listen 2 · Part B</div><div class="lbl">0:59 – 2:38</div></div>
       </div>
       <div class="lws-player">
       </div>
-      <div class="card"></div>
       <div class="rtext">
-        <p class="rp" data-p="1"><span class="pn">💡</span><span><span class="rs">Dr. Gomes explains how the National Congress Hall in Brazil was built.</span> <span class="rs">Listen for the four steps: <i>First · Next · After that · Finally</i>.</span></span></p>
+        <p class="rp" data-p="1"><span class="pn">💡</span><span><span class="rs">Listen 1: the whole interview → Part A.</span> <span class="rs">Listen 2: 0:59 – 2:38 → Part B.</span></span></p>
       </div>
     </div>
     <div class="rws-right">
-      <div class="rhead">Questions 6–9</div>
+      <div class="rhead">Part A + Part B</div>
       <div class="rqs">
         <div class="qgroup">
-          <div class="qhead">Questions 6–9 · Multiple choice</div>
-          <span class="qrule">Choose the correct letter, <b>A</b>, <b>B</b> or <b>C</b></span>
-          <div class="qvi-vi">👉 Bốn câu này chính là bốn ô của bản đồ trình tự.</div>
-          <div class="qitem" data-qn="28" id="rq22" data-loi="18" data-cum="18:looked for a designer" data-cum-t="82.28-85.25"><div class="qt"><span class="qno">6</span><b>First,</b> what did the city do?</div>
+          <div class="qhead">Part A · Questions · Choose A, B or C</div>
+          <span class="qrule">Listen 1 (the whole interview): follow the sequence.</span>
+<div class="qitem" data-qn="28" id="rq22" data-loi="18" data-cum="18:looked for a designer" data-cum-t="82.28-85.25"><div class="qt"><span class="qno">6</span><b>First,</b> what did the city do?</div>
             <div class="qopt" data-q="n1">A · They dug a very deep hole.</div>
             <div class="qopt" data-q="n1" data-ok="">B · They looked for a designer.</div>
             <div class="qopt" data-q="n1">C · They bought the land from a farmer.</div></div>
-          <div class="qitem" data-qn="29" id="rq23" data-loi="21" data-cum="21:niemeyer drew up several designs" data-cum-t="95.76-99.42"><div class="qt"><span class="qno">7</span><b>Next,</b> what happened?</div>
+<div class="qitem" data-qn="29" id="rq23" data-loi="21" data-cum="21:niemeyer drew up several designs" data-cum-t="95.76-99.42"><div class="qt"><span class="qno">7</span><b>Next,</b> what happened?</div>
             <div class="qopt" data-q="n2" data-ok="">A · Niemeyer drew up several designs.</div>
             <div class="qopt" data-q="n2">B · The towers were finished.</div>
             <div class="qopt" data-q="n2">C · The workers painted the base.</div></div>
-          <div class="qitem" data-qn="30" id="rq24" data-loi="22,23" data-cum="22:two twin towers|23:a long" data-cum-t="99.66-116.54"><div class="qt"><span class="qno">8</span><b>After that,</b> which design did the group choose?</div>
+<div class="qitem" data-qn="30" id="rq24" data-loi="22,23" data-cum="22:two twin towers|23:a long" data-cum-t="99.66-116.54"><div class="qt"><span class="qno">8</span><b>After that,</b> which design did the group choose?</div>
             <div class="qopt" data-q="n3">A · two twin towers with no bridge between them</div>
             <div class="qopt" data-q="n3">B · one tall tower with a sky bridge on top</div>
             <div class="qopt" data-q="n3" data-ok="">C · two twin towers joined by a sky bridge</div></div>
-          <div class="qitem" data-qn="31" id="rq25" data-loi="26,27,31" data-cum="26:began on the base building|27:the circular buildings were built|31:the towers with the sky bridge were built" data-cum-t="129.03-153.98"><div class="qt"><span class="qno">9</span><b>Finally,</b> in what order was it built?</div>
+<div class="qitem" data-qn="31" id="rq25" data-loi="26,27,31" data-cum="26:began on the base building|27:the circular buildings were built|31:the towers with the sky bridge were built" data-cum-t="129.03-153.98"><div class="qt"><span class="qno">9</span><b>Finally,</b> in what order was it built?</div>
             <div class="qopt" data-q="n4">A · towers → base → circular buildings</div>
             <div class="qopt" data-q="n4" data-ok="">B · base → circular buildings → towers with the sky bridge</div>
             <div class="qopt" data-q="n4">C · circular buildings → towers → base</div></div>
         </div>
-      </div>
-    </div>
-  </div></div>
-<div class="ket"></div>
-<div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
-</section>
-<section class="phan" data-si="10" data-p="3">
-<div class="phead"><span class="pso">Phần 3/7</span> · ✅ Listen again · complete the notes · câu 10–14</div>
-
-<div class="cham"><div class="rws-body">
-    <div class="rws-left">
-      <div class="rhead">Audio · an interview with Dr. Gomes</div>
-      <div class="lws-player">
-        <audio controls preload="none" src="audio/USA2_OC_SB_aud_CIV_CH6_02_cham.mp3"></audio>
-        <div><div>Play the interview</div><div class="lbl">the National Congress Hall, Brazil</div></div>
-      </div>
-      <div class="lws-player">
-      </div>
-      <div class="rtext">
-        <p class="rp" data-p="1"><span class="pn">💡</span><span><span class="rs">Listen again.</span> <span class="rs">What makes the building special?</span></span></p>
-      </div>
-    </div>
-    <div class="rws-right">
-      <div class="rhead">Questions 10–14</div>
-      <div class="rqs">
         <div class="qgroup">
-          <div class="qhead">Questions 10–14 · Note completion</div>
-          <span class="qrule">Write <b>ONE WORD AND/OR A NUMBER</b> for each answer</span>
-          <div class="qvi-vi">👉 Nghe lại rồi điền MỘT từ hoặc MỘT con số vào mỗi chỗ trống. Chú ý chính tả.</div>
-          <div class="qvi">🏛 The National Congress Hall · notes</div>
-          <div class="qitem" data-qn="32" id="rq26" data-loi="14" data-loi-tay="1" data-cum="14:in the early 1900s, the National Congress was in two separate buildings" data-cum-t="60.24-67.08"><div class="qline"><span class="qno">10</span>In the early <input class="gap" data-a="1900s|1900's" placeholder="number">, the National Congress was in two separate buildings.</div></div>
-          <div class="qitem" data-qn="33" id="rq27" data-loi="18,19" data-loi-tay="1" data-cum="18:the city looked for a designer|19:a mix of modern and traditional buildings" data-cum-t="82.28-92.46"><div class="qline"><span class="qno">11</span>The city wanted an architect who could design a mix of modern and <input class="gap" data-a="traditional" placeholder="adjective"> buildings.</div></div>
-          <div class="qitem" data-qn="34" id="rq28" data-loi="22" data-loi-tay="1" data-cum="22:two twin towers that are 27 stories tall" data-cum-t="99.66-112"><div class="qline"><span class="qno">12</span>The twin towers are <input class="gap" data-a="27|twenty-seven|twenty seven" placeholder="number"> stories tall.</div></div>
-          <div class="qitem" data-qn="35" id="rq29" data-loi="27,28,29" data-loi-tay="1" data-cum="27:the circular buildings were built|28:This was a new idea during this time period.|29:Concrete was curved." data-cum-t="132.91-142.69"><div class="qline"><span class="qno">13</span>In the circular buildings, the concrete was <input class="gap" data-a="curved|round" placeholder="adjective">. This was a new idea at the time.</div></div>
-          <div class="qitem" data-qn="36" id="rq30" data-loi="35" data-loi-tay="1" data-cum="35:The process for building it was no different than how we built buildings before that or after that." data-cum-t="171.72-178.62"><div class="qline"><span class="qno">14</span>Dr. Gomes says the process for building it was no <input class="gap" data-a="different" placeholder="adjective"> than for other buildings.</div></div>
+          <div class="qhead">Part B · Write ONE WORD AND/OR A NUMBER</div>
+          <span class="qrule">Listen 2 (0:59 – 2:38): complete the notes.</span>
+<div class="qitem" data-qn="32" id="rq26" data-loi="14" data-loi-tay="1" data-cum="14:in the early 1900s, the National Congress was in two separate buildings" data-cum-t="60.24-67.08"><div class="qline"><span class="qno">10</span>In the early <input class="gap" data-a="1900s|1900's" placeholder="number">, the National Congress was in two separate buildings.</div></div>
+<div class="qitem" data-qn="34" id="rq28" data-loi="22" data-loi-tay="1" data-cum="22:two twin towers that are 27 stories tall" data-cum-t="99.66-112"><div class="qline"><span class="qno">11</span>The twin towers are <input class="gap" data-a="27|twenty-seven|twenty seven" placeholder="number"> stories tall.</div></div>
+<div class="qitem" data-qn="35" id="rq29" data-loi="27,28,29" data-loi-tay="1" data-cum="27:the circular buildings were built|28:This was a new idea during this time period.|29:Concrete was curved." data-cum-t="132.91-142.69"><div class="qline"><span class="qno">12</span>In the circular buildings, the concrete was <input class="gap" data-a="curved|round" placeholder="adjective">. This was a new idea at the time.</div></div>
         </div>
       </div>
     </div>
@@ -203,134 +306,56 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
-<section class="phan" data-si="19" data-p="4" id="extra">
-<div class="phead"><span class="pso">Phần 4/7 · EXTRA</span> · 🏢 Extra · match the city · câu 20–23</div>
-<details class="hoc"><summary>📘 Học trước khi làm · 🗣 Speaking 1/4 · model</summary><div class="kick k-amber"><span class="dot"></span>Speaking practice</div>
-  <div id="vaNoi4" class="vaNoi4B" data-n4-slide="0" data-va-build="VA-NOI4TACH-29-09">
-    <div class="n4Tabs" role="group" aria-label="Bốn bước phần nói">
-    </div>
-    <div class="n4Buoc" data-n4-buoc="0">
-  <h2>How a process sounds 🗣</h2>
-  <div class="vi">Mở đầu: tên · ở đâu · vì sao quan trọng. Rồi kể bốn bước ở thì quá khứ. Dữ kiện và các bước có sẵn trong từng ô.</div> <div class="n4NgheHang">
-      <span class="n4NgheBao"></span><div class="mnThanh" id="mnThanh" hidden><input type="range" class="mnTruot" id="mnTruot" min="0" max="1000" value="0" step="1" aria-label="Vị trí trong bài nghe"><span class="mnGio" id="mnGio">0:00 / 0:00</span></div></div>
+<section class="phan" data-si="17" data-p="3" id="extra">
+<div class="phead"><span class="pso">Phần 3/5 · EXTRA</span> · 🎧 Dictation · Round 1 · câu 13–17</div>
+<details class="hoc"><summary>📘 Học trước khi làm · 🗣 Speaking 1/3 · frame</summary><div class="kick k-amber"><span class="dot"></span>Speaking practice</div>
+  <h2>Listen and repeat. 🗣</h2>
+  <div class="spStep"><span class="st on"><b>1</b><i>frame</i></span><span class="ar">→</span><span class="st"><b>2</b><i>prepare</i></span><span class="ar">→</span><span class="st"><b>3</b><i>speak</i></span></div><div class="spStepTen">frame</div>
+  <div class="vi">Khung kể quá trình xây một công trình (5 câu) — thầy đọc, lớp tắt mic đọc theo.</div>
+  <div class="card"><div class="big"><b>Introduction</b> · The new <span class="spO"></span> is in <span class="spO"></span>. It is important because <span class="spO"></span>.<br><b>Steps (past)</b> · First, workers <span class="spO"></span>. Next, they <span class="spO"></span>. Finally, they <span class="spO"></span>.</div></div>
+  <div class="sub goiY">💡 Model: <i>The new sports centre is in our town. It is important because young people need a place to play. First, workers cleared the land. Next, they built the walls. Finally, they opened the doors.</i></div></details><details class="hoc"><summary>📘 Học trước khi làm · 🗣 Speaking 2/3 · prepare</summary><div class="kick k-amber"><span class="dot"></span>Speaking practice</div>
+  <h2>Choose one project. Fill in your frame. ⏱ 2 min</h2>
+  <div class="spStep"><span class="st xong"><b>✓</b><i>frame</i></span><span class="ar">→</span><span class="st on"><b>2</b><i>prepare</i></span><span class="ar">→</span><span class="st"><b>3</b><i>speak</i></span></div><div class="spStepTen">prepare</div>
+  <div class="vi">Chọn MỘT công trình, điền khung vào ô (ô này không gửi đi).</div>
+  <div class="grid"><div class="card"><div class="big">🏫 The new school</div><div class="sub goiY">in our town · the old one was too small · clear the land → build the walls → put on the roof</div></div><div class="card"><div class="big">🏥 The new hospital</div><div class="sub goiY">near the market · more beds · draw a plan → dig the foundations → build the floors</div></div><div class="card"><div class="big">🌉 A new bridge in your city</div><div class="sub goiY">over the river · cars and people</div></div></div></details><details class="hoc"><summary>📘 Học trước khi làm · 🗣 Speaking 3/3 · speak</summary><div class="kick k-amber"><span class="dot"></span>Speaking practice</div>
+  <div></div>
+  <h2 class="c4lenh">Describe your project in five sentences. Listen to one correction. Say it again.</h2>
+  <div class="spStep"><span class="st xong"><b>✓</b><i>frame</i></span><span class="ar">→</span><span class="st xong"><b>✓</b><i>prepare</i></span><span class="ar">→</span><span class="st on"><b>3</b><i>speak</i></span></div><div class="spStepTen">speak</div>
+  <div class="vi">Mỗi lúc một lệnh: ① kể – sửa một lỗi – nói lại · ② thêm mất bao lâu · ③ đổi sang câu mệnh lệnh.</div>
+  <div class="card c4khung"><div class="big">The new <span class="spO"></span> is in <span class="spO"></span>. It is important because <span class="spO"></span>.<br>First, workers <span class="spO"></span>. Next, they <span class="spO"></span>. Finally, they <span class="spO"></span>.</div></div></details>
+<div class="cham"><div class="kick k-sky"><span class="dot"></span>🎮 End-of-lesson game · Dictation</div><div class="vgHang"></div>
+  <h2>Listen twice and fill the gap 🎧</h2>
+<div class="vi">Nghe câu 2 lần, rồi điền 1 từ còn thiếu trước khi hết giờ ⏱. Không phân biệt chữ hoa, chữ thường.</div>
+  <div class="dictBar"><span class="dictSo">Next: 1/5</span><span class="dictDem"></span></div>
+  <div class="dictGhi">📌 Bắt buộc ở nhà (5 câu · 1 từ) — Bấm ▶ ở từng câu để nghe lại thoải mái, không giới hạn thời gian.</div>
   <div class="grid">
-    <div>
-      <div>A · asks</div>
-      <div data-n4-cau="A" data-kt="0.0" data-kd="2.08"><span class="kwT" data-kw="0.0" data-kwd="0.24">“How</span> <span class="kwT" data-kw="0.32" data-kwd="0.4">did</span> <span class="kwT" data-kw="0.52" data-kwd="0.64">they</span> <span class="kwT" data-kw="0.8" data-kwd="0.96">build</span> <span class="kwT" data-kw="1" data-kwd="1.04">the</span> <span class="kwT" data-kw="1.12" data-kwd="1.2">new</span> <span class="kwT" data-kw="1.28" data-kwd="1.6">sports</span> <span class="kwT" data-kw="1.68" data-kwd="2.08">centre?”</span></div></div>
-    <div>
-      <div>B · answers</div>
-      <div data-n4-cau="B" data-kt="2.55" data-kd="17.36"><span class="kwT" data-kw="2.55" data-kwd="2.7">“The</span> <span class="kwT" data-kw="2.55" data-kwd="2.7">new</span> <span class="kwT" data-kw="2.55" data-kwd="2.88">sports</span> <span class="kwT" data-kw="3.08" data-kwd="3.28">centre</span> <span class="kwT" data-kw="3.36" data-kwd="3.52">is</span> <span class="kwT" data-kw="3.56" data-kwd="3.6">in</span> <span class="kwT" data-kw="3.68" data-kwd="3.84">our</span> <span class="kwT" data-kw="4.08" data-kwd="4.52">town.</span> <span class="kwT" data-kw="5.06" data-kwd="5.21">It</span> <span class="kwT" data-kw="5.06" data-kwd="5.21">is</span> <span class="kwT" data-kw="5.06" data-kwd="5.52">important</span> <span class="kwT" data-kw="5.6" data-kwd="5.92">because</span> <span class="kwT" data-kw="6.04" data-kwd="6.16">young</span> <span class="kwT" data-kw="6.24" data-kwd="6.48">people</span> <span class="kwT" data-kw="6.64" data-kwd="6.8">need</span> <span class="kwT" data-kw="6.84" data-kwd="6.88">a</span> <span class="kwT" data-kw="7.04" data-kwd="7.2">place</span> <span class="kwT" data-kw="7.28" data-kwd="7.36">to</span> <span class="kwT" data-kw="7.56" data-kwd="8.32">play.</span> <span class="kwT" data-kw="8.78" data-kwd="9.04">First,</span> <span class="kwT" data-kw="9.12" data-kwd="9.6">workers</span> <span class="kwT" data-kw="9.68" data-kwd="9.92">cleared</span> <span class="kwT" data-kw="10" data-kwd="10.08">the</span> <span class="kwT" data-kw="10.32" data-kwd="10.96">land.</span> <span class="kwT" data-kw="11.37" data-kwd="11.56">Next,</span> <span class="kwT" data-kw="11.6" data-kwd="11.76">they</span> <span class="kwT" data-kw="11.88" data-kwd="12">built</span> <span class="kwT" data-kw="12.04" data-kwd="12.08">the</span> <span class="kwT" data-kw="12.16" data-kwd="13.12">walls.</span> <span class="kwT" data-kw="13.48" data-kwd="13.63">Then</span> <span class="kwT" data-kw="13.6" data-kwd="13.76">they</span> <span class="kwT" data-kw="13.84" data-kwd="13.92">put</span> <span class="kwT" data-kw="14" data-kwd="14.08">on</span> <span class="kwT" data-kw="14.16" data-kwd="14.24">the</span> <span class="kwT" data-kw="14.44" data-kwd="15.12">roof.</span> <span class="kwT" data-kw="15.52" data-kwd="15.8">Finally,</span> <span class="kwT" data-kw="15.84" data-kwd="16.08">they</span> <span class="kwT" data-kw="16.16" data-kwd="16.4">opened</span> <span class="kwT" data-kw="16.44" data-kwd="16.48">the</span> <span class="kwT" data-kw="16.56" data-kwd="17.36">doors.”</span></div></div>
-  </div>
-  <div class="pill amber">💡 name + place + why important → First · Next · Then · Finally · clear → cleared · build → built · put → put</div>
-  </div>
-  </div></details><details class="hoc"><summary>📘 Học trước khi làm · 🗣 Speaking 2/4 · prepare</summary><div class="kick k-amber"><span class="dot"></span>Speaking practice · ⏱ 2 min + 30 sec</div>
-  <div class="vaNoi4B" data-n4-slide="1" data-va-build="VA-NOI4TACH-29-09">
-    <div class="n4Tabs" role="group" aria-label="Bốn bước phần nói">
-    </div>
-    <div class="n4Buoc" data-n4-buoc="1">
-  <h2>Imagine these two projects opened last year. Use the notes: where it is, why it is important, and four steps. 🗣<span class="note gyCho"></span></h2><div class="sub n4Lenh">Write keywords for both topics. Write one full opening sentence for each.</div><div class="vi">Ghi vài TỪ KHOÁ cho CẢ HAI chủ đề. Riêng câu MỞ ĐẦU thì viết đủ câu.</div>
-  <div class="n4Khung"><p>The new … is in …</p><p>It is important because …</p><p>First, workers …</p><p>Next, …</p><p>Then …</p><p>Finally, …</p></div>
-  <div class="grid">
-    <div>
-      <div>🏫 The new school</div>
-      <div class="goiY">in our town · the old one was too small · clear the land → build the walls → put on the roof → paint the rooms</div>
-      <div class="n4Nhan">Keywords</div><div class="n4Nhan">Opening sentence</div></div>
-    <div>
-      <div>🏥 The new hospital</div>
-      <div class="goiY">near the market · more beds · draw a plan → dig the foundations (móng) → build the floors → open the hospital</div>
-      <div class="n4Nhan">Keywords</div><div class="n4Nhan">Opening sentence</div></div>
-    </div>
-    <div class="n4Nhac">🤫 Say one answer quietly. Use your keywords.</div></div>
-  </div></details><details class="hoc"><summary>📘 Học trước khi làm · 🗣 Speaking 3/4 · answer</summary><div class="kick k-amber"><span class="dot"></span>Speaking practice</div>
-  <div class="vaNoi4B" data-n4-slide="2" data-va-build="VA-NOI4TACH-29-09">
-    <div class="n4Tabs" role="group" aria-label="Bốn bước phần nói">
-    </div>
-    <div class="n4Buoc" data-n4-buoc="2"> <div class="n4T3Dau"><div class="n4T3Trai"><h2>Listen, then answer 🗣</h2> <div class="vi">Em làm MỘT MÌNH: bấm 🔊 nghe câu hỏi, rồi trả lời thành tiếng. Mở đầu bằng câu em đã viết ở bước 2.</div> </div><div class="n4T3Phai"><div class="n4Nho"> <h4>📝 Your notes from step 2</h4> <ul></ul> <div class="n4Trong">No notes yet. Go back to step 2 and add a few keywords.</div> </div></div></div> <div class="n4T3Tro">   <div class="n4KhungHop" data-n4-khung-hop="1" hidden><div class="n4Khung"><p class="n4Mau3"> <b>Sample:</b> “<span class="n4HoiChu" data-n4-mau3="1">The new sports centre is in our town. It is important because young people need a place to play. First, workers cleared the land. Next, they built the walls. Then they put on the roof. Finally, they opened the doors.</span>”</p><p>The new … is in …  It is important because …</p><p>First, workers …  Next, …  Then …  Finally, …</p></div></div></div> <div class="grid">
-        <div class="card"><div class="sub">🏫 The new school</div><div class="n4Hoi"><span class="n4HoiChu" data-n4-hoi="1">How did they build the new school? Start with where it is and why it is important.</span></div></div>
-        <div class="card"><div class="sub">🏥 The new hospital</div><div class="n4Hoi"><span class="n4HoiChu" data-n4-hoi="2">How did they build the new hospital? Start with where it is and why it is important.</span></div></div>
-        </div> </div>
-  </div></details><details class="hoc"><summary>📘 Học trước khi làm · 🗣 Speaking 4/4 · check</summary><div class="kick k-amber"><span class="dot"></span>Speaking practice</div>
-  <div class="vaNoi4B" data-n4-slide="3" data-va-build="VA-NOI4TACH-29-09">
-    <div class="n4Tabs" role="group" aria-label="Bốn bước phần nói">
-    </div>
-    <div class="n4Buoc" data-n4-buoc="3">
-  <h2>Check your answer ✅</h2>
-  <div class="vi">Em tự kiểm: tick những gì em ĐÃ làm, rồi trả lời lại một câu cho rõ hơn.</div>
-  <div class="grid">
-    <div class="card"><div class="big">1 · Check</div><div class="n4GyDan">✅ Tick what you did.<span class="note gyCho"></span></div><div class="n4Gy" role="group" aria-label="Speaking checklist"></div></div>
-    <div class="card"><div class="big">2 · 🎧 Listen again</div><div class="n4Thu" data-n4-thu="1"><div class="n4ThuTrong">No recording yet.<div class="vi">Chưa có bài thu — quay lại bước 3 thu âm rồi sang đây nghe lại.</div></div></div><div class="n4Noi2">Compare with step 1. What can you add?</div></div>
-    <div class="card"><div class="big">3 · Optional: Which building does your town need most? Why?</div><div class="n4Tuy">Write keywords, then say your answer.</div></div>
-  </div>
-  <div class="n4NoiLai">🔁 Go back to step 3. <b>Say one answer more clearly.</b></div>
-    </div>
-  </div></details>
-<div class="cham"><div class="kick k-coral"><span class="dot"></span>Extra · 🏢 match the building</div>
-  <h2>Which city is it in? 🏢</h2>
-  <div class="vi">Nối mỗi công trình với thành phố của nó. 🔑 chấm điểm.</div>
-  <div class="grid">
-    <div class="card"></div>
-    <div class="card"></div>
-    <div class="card"></div>
-    <div class="card"></div>
-  </div>
-  <div class="grid">
-    <div class="crow tight" data-qn="1"><span class="qno">20</span> Guggenheim Museum<span class="qopt inline" data-q="c1" data-ok="">Bilbao, Spain</span><span class="qopt inline" data-q="c1">Dubai, UAE</span><span class="qopt inline" data-q="c1">Prague, Czech Republic</span></div>
-    <div class="crow tight" data-qn="2"><span class="qno">21</span> The Dancing House<span class="qopt inline" data-q="c2">Brasília, Brazil</span><span class="qopt inline" data-q="c2" data-ok="">Prague, Czech Republic</span><span class="qopt inline" data-q="c2">Bilbao, Spain</span></div>
-    <div class="crow tight" data-qn="3"><span class="qno">22</span> Burj Khalifa<span class="qopt inline" data-q="c3">Brasília, Brazil</span><span class="qopt inline" data-q="c3" data-ok="">Dubai, UAE</span><span class="qopt inline" data-q="c3">Prague, Czech Republic</span></div>
-    <div class="crow tight" data-qn="4"><span class="qno">23</span> National Congress Hall<span class="qopt inline" data-q="c4" data-ok="">Brasília, Brazil</span><span class="qopt inline" data-q="c4">Dubai, UAE</span><span class="qopt inline" data-q="c4">Bilbao, Spain</span></div>
+    <div class="crow dictRow" data-qn="120" data-dt-a="5.89" data-dt-b="9.58"><span class="dictDau"><span class="qno">13</span><audio controls preload="none" src="audio/USA2_OC_SB_aud_CIV_CH6_02_cham.mp3#t=5.89,9.58"></audio></span>Dr. Gomes is a famous <input class="gap" data-a="researcher" placeholder="1 word"> in Brazil.</div>
+    <div class="crow dictRow" data-qn="121" data-dt-a="46.68" data-dt-b="49.60"><span class="dictDau"><span class="qno">14</span><audio controls preload="none" src="audio/USA2_OC_SB_aud_CIV_CH6_02_cham.mp3#t=46.68,49.60"></audio></span>There are also two <input class="gap" data-a="circular" placeholder="1 word"> buildings nearby.</div>
+    <div class="crow dictRow" data-qn="122" data-dt-a="154.18" data-dt-b="157.55"><span class="dictDau"><span class="qno">15</span><audio controls preload="none" src="audio/USA2_OC_SB_aud_CIV_CH6_02_cham.mp3#t=154.18,157.55"></audio></span>Construction took nearly a <input class="gap" data-a="decade" placeholder="1 word">.</div>
+    <div class="crow dictRow" data-qn="123" data-dt-a="112.30" data-dt-b="113.97"><span class="dictDau"><span class="qno">16</span><audio controls preload="none" src="audio/USA2_OC_SB_aud_CIV_CH6_02_cham.mp3#t=112.30,113.97"></audio></span>At the <input class="gap" data-a="base" placeholder="1 word">, or bottom, is a long building.</div>
+    <div class="crow dictRow" data-qn="124" data-dt-a="69.95" data-dt-b="75.08"><span class="dictDau"><span class="qno">17</span><audio controls preload="none" src="audio/USA2_OC_SB_aud_CIV_CH6_02_cham.mp3#t=69.95,75.08"></audio></span>It didn’t make sense for people who work closely together to be <input class="gap" data-a="separated" placeholder="1 word">.</div>
   </div></div>
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
-<section class="phan" data-si="20" data-p="5">
-<div class="phead"><span class="pso">Phần 5/7 · EXTRA</span> · ✍ Turn it into the past · câu 24–29</div>
+<section class="phan" data-si="18" data-p="4">
+<div class="phead"><span class="pso">Phần 4/5 · EXTRA</span> · ✍ Turn it into the past · câu 18–22</div>
 
 <div class="cham"><div class="kick k-sky"><span class="dot"></span>Game 3 · say what they did</div>
   <h2>Turn each instruction into the past ✍</h2>
   <div class="vi">Điền dạng quá khứ đơn của động từ. 🔑 chấm điểm.</div>
   <div class="grid">
-    <div class="qitem card" data-qn="22" data-loi="17" data-cum="17:it was decided that a new building"><div class="qline"><span class="qno">24</span>Decide on the location. → They <input class="gap" data-a="decided" placeholder="verb (past)"> on the location.</div></div>
-    <div class="qitem card" data-qn="23"><div class="qline"><span class="qno">25</span>Work on drawing the plans. → They <input class="gap" data-a="worked" placeholder="verb (past)"> on the plans.</div></div>
-    <div class="qitem card" data-qn="24"><div class="qline"><span class="qno">26</span>Hire the workers. → They <input class="gap" data-a="hired" placeholder="verb (past)"> the workers.</div></div>
-    <div class="qitem card" data-qn="25"><div class="qline"><span class="qno">27</span>Build the structure. → They <input class="gap" data-a="built" placeholder="verb (past)"> the structure.</div></div>
-    <div class="qitem card" data-qn="26"><div class="qline"><span class="qno">28</span>Plan the colors. → They <input class="gap" data-a="planned" placeholder="verb (past)"> the colors.</div></div>
-    <div class="qitem card" data-qn="27"><div class="qline"><span class="qno">29</span>Have an opening celebration. → They <input class="gap" data-a="had" placeholder="verb (past)"> an opening celebration.</div></div>
+    <div class="qitem card" data-qn="22" data-loi="17" data-cum="17:it was decided that a new building"><div class="qline"><span class="qno">18</span>Decide on the location. → They <input class="gap" data-a="decided" placeholder="verb (past)"> on the location.</div></div>
+    <div class="qitem card" data-qn="23"><div class="qline"><span class="qno">19</span>Work on drawing the plans. → They <input class="gap" data-a="worked" placeholder="verb (past)"> on the plans.</div></div>
+    <div class="qitem card" data-qn="24"><div class="qline"><span class="qno">20</span>Hire the workers. → They <input class="gap" data-a="hired" placeholder="verb (past)"> the workers.</div></div>
+    <div class="qitem card" data-qn="25"><div class="qline"><span class="qno">21</span>Build the structure. → They <input class="gap" data-a="built" placeholder="verb (past)"> the structure.</div></div>
+    <div class="qitem card" data-qn="26"><div class="qline"><span class="qno">22</span>Plan the colors. → They <input class="gap" data-a="planned" placeholder="verb (past)"> the colors.</div></div>
   </div></div>
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
-<section class="phan" data-si="22" data-p="6">
-<div class="phead"><span class="pso">Phần 6/7 · EXTRA</span> · 🎧 Dictation · Round 1 · câu 15–19</div>
-<details class="hoc"><summary>📘 Học trước khi làm · 🎤 Bài nói về nhà</summary><div class="kick k-amber"><span class="dot"></span>🎤 Bài nói về nhà · Step by step</div>
-  <h2>Record and submit each answer separately 🎤<span class="note gyCho"></span></h2>
-  <div class="sub nhXich"><span><b class="nhSo">1</b>🎙 Tap Record</span><i>→</i><span><b class="nhSo">2</b>🔊 Play the question</span><i>→</i><span><b class="nhSo">3</b>🗣 Answer in English</span></div>
-  <div class="sub vi">🎯 Kể theo thứ tự: First … then … after that … finally …</div>
-  <div class="card">
-    <div class="ytNoi">① How do you make your favourite drink or snack? Tell me the steps.</div>
-    <div class="ytNoi">② Think about the last time you cleaned your room. What did you do first, and what did you do after that?</div>
-    <div class="ytNoi">③ Describe how people built something in your town, step by step.</div>
-  </div>
-  <div class="sub goiY">💬 Sample answer <span class="vi">— dùng khung này rồi THAY bằng thông tin của em, đừng đọc y nguyên</span></div>
-  <div class="cauNoiMau goiY">“I often make lemon tea. First, boil some water. Then put a tea bag in a cup. After that, add the hot water and some lemon. Finally, wait two minutes and drink it.”</div>
-  <div class="sub"><span class="nhGio">⏱ more than 10 seconds per answer · you can submit again — the latest one counts.</span></div>
-  <div id="oThuNoi"></div></details>
-<div class="cham"><div class="kick k-sky"><span class="dot"></span>🎮 End-of-lesson game · Dictation</div><div class="vgHang"></div>
-  <h2>Listen twice and fill the gap 🎧</h2>
-<div class="vi">Nghe câu 2 lần, rồi điền 1 từ còn thiếu trước khi hết giờ ⏱. Không phân biệt chữ hoa, chữ thường.</div>
-  <div class="dictBar"><span class="dictSo">Next: 1/5</span><span class="dictDem"></span></div>
-  <div class="dictGhi">📌 Bắt buộc ở nhà (5 câu · 1 từ) — Bấm ▶ ×2 để nghe lại thoải mái, không giới hạn thời gian.</div>
-  <div class="grid">
-    <div class="crow dictRow" data-qn="120" data-dt-a="6.03" data-dt-b="9.90" data-tu="6.19:6.52,6.63:7.25,7.35:7.48,7.54:7.67,7.75:8.10,8.25:8.88,8.92:9.02,9.06:9.58"><span class="dictDau"><span class="qno">15</span></span>Dr. Gomes is a famous <input class="gap" data-a="researcher" placeholder="1 word"> in Brazil.</div>
-    <div class="crow dictRow" data-qn="121" data-dt-a="46.82" data-dt-b="50.33" data-tu="46.98:47.17,47.25:47.40,47.50:47.98,48.06:48.33,48.44:48.90,49.00:49.44,49.50:50.02"><span class="dictDau"><span class="qno">16</span></span>There are also two <input class="gap" data-a="circular" placeholder="1 word"> buildings nearby.</div>
-    <div class="crow dictRow" data-qn="122" data-dt-a="85.74" data-dt-b="92.48" data-tu="85.90:86.02,86.08:86.42,86.46:86.60,86.71:87.50,87.58:87.81,87.85:88.02,88.08:88.85,88.90:89.35,89.42:89.48,89.56:89.79,89.85:89.96,90.06:90.60,90.69:90.88,90.94:91.52,91.56:92.17"><span class="dictDau"><span class="qno">17</span></span>They wanted an <input class="gap" data-a="architect" placeholder="1 word"> that could successfully design a mix of modern and traditional buildings.</div>
-    <div class="crow dictRow" data-qn="123" data-dt-a="112.45" data-dt-b="116.54" data-tu="112.60:112.71,112.75:112.85,112.92:113.27,113.81:114.00,114.06:114.52,115.10:115.19,115.25:115.31,115.38:115.71,115.77:116.23"><span class="dictDau"><span class="qno">18</span></span>At the <input class="gap" data-a="base" placeholder="1 word">, or bottom, is a long building.</div>
-    <div class="crow dictRow" data-qn="124" data-dt-a="150.22" data-dt-b="153.98" data-tu="150.38:150.85,151.54:151.65,151.73:152.15,152.17:152.27,152.29:152.42,152.52:152.83,152.90:153.10,153.15:153.27,153.33:153.67"><span class="dictDau"><span class="qno">19</span></span>Finally, the towers with the sky <input class="gap" data-a="bridge" placeholder="1 word"> were built.</div>
-  </div></div>
-<div class="ket"></div>
-<div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
-</section>
-<section class="phan" data-si="23" data-p="7">
-<div class="phead"><span class="pso">Phần 7/7 · EXTRA</span> · 🎧 Dictation · Round 2 · câu 30–34</div>
+<section class="phan" data-si="19" data-p="5">
+<div class="phead"><span class="pso">Phần 5/5 · EXTRA</span> · 🎧 Dictation · Round 2 · câu 23–27</div>
 
 <div class="cham"><div class="kick k-sky"><span class="dot"></span>🎮 End-of-lesson game · Dictation</div><div class="vgHang"></div>
   <h2>Listen twice and fill the gap 🎧</h2>
@@ -338,18 +363,18 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
   <div class="dictBar"><span class="dictSo">Next: 1/5</span><span class="dictDem"></span></div>
   <div class="dictGhi">⭐ Tự chọn ở nhà (5 câu · 1 từ) — Thử thách thêm để luyện nghe, không giới hạn thời gian.</div>
   <div class="grid">
-    <div class="crow dictRow" data-qn="125" data-dt-a="10.22" data-dt-b="14.77" data-tu="10.38:10.46,10.54:10.71,10.81:11.23,11.27:11.79,11.88:12.33,12.40:12.50,12.56:13.02,13.25:13.50,13.56:13.73,13.77:13.88,13.90:14.02,14.08:14.46"><span class="dictDau"><span class="qno">30</span></span>He has studied buildings <input class="gap" data-a="across" placeholder="1 word"> the world and how they are built.</div>
-    <div class="crow dictRow" data-qn="126" data-dt-a="51.59" data-dt-b="56.77" data-tu="51.75:51.83,51.88:52.48,52.58:53.00,53.12:53.56,53.69:53.94,54.02:54.12,54.17:54.23,54.29:54.52,54.58:54.69,54.75:55.35,55.79:55.94,56.00:56.46"><span class="dictDau"><span class="qno">31</span></span>The Brazilian National Congress Hall is a mix of <input class="gap" data-a="traditional" placeholder="1 word"> and modern.</div>
-    <div class="crow dictRow" data-qn="127" data-dt-a="60.24" data-dt-b="67.08" data-tu="60.40:60.67,60.73:61.27,61.38:61.48,61.52:61.62,61.69:61.98,62.04:63.08,63.67:63.75,63.81:64.21,64.35:65.00,65.08:65.27,65.33:65.54,65.62:65.79,65.85:66.12,66.19:66.77"><span class="dictDau"><span class="qno">32</span></span>Years ago in the early 1900s, the National Congress was in two <input class="gap" data-a="separate" placeholder="1 word"> buildings.</div>
-    <div class="crow dictRow" data-qn="128" data-dt-a="82.28" data-dt-b="85.25" data-tu="82.44:82.77,83.25:83.38,83.46:83.71,83.77:83.98,84.04:84.19,84.23:84.29,84.33:84.94"><span class="dictDau"><span class="qno">33</span></span>First, the city looked for a <input class="gap" data-a="designer" placeholder="1 word">.</div>
-    <div class="crow dictRow" data-qn="129" data-dt-a="154.32" data-dt-b="157.17" data-tu="154.48:155.19,155.25:155.50,155.58:156.02,156.10:156.27,156.33:156.85"><span class="dictDau"><span class="qno">34</span></span>Construction took nearly a <input class="gap" data-a="decade" placeholder="1 word">.</div>
+    <div class="crow dictRow" data-qn="125" data-dt-a="136.51" data-dt-b="140.60"><span class="dictDau"><span class="qno">23</span><audio controls preload="none" src="audio/USA2_OC_SB_aud_CIV_CH6_02_cham.mp3#t=136.51,140.60"></audio></span>This was a new idea during this time <input class="gap" data-a="period" placeholder="1 word">.</div>
+    <div class="crow dictRow" data-qn="126" data-dt-a="51.45" data-dt-b="56.05"><span class="dictDau"><span class="qno">24</span><audio controls preload="none" src="audio/USA2_OC_SB_aud_CIV_CH6_02_cham.mp3#t=51.45,56.05"></audio></span>The Brazilian National Congress Hall is a mix of <input class="gap" data-a="traditional" placeholder="1 word"> and modern.</div>
+    <div class="crow dictRow" data-qn="127" data-dt-a="67.16" data-dt-b="69.32"><span class="dictDau"><span class="qno">25</span><audio controls preload="none" src="audio/USA2_OC_SB_aud_CIV_CH6_02_cham.mp3#t=67.16,69.32"></audio></span>They were not very <input class="gap" data-a="close" placeholder="1 word"> to each other.</div>
+    <div class="crow dictRow" data-qn="128" data-dt-a="143.03" data-dt-b="150.03"><span class="dictDau"><span class="qno">26</span><audio controls preload="none" src="audio/USA2_OC_SB_aud_CIV_CH6_02_cham.mp3#t=143.03,150.03"></audio></span>It started a new way of constructing buildings and thinking about how we can use <input class="gap" data-a="materials" placeholder="1 word">.</div>
+    <div class="crow dictRow" data-qn="129" data-dt-a="117.30" data-dt-b="121.37"><span class="dictDau"><span class="qno">27</span><audio controls preload="none" src="audio/USA2_OC_SB_aud_CIV_CH6_02_cham.mp3#t=117.30,121.37"></audio></span>Next to each tower is a circular-shaped <input class="gap" data-a="building" placeholder="1 word">.</div>
   </div></div>
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
 <section class="phan" id="btvn"><div class="phead">✍️ Bài về nhà</div><div class="kick k-amber"><span class="dot"></span>📚 Bài tập về nhà · Lesson 2</div>
   <h2>Bài tập về nhà 📚</h2>
-<div class="btvnDs"><div class="btvnTieu">📚 Bắt buộc · Required</div><div class="btvnDong">🔁 Làm lại các câu em làm sai</div><div class="btvnDong">⭐ Làm phần Extra</div><div class="btvnDong">🎤 Thu bài nói ở nhà</div><div class="btvnDong">🎯 Bài riêng của em: 5 câu</div><div class="btvnTieu">Tự chọn · Optional</div><div class="btvnDong">📒 Ghi vào vở: từ vựng + ngữ pháp (chép tay)</div><div class="btvnDong">🃏 Học từ vựng bài mới</div></div>
+<div class="btvnDs"><div class="btvnTieu">📚 Bắt buộc · Required</div><div class="btvnDong">🎧 Dictation Round 1 (5 câu, cuối bài) · 🗣 kể lại 5 câu về công trình của em</div><div class="btvnDong">🔁 Làm lại các câu em làm sai</div><div class="btvnDong">⭐ Làm phần Extra</div><div class="btvnDong">🎤 Thu bài nói ở nhà</div><div class="btvnDong">🎯 Bài riêng của em: 5 câu</div><div class="btvnTieu">Tự chọn · Optional</div><div class="btvnDong">📒 Ghi vào vở: từ vựng + ngữ pháp (chép tay)</div><div class="btvnDong">🃏 Học từ vựng bài mới</div></div>
   <div class="sub">💬 <b>Exit ticket (chat):</b> one step with a sequence word. 👋 Next: <span class="glow">Lesson 3 · Apply · The World Islands</span></div>
 </section>
 </main>

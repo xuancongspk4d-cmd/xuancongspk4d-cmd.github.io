@@ -1,5 +1,150 @@
 <!DOCTYPE html>
 <html lang="en"><head><script>/* ==VA-DUPHONGGH-05-12== ban du phong GitHub: tieng -> kho tieng-1/tieng-2 */(function(){var T1="https://xuancongspk4d-cmd.github.io/tieng-1/",T2="https://xuancongspk4d-cmd.github.io/tieng-2/";function map(u){try{if(!u||typeof u!=="string")return u;var x=new URL(u,location.href),k=null;if(x.hostname==="audio.thaycong.com")k=x.pathname.slice(1);else if(x.origin===location.origin&&/^\/audio\//i.test(x.pathname))k=x.pathname.slice(7);if(k===null)return u;var d=decodeURIComponent(k);if(/^(USA1|USA2|USOC|assess)/i.test(d.split("/").pop()))return u;if(d.indexOf("/")<0)return T1+k+x.search;if(d.indexOf("luyen-noi/")===0)return "https://audio.thaycong.com/"+k;return T2+k+x.search;}catch(e){return u;}}window.__duPhongTieng=map;function boc(P){var d=Object.getOwnPropertyDescriptor(P,"src");if(d&&d.set)Object.defineProperty(P,"src",{get:d.get,set:function(v){d.set.call(this,map(v));},configurable:true});}boc(HTMLMediaElement.prototype);boc(HTMLSourceElement.prototype);var sa=Element.prototype.setAttribute;Element.prototype.setAttribute=function(n,v){if((this instanceof HTMLMediaElement||this instanceof HTMLSourceElement)&&String(n).toLowerCase()==="src")v=map(v);return sa.call(this,n,v);};var A=window.Audio;if(A){var N=function(s){return arguments.length?new A(map(s)):new A();};N.prototype=A.prototype;window.Audio=N;}var f=window.fetch;if(f)window.fetch=function(i,o){try{if(typeof i==="string")i=map(i);else if(i instanceof URL)i=map(String(i));else if(typeof Request!=="undefined"&&i instanceof Request){var m=map(i.url);if(m!==i.url)i=new Request(m,i);}}catch(_){}return f.call(this,i,o);};var xo=XMLHttpRequest.prototype.open;XMLHttpRequest.prototype.open=function(m,u){arguments[1]=map(u);return xo.apply(this,arguments);};function quet(){try{var e=document.querySelectorAll("audio[src],source[src],video[src]");for(var i=0;i<e.length;i++){var s=e[i].getAttribute("src"),m=map(s);if(m!==s)sa.call(e[i],"src",m);}}catch(_){}}var n=0,t=setInterval(function(){quet();if(++n>40)clearInterval(t);},500);document.addEventListener("DOMContentLoaded",quet);})();</script><meta name="robots" content="noindex,nofollow"><meta charset="utf-8"><!--VA-LAMNHE-25-09 · trang làm bài nhẹ — SINH TỪ trang học bằng sinh_lam_nhe.py, đừng sửa tay-->
+<script id="VA-HANGCHONOP-09-12">
+/* ==VA-HANGCHONOP-09-12== · HÀNG CHỜ NỘP BÀI KHI SUPABASE / MẠNG HỎNG (thầy 09/12: «làm thêm lớp đó cho khi supabase hỏng»).
+   Bọc window.fetch, CHỈ nhìn POST tới /rest/v1/submissions (bài làm). Gửi hỏng vì MẠNG (fetch ném lỗi) hoặc MÁY CHỦ 5xx / 408 / 429
+   → cất nguyên yêu cầu vào localStorage['hangChoNop'] + báo em «bài đã giữ trên máy, sẽ tự gửi lại».
+   KHÔNG đổi kết quả trả về: mã nộp vẫn nhận đúng lỗi như cũ (vẫn hiện nút nộp lại, sổ lỗi VA-SOLOI vẫn ghi).
+   Tự gửi lại: 4 giây sau khi mở trang · khi có mạng lại (online) · khi quay lại tab · mỗi 60 giây khi còn bài chờ.
+   2xx → xoá khỏi hàng · 4xx (409 trùng, 400 hồ sơ không còn…) → bỏ (gửi lại cũng vô ích) · mạng/5xx → giữ, thử sau. Quá 7 ngày → bỏ.
+   Chống trùng: cùng nội dung (body) chỉ giữ một bản; em bấm nộp lại mà lần ấy vào được → xoá bản đang chờ trùng nội dung.
+   Không giữ: BOARD-… (tín hiệu trên lớp), GAME-…, phiếu bình chọn (poll) — gửi muộn vô nghĩa.
+   Chèn ở VÙNG NGOÀI gói, ngay sau <head>, TRƯỚC mọi lớp bọc fetch khác → thấy body cuối cùng; gửi lại bằng fetch gốc. Nguồn: va_hangchonop.py */
+(function () {
+  var W = window;
+  if (W.__hangChoNop) return; W.__hangChoNop = 1;
+  var goc = W.fetch;
+  if (typeof goc !== 'function') return;
+  var KHOA = 'hangChoNop', TOI_DA = 40, HAN = 7 * 864e5, CO_BAN = 300000;
+  function doc() {
+    try { var a = JSON.parse(W.localStorage.getItem(KHOA) || '[]'); return Array.isArray(a) ? a : []; } catch (_) { return []; }
+  }
+  function luu(a) {
+    try {
+      if (!a.length) W.localStorage.removeItem(KHOA);
+      else W.localStorage.setItem(KHOA, JSON.stringify(a));
+      return true;
+    } catch (_) { return false; }
+  }
+  function laNop(u, o) {
+    try {
+      if (typeof u !== 'string' || !o || typeof o.body !== 'string') return false;
+      if (String(o.method || '').toUpperCase() !== 'POST') return false;
+      return /\/rest\/v1\/submissions(\?|$)/.test(u);
+    } catch (_) { return false; }
+  }
+  function nenGiu(body) {
+    try {
+      var g = JSON.parse(body); if (!g || typeof g !== 'object' || Array.isArray(g)) return false;
+      var ls = String(g.lesson || '');
+      if (/^(BOARD|GAME)-/.test(ls)) return false;
+      var it = g.items;
+      if (Array.isArray(it) && it[0] && (it[0].q === 'poll' || it[0].q === 'here')) return false;
+      return true;
+    } catch (_) { return false; }
+  }
+  function layDau(o) {
+    var h = {}, src = o.headers;
+    try {
+      if (src && typeof src.forEach === 'function' && !Array.isArray(src)) src.forEach(function (v, k) { h[k] = v; });
+      else if (Array.isArray(src)) src.forEach(function (p) { h[p[0]] = p[1]; });
+      else if (src) for (var k in src) if (Object.prototype.hasOwnProperty.call(src, k)) h[k] = src[k];
+    } catch (_) {}
+    return h;
+  }
+  function loiTam(st) { return st >= 500 || st === 408 || st === 429; }
+  var hop = null, hen = 0;
+  function bao(chu, mau) {
+    try {
+      var D = W.document; if (!D || !D.body) return;
+      if (!hop) {
+        hop = D.createElement('div'); hop.id = 'hangChoNopBao';
+        hop.style.cssText = 'position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:2147482000;max-width:92vw;'
+          + 'box-sizing:border-box;padding:12px 16px;border-radius:12px;font:600 15px/1.4 system-ui,sans-serif;'
+          + 'box-shadow:0 6px 24px rgba(0,0,0,.35);text-align:center;';
+        D.body.appendChild(hop);
+      }
+      hop.style.background = mau || '#7a4b00'; hop.style.color = '#fff'; hop.textContent = chu; hop.style.display = 'block';
+      clearTimeout(hen); hen = setTimeout(function () { if (hop) hop.style.display = 'none'; }, 9000);
+    } catch (_) {}
+  }
+  function giu(u, o) {
+    var a = doc(), b = o.body;
+    if (b.length > CO_BAN) return false;
+    for (var i = 0; i < a.length; i++) if (a[i].b === b) return true;
+    a.push({ luc: Date.now(), u: u, h: layDau(o), b: b, n: 0 });
+    while (a.length > TOI_DA) a.shift();
+    return luu(a);
+  }
+  function boTrung(b) {
+    var a = doc(), c = a.filter(function (x) { return x.b !== b; });
+    if (c.length !== a.length) luu(c);
+  }
+  var dangGui = false;
+  function guiLai() {
+    if (dangGui) return;
+    var a = doc(); if (!a.length) return;
+    var bay = Date.now();
+    a = a.filter(function (x) { return x && x.u && typeof x.b === 'string' && bay - (x.luc || 0) < HAN; });
+    luu(a);
+    var x = null;
+    for (var i = 0; i < a.length; i++) if (!a[i].dang || bay - a[i].dang > 30000) { x = a[i]; break; }
+    if (!x) return;
+    x.dang = bay; luu(a);
+    dangGui = true;
+    var xong = function (bo) {
+      dangGui = false;
+      var c = doc(), con = [];
+      for (var j = 0; j < c.length; j++) {
+        if (c[j].b === x.b) { if (!bo) { c[j].dang = 0; c[j].n = (c[j].n || 0) + 1; con.push(c[j]); } }
+        else con.push(c[j]);
+      }
+      luu(con);
+      if (bo === 'ok') {
+        if (!con.length) bao('✅ Đã gửi xong bài đang chờ lên máy chủ.', '#1f6b3a');
+        setTimeout(guiLai, 300);
+      }
+    };
+    try {
+      goc.call(W, x.u, { method: 'POST', headers: x.h, body: x.b }).then(function (r) {
+        var st = (r && r.status) || 0;
+        if (r && r.ok) xong('ok');
+        else if (st && !loiTam(st)) xong('bo');
+        else xong(false);
+      }, function () { xong(false); });
+    } catch (_) { xong(false); }
+  }
+  W.fetch = function (u, o) {
+    var nop = laNop(u, o);
+    var p = goc.apply(this, arguments);
+    if (!nop) return p;
+    var b = o.body;
+    return p.then(function (r) {
+      try {
+        if (r && r.ok) boTrung(b);
+        else if (r && loiTam(r.status) && nenGiu(b) && giu(u, o))
+          bao('📶 Máy chủ đang trục trặc — bài của em đã được GIỮ TRÊN MÁY và sẽ tự gửi lại. Đừng xoá dữ liệu trình duyệt nhé.');
+      } catch (_) {}
+      return r;
+    }, function (e) {
+      try {
+        if (nenGiu(b) && giu(u, o))
+          bao('📶 Mạng đang trục trặc — bài của em đã được GIỮ TRÊN MÁY và sẽ tự gửi lại khi có mạng.');
+      } catch (_) {}
+      throw e;
+    });
+  };
+  W.fetch.__daBocHangCho = 1;
+  W.__hangChoNopXem = function () { return doc(); };
+  W.__hangChoNopGui = guiLai;
+  try {
+    setTimeout(guiLai, 4000);
+    setInterval(function () { if (doc().length) guiLai(); }, 60000);
+    W.addEventListener('online', function () { setTimeout(guiLai, 1500); });
+    W.document.addEventListener('visibilitychange', function () { if (!W.document.hidden) setTimeout(guiLai, 1000); });
+  } catch (_) {}
+})();
+</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>A2 RW Ch4 L1 · Storytelling Around the World 🎭 · làm bài</title>
 <style>
@@ -64,7 +209,7 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <div class="vi">Trang này dùng khi trang học trên máy không mở được. Số câu giống hệt trang học. Làm xong phần nào bấm «📤 Nộp phần này» — biết điểm ngay.</div>
 <div id="vao"></div>
 <section class="phan" data-si="8" data-p="1">
-<div class="phead"><span class="pso">Phần 1/6</span> · Predict the text · câu —</div>
+<div class="phead"><span class="pso">Phần 1/8</span> · Predict the text · câu —</div>
 <details class="hoc"><summary>📘 Học trước khi làm · Skill · Cause and effect</summary><div class="kick"><span class="dot"></span>Reading skill</div>
   <h2>Cause and effect 🔗</h2>
   <div class="vi">Tìm sự việc, hỏi «Vì sao?», đọc cả câu trước và câu sau.</div>
@@ -101,7 +246,7 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
 <section class="phan" data-si="9" data-p="2">
-<div class="phead"><span class="pso">Phần 2/6</span> · 💡 Main idea · skim first · câu 1</div>
+<div class="phead"><span class="pso">Phần 2/8</span> · 💡 Main idea · skim first · câu 1</div>
 
 <div class="cham"><div class="rws-body">
     <div class="rws-left">
@@ -124,7 +269,7 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
       </div>
       <div class="note">
         <div class="nlab">📝 Notes for discussion · not graded</div>
-        <div class="sub">1 · Have you ever watched a puppet show? What do you remember?<br>2 · Hindu priests used shadow plays to teach about religion. Why plays, not just books?</div>
+        <div class="sub">1 · Have you ever watched a puppet show? What do you remember?<br>2 · Have you ever learned something from a show? What did you learn?</div>
       </div>
       </div>
     </div>
@@ -133,7 +278,7 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
 <section class="phan" data-si="10" data-p="3">
-<div class="phead"><span class="pso">Phần 3/6</span> · 📖 Read · Shadow plays in China · câu 2–5</div>
+<div class="phead"><span class="pso">Phần 3/8</span> · 📖 Read · Shadow plays in China · câu 2–5</div>
 
 <div class="cham"><div class="rws-body">
     <div class="rws-left">
@@ -169,7 +314,7 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
 <section class="phan" data-si="11" data-p="4">
-<div class="phead"><span class="pso">Phần 4/6</span> · 📖 Read · Java &amp; wayang kulit · câu 6–8</div>
+<div class="phead"><span class="pso">Phần 4/8</span> · 📖 Read · Java &amp; wayang kulit · câu 6–8</div>
 
 <div class="cham"><div class="rws-body">
     <div class="rws-left">
@@ -204,7 +349,7 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
 <section class="phan" data-si="12" data-p="5">
-<div class="phead"><span class="pso">Phần 5/6</span> · ✔ True or False · câu 9–12</div>
+<div class="phead"><span class="pso">Phần 5/8</span> · ✔ True or False · câu 9–12</div>
 
 <div class="cham"><div class="rws-body">
     <div class="rws-left">
@@ -240,7 +385,7 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
 <section class="phan" data-si="18" data-p="6" id="extra">
-<div class="phead"><span class="pso">Phần 6/6 · EXTRA</span> · ✍ Vocabulary B · fill the gap · câu 13–17</div>
+<div class="phead"><span class="pso">Phần 6/8 · EXTRA</span> · 🔎 Word Hunt · Round 1 · câu 13–17</div>
 <details class="hoc"><summary>📘 Học trước khi làm · ✍ Use the text</summary><div class="kick k-green"><span class="dot"></span>✍ Use the text · not graded</div>
   <h2>Use the text to complete your frame.</h2>
   <div class="spStep"><span class="st xong"><b>✓</b><i>read</i></span><span class="ar">→</span><span class="st xong"><b>✓</b><i>check</i></span><span class="ar">→</span><span class="st on"><b>3</b><i>use the text</i></span></div><div class="spStepTen">use the text</div>
@@ -251,24 +396,74 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
     <div class="card"><div class="nlab">❓ Reason (tap)</div></div>
   </div>
   <div class="sub goiY">💡 Help: <i>The emperor was very happy because his worker put on a shadow play for him.</i> · <i>The plays in Java changed because other religions became common.</i></div></details>
+<div class="cham"><div class="kick k-sky"><span class="dot"></span>🎮 Game cuối buổi · Word Hunt · Round 1</div>
+  <h2>Find it fast 🔎</h2>
+<div class="vi">Mỗi lần một từ — chạm thật nhanh đúng từ ấy trong đoạn văn ⏱.</div>
+  <div class="dictBar"><span class="dictSo">Câu tiếp: 1/5</span><span class="dictDem"></span></div>
+  <div class="dictGhi">📌 Bắt buộc ở nhà (5 từ) — mỗi lần một từ: chạm đúng từ ấy trong đoạn văn. Xong cả 5 thì bấm 📤 Nộp bài.</div>
+  <div class="whCho"></div>
+  <div class="grid">
+    <div class="crow dictRow" data-qn="120" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">13</span></span>Find: <b class="whDich">religious</b> <input class="gap" data-a="religious" readonly></div>
+    <div class="crow dictRow" data-qn="121" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">14</span></span>Find: <b class="whDich">shadow</b> <input class="gap" data-a="shadow" readonly></div>
+    <div class="crow dictRow" data-qn="122" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">15</span></span>Find: <b class="whDich">Emperor</b> <input class="gap" data-a="Emperor" readonly></div>
+    <div class="crow dictRow" data-qn="123" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">16</span></span>Find: <b class="whDich">China</b> <input class="gap" data-a="China" readonly></div>
+    <div class="crow dictRow" data-qn="124" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">17</span></span>Find: <b class="whDich">2,000</b> <input class="gap" data-a="2,000" readonly></div>
+  </div>
+  <div class="whBao"></div>
+    <div class="whDoan" data-qn="120"><p><span class="wh">He</span> <span class="wh">made</span> <span class="wh">a</span> <span class="wh">shadow</span> <span class="wh">puppet</span> <span class="wh">that</span> <span class="wh">looked</span> <span class="wh">like</span> <span class="wh">the</span> <span class="wh">emperor's</span> <span class="wh">dead</span> <span class="wh">wife.</span> <span class="wh">That</span> <span class="wh">evening,</span> <span class="wh">the</span> <span class="wh">worker</span> <span class="wh">surprised</span> <span class="wh">the</span> <span class="wh">emperor</span> <span class="wh">with</span> <span class="wh">a</span> <span class="wh">shadow</span> <span class="wh">play.</span> <span class="wh">As</span> <span class="wh">a</span> <span class="wh">result,</span> <span class="wh">the</span> <span class="wh">emperor</span> <span class="wh">was</span> <span class="wh">very</span> <span class="wh">happy.</span> <span class="wh">After</span> <span class="wh">that,</span> <span class="wh">shadow</span> <span class="wh">plays</span> <span class="wh">became</span> <span class="wh">a</span> <span class="wh">favorite</span> <span class="wh">form</span> <span class="wh">of</span> <span class="wh">entertainment</span> <span class="wh">in</span> <span class="wh">China</span> <span class="wh">and</span> <span class="wh">stayed</span> <span class="wh">popular</span> <span class="wh">until</span> <span class="wh">the</span> <span class="wh">early</span> <span class="wh">20th</span> <span class="wh">century.</span> <span class="wh">Because</span> <span class="wh">of</span> <span class="wh">their</span> <span class="wh">popularity,</span> <span class="wh">people</span> <span class="wh">often</span> <span class="wh">watched</span> <span class="wh">these</span> <span class="wh">plays</span> <span class="wh">at</span> <span class="wh">weddings</span> <span class="wh">and</span> <span class="wh">religious</span> <span class="wh">festivals.</span> <span class="wh">Many</span> <span class="wh">Chinese</span> <span class="wh">shadow</span> <span class="wh">plays</span> <span class="wh">are</span> <span class="wh">about</span> <span class="wh">old</span> <span class="wh">stories</span> <span class="wh">and</span> <span class="wh">folktales.</span> <span class="wh">Indonesia,</span> <span class="wh">especially</span> <span class="wh">the</span> <span class="wh">island</span> <span class="wh">of</span> <span class="wh">Java,</span> <span class="wh">also</span> <span class="wh">has</span> <span class="wh">a</span> <span class="wh">long</span> <span class="wh">history</span> <span class="wh">of</span> <span class="wh">shadow</span> <span class="wh">plays.</span></p></div>
+    <div class="whDoan" data-qn="121"><p><span class="wh">People</span> <span class="wh">there</span> <span class="wh">call</span> <span class="wh">them</span> <span class="wh">wayang</span> <span class="wh">kulit.</span> <span class="wh">The</span> <span class="wh">puppets</span> <span class="wh">may</span> <span class="wh">have</span> <span class="wh">come</span> <span class="wh">from</span> <span class="wh">India</span> <span class="wh">more</span> <span class="wh">than</span> <span class="wh">1,000</span> <span class="wh">years</span> <span class="wh">ago.</span> <span class="wh">Traders</span> <span class="wh">and</span> <span class="wh">priests</span> <span class="wh">may</span> <span class="wh">have</span> <span class="wh">used</span> <span class="wh">shadow</span> <span class="wh">plays</span> <span class="wh">to</span> <span class="wh">explain</span> <span class="wh">the</span> <span class="wh">Hindu</span> <span class="wh">religion.</span> <span class="wh">Over</span> <span class="wh">the</span> <span class="wh">years,</span> <span class="wh">other</span> <span class="wh">religions,</span> <span class="wh">like</span> <span class="wh">Islam</span> <span class="wh">and</span> <span class="wh">Buddhism,</span> <span class="wh">became</span> <span class="wh">more</span> <span class="wh">common</span> <span class="wh">on</span> <span class="wh">the</span> <span class="wh">island,</span> <span class="wh">so</span> <span class="wh">the</span> <span class="wh">plays</span> <span class="wh">and</span> <span class="wh">puppets</span> <span class="wh">changed.</span> <span class="wh">People</span> <span class="wh">still</span> <span class="wh">perform</span> <span class="wh">the</span> <span class="wh">old</span> <span class="wh">stories.</span> <span class="wh">However,</span> <span class="wh">most</span> <span class="wh">plays</span> <span class="wh">are</span> <span class="wh">now</span> <span class="wh">about</span> <span class="wh">local</span> <span class="wh">events</span> <span class="wh">and</span> <span class="wh">politics</span> <span class="wh">because</span> <span class="wh">people</span> <span class="wh">today</span> <span class="wh">are</span> <span class="wh">interested</span> <span class="wh">in</span> <span class="wh">these</span> <span class="wh">topics.</span></p></div>
+    <div class="whDoan" data-qn="122"><p><span class="wh">This</span> <span class="wh">causes</span> <span class="wh">the</span> <span class="wh">story</span> <span class="wh">to</span> <span class="wh">come</span> <span class="wh">to</span> <span class="wh">life.</span> <span class="wh">This</span> <span class="wh">is</span> <span class="wh">the</span> <span class="wh">start</span> <span class="wh">of</span> <span class="wh">most</span> <span class="wh">shadow</span> <span class="wh">plays,</span> <span class="wh">an</span> <span class="wh">old</span> <span class="wh">way</span> <span class="wh">of</span> <span class="wh">telling</span> <span class="wh">stories</span> <span class="wh">in</span> <span class="wh">many</span> <span class="wh">countries</span> <span class="wh">around</span> <span class="wh">the</span> <span class="wh">world.</span> <span class="wh">Some</span> <span class="wh">people</span> <span class="wh">believe</span> <span class="wh">that</span> <span class="wh">shadow</span> <span class="wh">puppets</span> <span class="wh">first</span> <span class="wh">started</span> <span class="wh">in</span> <span class="wh">China</span> <span class="wh">about</span> <span class="wh">2,000</span> <span class="wh">years</span> <span class="wh">ago.</span> <span class="wh">The</span> <span class="wh">story</span> <span class="wh">goes</span> <span class="wh">that</span> <span class="wh">a</span> <span class="wh">favorite</span> <span class="wh">wife</span> <span class="wh">of</span> <span class="wh">Emperor</span> <span class="wh">Wu</span> <span class="wh">had</span> <span class="wh">died.</span> <span class="wh">Because</span> <span class="wh">he</span> <span class="wh">was</span> <span class="wh">sad,</span> <span class="wh">he</span> <span class="wh">did</span> <span class="wh">not</span> <span class="wh">want</span> <span class="wh">to</span> <span class="wh">do</span> <span class="wh">anything,</span> <span class="wh">not</span> <span class="wh">even</span> <span class="wh">lead</span> <span class="wh">the</span> <span class="wh">country.</span> <span class="wh">One</span> <span class="wh">of</span> <span class="wh">his</span> <span class="wh">workers</span> <span class="wh">had</span> <span class="wh">an</span> <span class="wh">idea.</span> <span class="wh">He</span> <span class="wh">made</span> <span class="wh">a</span> <span class="wh">shadow</span> <span class="wh">puppet</span> <span class="wh">that</span> <span class="wh">looked</span> <span class="wh">like</span> <span class="wh">the</span> <span class="wh">emperor's</span> <span class="wh">dead</span> <span class="wh">wife.</span></p></div>
+    <div class="whDoan" data-qn="123"><p><span class="wh">Music</span> <span class="wh">fills</span> <span class="wh">the</span> <span class="wh">room,</span> <span class="wh">and</span> <span class="wh">then</span> <span class="wh">a</span> <span class="wh">shadowy</span> <span class="wh">shape</span> <span class="wh">appears</span> <span class="wh">on</span> <span class="wh">the</span> <span class="wh">screen.</span> <span class="wh">Behind</span> <span class="wh">the</span> <span class="wh">screen,</span> <span class="wh">a</span> <span class="wh">puppet</span> <span class="wh">master</span> <span class="wh">controls</span> <span class="wh">the</span> <span class="wh">shape.</span> <span class="wh">This</span> <span class="wh">causes</span> <span class="wh">the</span> <span class="wh">story</span> <span class="wh">to</span> <span class="wh">come</span> <span class="wh">to</span> <span class="wh">life.</span> <span class="wh">This</span> <span class="wh">is</span> <span class="wh">the</span> <span class="wh">start</span> <span class="wh">of</span> <span class="wh">most</span> <span class="wh">shadow</span> <span class="wh">plays,</span> <span class="wh">an</span> <span class="wh">old</span> <span class="wh">way</span> <span class="wh">of</span> <span class="wh">telling</span> <span class="wh">stories</span> <span class="wh">in</span> <span class="wh">many</span> <span class="wh">countries</span> <span class="wh">around</span> <span class="wh">the</span> <span class="wh">world.</span> <span class="wh">Some</span> <span class="wh">people</span> <span class="wh">believe</span> <span class="wh">that</span> <span class="wh">shadow</span> <span class="wh">puppets</span> <span class="wh">first</span> <span class="wh">started</span> <span class="wh">in</span> <span class="wh">China</span> <span class="wh">about</span> <span class="wh">2,000</span> <span class="wh">years</span> <span class="wh">ago.</span> <span class="wh">The</span> <span class="wh">story</span> <span class="wh">goes</span> <span class="wh">that</span> <span class="wh">a</span> <span class="wh">favorite</span> <span class="wh">wife</span> <span class="wh">of</span> <span class="wh">Emperor</span> <span class="wh">Wu</span> <span class="wh">had</span> <span class="wh">died.</span> <span class="wh">Because</span> <span class="wh">he</span> <span class="wh">was</span> <span class="wh">sad,</span> <span class="wh">he</span> <span class="wh">did</span> <span class="wh">not</span> <span class="wh">want</span> <span class="wh">to</span> <span class="wh">do</span> <span class="wh">anything,</span> <span class="wh">not</span> <span class="wh">even</span> <span class="wh">lead</span> <span class="wh">the</span> <span class="wh">country.</span></p></div>
+    <div class="whDoan" data-qn="124"><p><span class="wh">This</span> <span class="wh">is</span> <span class="wh">the</span> <span class="wh">start</span> <span class="wh">of</span> <span class="wh">most</span> <span class="wh">shadow</span> <span class="wh">plays,</span> <span class="wh">an</span> <span class="wh">old</span> <span class="wh">way</span> <span class="wh">of</span> <span class="wh">telling</span> <span class="wh">stories</span> <span class="wh">in</span> <span class="wh">many</span> <span class="wh">countries</span> <span class="wh">around</span> <span class="wh">the</span> <span class="wh">world.</span> <span class="wh">Some</span> <span class="wh">people</span> <span class="wh">believe</span> <span class="wh">that</span> <span class="wh">shadow</span> <span class="wh">puppets</span> <span class="wh">first</span> <span class="wh">started</span> <span class="wh">in</span> <span class="wh">China</span> <span class="wh">about</span> <span class="wh">2,000</span> <span class="wh">years</span> <span class="wh">ago.</span> <span class="wh">The</span> <span class="wh">story</span> <span class="wh">goes</span> <span class="wh">that</span> <span class="wh">a</span> <span class="wh">favorite</span> <span class="wh">wife</span> <span class="wh">of</span> <span class="wh">Emperor</span> <span class="wh">Wu</span> <span class="wh">had</span> <span class="wh">died.</span> <span class="wh">Because</span> <span class="wh">he</span> <span class="wh">was</span> <span class="wh">sad,</span> <span class="wh">he</span> <span class="wh">did</span> <span class="wh">not</span> <span class="wh">want</span> <span class="wh">to</span> <span class="wh">do</span> <span class="wh">anything,</span> <span class="wh">not</span> <span class="wh">even</span> <span class="wh">lead</span> <span class="wh">the</span> <span class="wh">country.</span> <span class="wh">One</span> <span class="wh">of</span> <span class="wh">his</span> <span class="wh">workers</span> <span class="wh">had</span> <span class="wh">an</span> <span class="wh">idea.</span> <span class="wh">He</span> <span class="wh">made</span> <span class="wh">a</span> <span class="wh">shadow</span> <span class="wh">puppet</span> <span class="wh">that</span> <span class="wh">looked</span> <span class="wh">like</span> <span class="wh">the</span> <span class="wh">emperor's</span> <span class="wh">dead</span> <span class="wh">wife.</span> <span class="wh">That</span> <span class="wh">evening,</span> <span class="wh">the</span> <span class="wh">worker</span> <span class="wh">surprised</span> <span class="wh">the</span> <span class="wh">emperor</span> <span class="wh">with</span> <span class="wh">a</span> <span class="wh">shadow</span> <span class="wh">play.</span></p></div></div>
+<div class="ket"></div>
+<div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
+</section>
+<section class="phan" data-si="19" data-p="7">
+<div class="phead"><span class="pso">Phần 7/8 · EXTRA</span> · ✍ Vocabulary B · fill the gap · câu 18–22</div>
+
 <div class="cham"><div class="kick k-green"><span class="dot"></span>✍ Vocabulary · complete the sentences</div>
   <h2>Which word fits? 🎭</h2>
 <div class="vi">Chọn từ hợp nghĩa điền vào chỗ trống.</div>
-  <div class="sub">Chọn từ đúng cho mỗi câu. Bốn lựa chọn <b>cùng từ loại</b>, chỉ một từ hợp nghĩa.</div>
+  <div class="sub">Choose the best word for each sentence.</div><div class="vi">Bốn lựa chọn <b>cùng từ loại</b>, chỉ một từ hợp nghĩa.</div>
   <div class="grid">
-    <div class="crow" data-qn="86"><span class="qno">13</span>New characters <select class="gap" data-a="appear"><option value="">— choose —</option><option value="discover">discover</option><option value="appear">appear</option><option value="educate">educate</option><option value="share">share</option></select> in the second half of the story.</div>
-    <div class="crow" data-qn="87"><span class="qno">14</span>This tale is more than one <select class="gap" data-a="century"><option value="">— choose —</option><option value="culture">culture</option><option value="custom">custom</option><option value="century">century</option><option value="festival">festival</option></select> old — people were telling it in 1900.</div>
-    <div class="crow" data-qn="88"><span class="qno">15</span>Rice is a <select class="gap" data-a="common"><option value="">— choose —</option><option value="religious">religious</option><option value="digital">digital</option><option value="modern">modern</option><option value="common">common</option></select> food in Asia; almost every family eats it.</div>
-    <div class="crow" data-qn="89"><span class="qno">16</span>The Little Prince is my <select class="gap" data-a="favorite"><option value="">— choose —</option><option value="favorite">favorite</option><option value="common">common</option><option value="religious">religious</option><option value="modern">modern</option></select> book — I have read it five times.</div>
-    <div class="crow" data-qn="90"><span class="qno">17</span>Many old stories have a <select class="gap" data-a="religious"><option value="">— choose —</option><option value="common">common</option><option value="religious">religious</option><option value="favorite">favorite</option><option value="modern">modern</option></select> meaning and are told at the temple.</div>
+    <div class="crow" data-qn="86"><span class="qno">18</span>New characters <select class="gap" data-a="appear"><option value="">— choose —</option><option value="discover">discover</option><option value="appear">appear</option><option value="educate">educate</option><option value="share">share</option></select> in the second half of the story.</div>
+    <div class="crow" data-qn="87"><span class="qno">19</span>This tale is more than one <select class="gap" data-a="century"><option value="">— choose —</option><option value="culture">culture</option><option value="custom">custom</option><option value="century">century</option><option value="festival">festival</option></select> old — people were telling it in 1900.</div>
+    <div class="crow" data-qn="88"><span class="qno">20</span>Rice is a <select class="gap" data-a="common"><option value="">— choose —</option><option value="religious">religious</option><option value="digital">digital</option><option value="modern">modern</option><option value="common">common</option></select> food in Asia; almost every family eats it.</div>
+    <div class="crow" data-qn="89"><span class="qno">21</span>The Little Prince is my <select class="gap" data-a="favorite"><option value="">— choose —</option><option value="favorite">favorite</option><option value="common">common</option><option value="religious">religious</option><option value="modern">modern</option></select> book — I have read it five times.</div>
+    <div class="crow" data-qn="90"><span class="qno">22</span>Many old stories have a <select class="gap" data-a="religious"><option value="">— choose —</option><option value="common">common</option><option value="religious">religious</option><option value="favorite">favorite</option><option value="modern">modern</option></select> meaning and are told at the temple.</div>
   </div></div>
+<div class="ket"></div>
+<div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
+</section>
+<section class="phan" data-si="20" data-p="8">
+<div class="phead"><span class="pso">Phần 8/8 · EXTRA</span> · 🔎 Word Hunt · Round 2 · câu 23–27</div>
+
+<div class="cham"><div class="kick k-sky"><span class="dot"></span>🎮 Word Hunt · Round 2 · ở nhà</div>
+  <h2>Find it fast 🔎</h2>
+<div class="vi">Đọc nghĩa tiếng Anh — chạm thật nhanh từ đúng trong đoạn văn ⏱.</div>
+  <div class="dictBar"><span class="dictSo">Câu tiếp: 1/5</span><span class="dictDem"></span></div>
+  <div class="dictGhi">⭐ Tự chọn ở nhà (5 từ) — mỗi lần một nghĩa: chạm từ có nghĩa ấy trong đoạn văn. Xong cả 5 thì bấm 📤 Nộp bài. Chạm ĐÚNG DẠNG từ trong đoạn (có thể có -s, -ed…). Tap the word exactly as it appears in the passage.</div>
+  <div class="whCho"></div>
+  <div class="grid">
+    <div class="crow dictRow" data-qn="125" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">23</span></span>Find the word that means: <i class="whDich">to be seen</i> <input class="gap" data-a="appears" readonly></div>
+    <div class="crow dictRow" data-qn="126" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">24</span></span>Find the word that means: <i class="whDich">a period of 100 years</i> <input class="gap" data-a="century" readonly></div>
+    <div class="crow dictRow" data-qn="127" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">25</span></span>Find the word that means: <i class="whDich">found everywhere; usual</i> <input class="gap" data-a="common" readonly></div>
+    <div class="crow dictRow" data-qn="128" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">26</span></span>Find the word that means: <i class="whDich">liked more than others</i> <input class="gap" data-a="favorite" readonly></div>
+    <div class="crow dictRow" data-qn="129" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">27</span></span>Find the word that means: <i class="whDich">to be in charge of something</i> <input class="gap" data-a="lead" readonly></div>
+  </div>
+  <div class="whBao"></div>
+    <div class="whDoan" data-qn="125"><p><span class="wh">The</span> <span class="wh">room</span> <span class="wh">darkens.</span> <span class="wh">A</span> <span class="wh">light</span> <span class="wh">comes</span> <span class="wh">on</span> <span class="wh">behind</span> <span class="wh">a</span> <span class="wh">white</span> <span class="wh">screen.</span> <span class="wh">Music</span> <span class="wh">fills</span> <span class="wh">the</span> <span class="wh">room,</span> <span class="wh">and</span> <span class="wh">then</span> <span class="wh">a</span> <span class="wh">shadowy</span> <span class="wh">shape</span> <span class="wh">appears</span> <span class="wh">on</span> <span class="wh">the</span> <span class="wh">screen.</span> <span class="wh">Behind</span> <span class="wh">the</span> <span class="wh">screen,</span> <span class="wh">a</span> <span class="wh">puppet</span> <span class="wh">master</span> <span class="wh">controls</span> <span class="wh">the</span> <span class="wh">shape.</span> <span class="wh">This</span> <span class="wh">causes</span> <span class="wh">the</span> <span class="wh">story</span> <span class="wh">to</span> <span class="wh">come</span> <span class="wh">to</span> <span class="wh">life.</span> <span class="wh">This</span> <span class="wh">is</span> <span class="wh">the</span> <span class="wh">start</span> <span class="wh">of</span> <span class="wh">most</span> <span class="wh">shadow</span> <span class="wh">plays,</span> <span class="wh">an</span> <span class="wh">old</span> <span class="wh">way</span> <span class="wh">of</span> <span class="wh">telling</span> <span class="wh">stories</span> <span class="wh">in</span> <span class="wh">many</span> <span class="wh">countries</span> <span class="wh">around</span> <span class="wh">the</span> <span class="wh">world.</span> <span class="wh">Some</span> <span class="wh">people</span> <span class="wh">believe</span> <span class="wh">that</span> <span class="wh">shadow</span> <span class="wh">puppets</span> <span class="wh">first</span> <span class="wh">started</span> <span class="wh">in</span> <span class="wh">China</span> <span class="wh">about</span> <span class="wh">2,000</span> <span class="wh">years</span> <span class="wh">ago.</span> <span class="wh">The</span> <span class="wh">story</span> <span class="wh">goes</span> <span class="wh">that</span> <span class="wh">a</span> <span class="wh">favorite</span> <span class="wh">wife</span> <span class="wh">of</span> <span class="wh">Emperor</span> <span class="wh">Wu</span> <span class="wh">had</span> <span class="wh">died.</span></p></div>
+    <div class="whDoan" data-qn="126"><p><span class="wh">He</span> <span class="wh">made</span> <span class="wh">a</span> <span class="wh">shadow</span> <span class="wh">puppet</span> <span class="wh">that</span> <span class="wh">looked</span> <span class="wh">like</span> <span class="wh">the</span> <span class="wh">emperor's</span> <span class="wh">dead</span> <span class="wh">wife.</span> <span class="wh">That</span> <span class="wh">evening,</span> <span class="wh">the</span> <span class="wh">worker</span> <span class="wh">surprised</span> <span class="wh">the</span> <span class="wh">emperor</span> <span class="wh">with</span> <span class="wh">a</span> <span class="wh">shadow</span> <span class="wh">play.</span> <span class="wh">As</span> <span class="wh">a</span> <span class="wh">result,</span> <span class="wh">the</span> <span class="wh">emperor</span> <span class="wh">was</span> <span class="wh">very</span> <span class="wh">happy.</span> <span class="wh">After</span> <span class="wh">that,</span> <span class="wh">shadow</span> <span class="wh">plays</span> <span class="wh">became</span> <span class="wh">a</span> <span class="wh">favorite</span> <span class="wh">form</span> <span class="wh">of</span> <span class="wh">entertainment</span> <span class="wh">in</span> <span class="wh">China</span> <span class="wh">and</span> <span class="wh">stayed</span> <span class="wh">popular</span> <span class="wh">until</span> <span class="wh">the</span> <span class="wh">early</span> <span class="wh">20th</span> <span class="wh">century.</span> <span class="wh">Because</span> <span class="wh">of</span> <span class="wh">their</span> <span class="wh">popularity,</span> <span class="wh">people</span> <span class="wh">often</span> <span class="wh">watched</span> <span class="wh">these</span> <span class="wh">plays</span> <span class="wh">at</span> <span class="wh">weddings</span> <span class="wh">and</span> <span class="wh">religious</span> <span class="wh">festivals.</span> <span class="wh">Many</span> <span class="wh">Chinese</span> <span class="wh">shadow</span> <span class="wh">plays</span> <span class="wh">are</span> <span class="wh">about</span> <span class="wh">old</span> <span class="wh">stories</span> <span class="wh">and</span> <span class="wh">folktales.</span> <span class="wh">Indonesia,</span> <span class="wh">especially</span> <span class="wh">the</span> <span class="wh">island</span> <span class="wh">of</span> <span class="wh">Java,</span> <span class="wh">also</span> <span class="wh">has</span> <span class="wh">a</span> <span class="wh">long</span> <span class="wh">history</span> <span class="wh">of</span> <span class="wh">shadow</span> <span class="wh">plays.</span></p></div>
+    <div class="whDoan" data-qn="127"><p><span class="wh">Indonesia,</span> <span class="wh">especially</span> <span class="wh">the</span> <span class="wh">island</span> <span class="wh">of</span> <span class="wh">Java,</span> <span class="wh">also</span> <span class="wh">has</span> <span class="wh">a</span> <span class="wh">long</span> <span class="wh">history</span> <span class="wh">of</span> <span class="wh">shadow</span> <span class="wh">plays.</span> <span class="wh">People</span> <span class="wh">there</span> <span class="wh">call</span> <span class="wh">them</span> <span class="wh">wayang</span> <span class="wh">kulit.</span> <span class="wh">The</span> <span class="wh">puppets</span> <span class="wh">may</span> <span class="wh">have</span> <span class="wh">come</span> <span class="wh">from</span> <span class="wh">India</span> <span class="wh">more</span> <span class="wh">than</span> <span class="wh">1,000</span> <span class="wh">years</span> <span class="wh">ago.</span> <span class="wh">Traders</span> <span class="wh">and</span> <span class="wh">priests</span> <span class="wh">may</span> <span class="wh">have</span> <span class="wh">used</span> <span class="wh">shadow</span> <span class="wh">plays</span> <span class="wh">to</span> <span class="wh">explain</span> <span class="wh">the</span> <span class="wh">Hindu</span> <span class="wh">religion.</span> <span class="wh">Over</span> <span class="wh">the</span> <span class="wh">years,</span> <span class="wh">other</span> <span class="wh">religions,</span> <span class="wh">like</span> <span class="wh">Islam</span> <span class="wh">and</span> <span class="wh">Buddhism,</span> <span class="wh">became</span> <span class="wh">more</span> <span class="wh">common</span> <span class="wh">on</span> <span class="wh">the</span> <span class="wh">island,</span> <span class="wh">so</span> <span class="wh">the</span> <span class="wh">plays</span> <span class="wh">and</span> <span class="wh">puppets</span> <span class="wh">changed.</span> <span class="wh">People</span> <span class="wh">still</span> <span class="wh">perform</span> <span class="wh">the</span> <span class="wh">old</span> <span class="wh">stories.</span> <span class="wh">However,</span> <span class="wh">most</span> <span class="wh">plays</span> <span class="wh">are</span> <span class="wh">now</span> <span class="wh">about</span> <span class="wh">local</span> <span class="wh">events</span> <span class="wh">and</span> <span class="wh">politics</span> <span class="wh">because</span> <span class="wh">people</span> <span class="wh">today</span> <span class="wh">are</span> <span class="wh">interested</span> <span class="wh">in</span> <span class="wh">these</span> <span class="wh">topics.</span></p></div>
+    <div class="whDoan" data-qn="128"><p><span class="wh">This</span> <span class="wh">is</span> <span class="wh">the</span> <span class="wh">start</span> <span class="wh">of</span> <span class="wh">most</span> <span class="wh">shadow</span> <span class="wh">plays,</span> <span class="wh">an</span> <span class="wh">old</span> <span class="wh">way</span> <span class="wh">of</span> <span class="wh">telling</span> <span class="wh">stories</span> <span class="wh">in</span> <span class="wh">many</span> <span class="wh">countries</span> <span class="wh">around</span> <span class="wh">the</span> <span class="wh">world.</span> <span class="wh">Some</span> <span class="wh">people</span> <span class="wh">believe</span> <span class="wh">that</span> <span class="wh">shadow</span> <span class="wh">puppets</span> <span class="wh">first</span> <span class="wh">started</span> <span class="wh">in</span> <span class="wh">China</span> <span class="wh">about</span> <span class="wh">2,000</span> <span class="wh">years</span> <span class="wh">ago.</span> <span class="wh">The</span> <span class="wh">story</span> <span class="wh">goes</span> <span class="wh">that</span> <span class="wh">a</span> <span class="wh">favorite</span> <span class="wh">wife</span> <span class="wh">of</span> <span class="wh">Emperor</span> <span class="wh">Wu</span> <span class="wh">had</span> <span class="wh">died.</span> <span class="wh">Because</span> <span class="wh">he</span> <span class="wh">was</span> <span class="wh">sad,</span> <span class="wh">he</span> <span class="wh">did</span> <span class="wh">not</span> <span class="wh">want</span> <span class="wh">to</span> <span class="wh">do</span> <span class="wh">anything,</span> <span class="wh">not</span> <span class="wh">even</span> <span class="wh">lead</span> <span class="wh">the</span> <span class="wh">country.</span> <span class="wh">One</span> <span class="wh">of</span> <span class="wh">his</span> <span class="wh">workers</span> <span class="wh">had</span> <span class="wh">an</span> <span class="wh">idea.</span> <span class="wh">He</span> <span class="wh">made</span> <span class="wh">a</span> <span class="wh">shadow</span> <span class="wh">puppet</span> <span class="wh">that</span> <span class="wh">looked</span> <span class="wh">like</span> <span class="wh">the</span> <span class="wh">emperor's</span> <span class="wh">dead</span> <span class="wh">wife.</span> <span class="wh">That</span> <span class="wh">evening,</span> <span class="wh">the</span> <span class="wh">worker</span> <span class="wh">surprised</span> <span class="wh">the</span> <span class="wh">emperor</span> <span class="wh">with</span> <span class="wh">a</span> <span class="wh">shadow</span> <span class="wh">play.</span> <span class="wh">As</span> <span class="wh">a</span> <span class="wh">result,</span> <span class="wh">the</span> <span class="wh">emperor</span> <span class="wh">was</span> <span class="wh">very</span> <span class="wh">happy.</span></p></div>
+    <div class="whDoan" data-qn="129"><p><span class="wh">This</span> <span class="wh">causes</span> <span class="wh">the</span> <span class="wh">story</span> <span class="wh">to</span> <span class="wh">come</span> <span class="wh">to</span> <span class="wh">life.</span> <span class="wh">This</span> <span class="wh">is</span> <span class="wh">the</span> <span class="wh">start</span> <span class="wh">of</span> <span class="wh">most</span> <span class="wh">shadow</span> <span class="wh">plays,</span> <span class="wh">an</span> <span class="wh">old</span> <span class="wh">way</span> <span class="wh">of</span> <span class="wh">telling</span> <span class="wh">stories</span> <span class="wh">in</span> <span class="wh">many</span> <span class="wh">countries</span> <span class="wh">around</span> <span class="wh">the</span> <span class="wh">world.</span> <span class="wh">Some</span> <span class="wh">people</span> <span class="wh">believe</span> <span class="wh">that</span> <span class="wh">shadow</span> <span class="wh">puppets</span> <span class="wh">first</span> <span class="wh">started</span> <span class="wh">in</span> <span class="wh">China</span> <span class="wh">about</span> <span class="wh">2,000</span> <span class="wh">years</span> <span class="wh">ago.</span> <span class="wh">The</span> <span class="wh">story</span> <span class="wh">goes</span> <span class="wh">that</span> <span class="wh">a</span> <span class="wh">favorite</span> <span class="wh">wife</span> <span class="wh">of</span> <span class="wh">Emperor</span> <span class="wh">Wu</span> <span class="wh">had</span> <span class="wh">died.</span> <span class="wh">Because</span> <span class="wh">he</span> <span class="wh">was</span> <span class="wh">sad,</span> <span class="wh">he</span> <span class="wh">did</span> <span class="wh">not</span> <span class="wh">want</span> <span class="wh">to</span> <span class="wh">do</span> <span class="wh">anything,</span> <span class="wh">not</span> <span class="wh">even</span> <span class="wh">lead</span> <span class="wh">the</span> <span class="wh">country.</span> <span class="wh">One</span> <span class="wh">of</span> <span class="wh">his</span> <span class="wh">workers</span> <span class="wh">had</span> <span class="wh">an</span> <span class="wh">idea.</span> <span class="wh">He</span> <span class="wh">made</span> <span class="wh">a</span> <span class="wh">shadow</span> <span class="wh">puppet</span> <span class="wh">that</span> <span class="wh">looked</span> <span class="wh">like</span> <span class="wh">the</span> <span class="wh">emperor's</span> <span class="wh">dead</span> <span class="wh">wife.</span></p></div></div>
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
 <section class="phan" id="btvn"><div class="phead">✍️ Bài về nhà</div><div class="kick k-amber"><span class="dot"></span>📚 Bài tập về nhà · Lesson 1</div>
   <h2>Trước buổi học sau…</h2>
 <div class="vi">Việc cần làm trước buổi sau — làm ở nhà. Nộp trước hạn: cộng điểm thi đua buổi sau; nộp trễ chỉ được một nửa điểm.</div>
-  <div class="sub">✅ <b>Bắt buộc:</b> làm lại câu sai · đọc lại bài <i>The Shadow World</i> · giữ câu em viết ở slide «Use the text». &nbsp;⭐ <b>Tự chọn:</b> phần Extra.</div>
+  <div class="sub">✅ <b>Bắt buộc:</b> làm lại câu sai · đọc lại bài <i>The Shadow World</i> · giữ câu em viết ở slide «Use the text». · làm phần Extra.</div>
   <div class="btvnDs"><div class="btvnTieu">📚 Bắt buộc · Required</div><div class="btvnDong">🔁 Làm lại các câu em làm sai</div><div class="btvnDong">⭐ Làm phần Extra</div><div class="btvnDong">🎯 Bài riêng của em: 5 câu</div><div class="btvnTieu">Tự chọn · Optional</div><div class="btvnDong">📒 Ghi vào vở: từ vựng + kỹ năng (chép tay)</div><div class="btvnDong">🃏 Học từ vựng bài mới</div></div>
   <div class="sub">👋 Hẹn gặp em ở <span class="glow">Bài 2 — Descriptive Language &amp; Cause–Effect Grammar</span>! ✍️</div>
 </section>

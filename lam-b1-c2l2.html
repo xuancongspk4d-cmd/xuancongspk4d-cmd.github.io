@@ -1,5 +1,150 @@
 <!DOCTYPE html>
 <html lang="en"><head><script>/* ==VA-DUPHONGGH-05-12== ban du phong GitHub: tieng -> kho tieng-1/tieng-2 */(function(){var T1="https://xuancongspk4d-cmd.github.io/tieng-1/",T2="https://xuancongspk4d-cmd.github.io/tieng-2/";function map(u){try{if(!u||typeof u!=="string")return u;var x=new URL(u,location.href),k=null;if(x.hostname==="audio.thaycong.com")k=x.pathname.slice(1);else if(x.origin===location.origin&&/^\/audio\//i.test(x.pathname))k=x.pathname.slice(7);if(k===null)return u;var d=decodeURIComponent(k);if(/^(USA1|USA2|USOC|assess)/i.test(d.split("/").pop()))return u;if(d.indexOf("/")<0)return T1+k+x.search;if(d.indexOf("luyen-noi/")===0)return "https://audio.thaycong.com/"+k;return T2+k+x.search;}catch(e){return u;}}window.__duPhongTieng=map;function boc(P){var d=Object.getOwnPropertyDescriptor(P,"src");if(d&&d.set)Object.defineProperty(P,"src",{get:d.get,set:function(v){d.set.call(this,map(v));},configurable:true});}boc(HTMLMediaElement.prototype);boc(HTMLSourceElement.prototype);var sa=Element.prototype.setAttribute;Element.prototype.setAttribute=function(n,v){if((this instanceof HTMLMediaElement||this instanceof HTMLSourceElement)&&String(n).toLowerCase()==="src")v=map(v);return sa.call(this,n,v);};var A=window.Audio;if(A){var N=function(s){return arguments.length?new A(map(s)):new A();};N.prototype=A.prototype;window.Audio=N;}var f=window.fetch;if(f)window.fetch=function(i,o){try{if(typeof i==="string")i=map(i);else if(i instanceof URL)i=map(String(i));else if(typeof Request!=="undefined"&&i instanceof Request){var m=map(i.url);if(m!==i.url)i=new Request(m,i);}}catch(_){}return f.call(this,i,o);};var xo=XMLHttpRequest.prototype.open;XMLHttpRequest.prototype.open=function(m,u){arguments[1]=map(u);return xo.apply(this,arguments);};function quet(){try{var e=document.querySelectorAll("audio[src],source[src],video[src]");for(var i=0;i<e.length;i++){var s=e[i].getAttribute("src"),m=map(s);if(m!==s)sa.call(e[i],"src",m);}}catch(_){}}var n=0,t=setInterval(function(){quet();if(++n>40)clearInterval(t);},500);document.addEventListener("DOMContentLoaded",quet);})();</script><meta name="robots" content="noindex,nofollow"><meta charset="utf-8"><!--VA-LAMNHE-25-09 · trang làm bài nhẹ — SINH TỪ trang học bằng sinh_lam_nhe.py, đừng sửa tay-->
+<script id="VA-HANGCHONOP-09-12">
+/* ==VA-HANGCHONOP-09-12== · HÀNG CHỜ NỘP BÀI KHI SUPABASE / MẠNG HỎNG (thầy 09/12: «làm thêm lớp đó cho khi supabase hỏng»).
+   Bọc window.fetch, CHỈ nhìn POST tới /rest/v1/submissions (bài làm). Gửi hỏng vì MẠNG (fetch ném lỗi) hoặc MÁY CHỦ 5xx / 408 / 429
+   → cất nguyên yêu cầu vào localStorage['hangChoNop'] + báo em «bài đã giữ trên máy, sẽ tự gửi lại».
+   KHÔNG đổi kết quả trả về: mã nộp vẫn nhận đúng lỗi như cũ (vẫn hiện nút nộp lại, sổ lỗi VA-SOLOI vẫn ghi).
+   Tự gửi lại: 4 giây sau khi mở trang · khi có mạng lại (online) · khi quay lại tab · mỗi 60 giây khi còn bài chờ.
+   2xx → xoá khỏi hàng · 4xx (409 trùng, 400 hồ sơ không còn…) → bỏ (gửi lại cũng vô ích) · mạng/5xx → giữ, thử sau. Quá 7 ngày → bỏ.
+   Chống trùng: cùng nội dung (body) chỉ giữ một bản; em bấm nộp lại mà lần ấy vào được → xoá bản đang chờ trùng nội dung.
+   Không giữ: BOARD-… (tín hiệu trên lớp), GAME-…, phiếu bình chọn (poll) — gửi muộn vô nghĩa.
+   Chèn ở VÙNG NGOÀI gói, ngay sau <head>, TRƯỚC mọi lớp bọc fetch khác → thấy body cuối cùng; gửi lại bằng fetch gốc. Nguồn: va_hangchonop.py */
+(function () {
+  var W = window;
+  if (W.__hangChoNop) return; W.__hangChoNop = 1;
+  var goc = W.fetch;
+  if (typeof goc !== 'function') return;
+  var KHOA = 'hangChoNop', TOI_DA = 40, HAN = 7 * 864e5, CO_BAN = 300000;
+  function doc() {
+    try { var a = JSON.parse(W.localStorage.getItem(KHOA) || '[]'); return Array.isArray(a) ? a : []; } catch (_) { return []; }
+  }
+  function luu(a) {
+    try {
+      if (!a.length) W.localStorage.removeItem(KHOA);
+      else W.localStorage.setItem(KHOA, JSON.stringify(a));
+      return true;
+    } catch (_) { return false; }
+  }
+  function laNop(u, o) {
+    try {
+      if (typeof u !== 'string' || !o || typeof o.body !== 'string') return false;
+      if (String(o.method || '').toUpperCase() !== 'POST') return false;
+      return /\/rest\/v1\/submissions(\?|$)/.test(u);
+    } catch (_) { return false; }
+  }
+  function nenGiu(body) {
+    try {
+      var g = JSON.parse(body); if (!g || typeof g !== 'object' || Array.isArray(g)) return false;
+      var ls = String(g.lesson || '');
+      if (/^(BOARD|GAME)-/.test(ls)) return false;
+      var it = g.items;
+      if (Array.isArray(it) && it[0] && (it[0].q === 'poll' || it[0].q === 'here')) return false;
+      return true;
+    } catch (_) { return false; }
+  }
+  function layDau(o) {
+    var h = {}, src = o.headers;
+    try {
+      if (src && typeof src.forEach === 'function' && !Array.isArray(src)) src.forEach(function (v, k) { h[k] = v; });
+      else if (Array.isArray(src)) src.forEach(function (p) { h[p[0]] = p[1]; });
+      else if (src) for (var k in src) if (Object.prototype.hasOwnProperty.call(src, k)) h[k] = src[k];
+    } catch (_) {}
+    return h;
+  }
+  function loiTam(st) { return st >= 500 || st === 408 || st === 429; }
+  var hop = null, hen = 0;
+  function bao(chu, mau) {
+    try {
+      var D = W.document; if (!D || !D.body) return;
+      if (!hop) {
+        hop = D.createElement('div'); hop.id = 'hangChoNopBao';
+        hop.style.cssText = 'position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:2147482000;max-width:92vw;'
+          + 'box-sizing:border-box;padding:12px 16px;border-radius:12px;font:600 15px/1.4 system-ui,sans-serif;'
+          + 'box-shadow:0 6px 24px rgba(0,0,0,.35);text-align:center;';
+        D.body.appendChild(hop);
+      }
+      hop.style.background = mau || '#7a4b00'; hop.style.color = '#fff'; hop.textContent = chu; hop.style.display = 'block';
+      clearTimeout(hen); hen = setTimeout(function () { if (hop) hop.style.display = 'none'; }, 9000);
+    } catch (_) {}
+  }
+  function giu(u, o) {
+    var a = doc(), b = o.body;
+    if (b.length > CO_BAN) return false;
+    for (var i = 0; i < a.length; i++) if (a[i].b === b) return true;
+    a.push({ luc: Date.now(), u: u, h: layDau(o), b: b, n: 0 });
+    while (a.length > TOI_DA) a.shift();
+    return luu(a);
+  }
+  function boTrung(b) {
+    var a = doc(), c = a.filter(function (x) { return x.b !== b; });
+    if (c.length !== a.length) luu(c);
+  }
+  var dangGui = false;
+  function guiLai() {
+    if (dangGui) return;
+    var a = doc(); if (!a.length) return;
+    var bay = Date.now();
+    a = a.filter(function (x) { return x && x.u && typeof x.b === 'string' && bay - (x.luc || 0) < HAN; });
+    luu(a);
+    var x = null;
+    for (var i = 0; i < a.length; i++) if (!a[i].dang || bay - a[i].dang > 30000) { x = a[i]; break; }
+    if (!x) return;
+    x.dang = bay; luu(a);
+    dangGui = true;
+    var xong = function (bo) {
+      dangGui = false;
+      var c = doc(), con = [];
+      for (var j = 0; j < c.length; j++) {
+        if (c[j].b === x.b) { if (!bo) { c[j].dang = 0; c[j].n = (c[j].n || 0) + 1; con.push(c[j]); } }
+        else con.push(c[j]);
+      }
+      luu(con);
+      if (bo === 'ok') {
+        if (!con.length) bao('✅ Đã gửi xong bài đang chờ lên máy chủ.', '#1f6b3a');
+        setTimeout(guiLai, 300);
+      }
+    };
+    try {
+      goc.call(W, x.u, { method: 'POST', headers: x.h, body: x.b }).then(function (r) {
+        var st = (r && r.status) || 0;
+        if (r && r.ok) xong('ok');
+        else if (st && !loiTam(st)) xong('bo');
+        else xong(false);
+      }, function () { xong(false); });
+    } catch (_) { xong(false); }
+  }
+  W.fetch = function (u, o) {
+    var nop = laNop(u, o);
+    var p = goc.apply(this, arguments);
+    if (!nop) return p;
+    var b = o.body;
+    return p.then(function (r) {
+      try {
+        if (r && r.ok) boTrung(b);
+        else if (r && loiTam(r.status) && nenGiu(b) && giu(u, o))
+          bao('📶 Máy chủ đang trục trặc — bài của em đã được GIỮ TRÊN MÁY và sẽ tự gửi lại. Đừng xoá dữ liệu trình duyệt nhé.');
+      } catch (_) {}
+      return r;
+    }, function (e) {
+      try {
+        if (nenGiu(b) && giu(u, o))
+          bao('📶 Mạng đang trục trặc — bài của em đã được GIỮ TRÊN MÁY và sẽ tự gửi lại khi có mạng.');
+      } catch (_) {}
+      throw e;
+    });
+  };
+  W.fetch.__daBocHangCho = 1;
+  W.__hangChoNopXem = function () { return doc(); };
+  W.__hangChoNopGui = guiLai;
+  try {
+    setTimeout(guiLai, 4000);
+    setInterval(function () { if (doc().length) guiLai(); }, 60000);
+    W.addEventListener('online', function () { setTimeout(guiLai, 1500); });
+    W.document.addEventListener('visibilitychange', function () { if (!W.document.hidden) setTimeout(guiLai, 1000); });
+  } catch (_) {}
+})();
+</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>B1-C2L2 · Healthy habits: taking turns · làm bài</title>
 <style>
@@ -64,7 +209,7 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <div class="vi">Trang này dùng khi trang học trên máy không mở được. Số câu giống hệt trang học. Làm xong phần nào bấm «📤 Nộp phần này» — biết điểm ngay.</div>
 <div id="vao"></div>
 <section class="phan" data-si="5" data-p="1">
-<div class="phead"><span class="pso">Phần 1/4</span> · 🗣 Model · label each line · câu 1–4</div>
+<div class="phead"><span class="pso">Phần 1/5</span> · 🗣 Model · label each line · câu 1–4</div>
 <details class="hoc"><summary>📘 Học trước khi làm · Today&#x27;s plan</summary><div class="kick k-sky"><span class="dot"></span>Lesson 2 · Speaking</div>
   <h2>Today’s plan · 60 minutes</h2>
 <div class="vi">Các chặng của buổi hôm nay.</div>
@@ -127,22 +272,22 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
           <div class="qhead">Questions 1–4 · Label each sentence</div>
           <span class="qrule">What is each sentence doing? Choose <b>A</b>, <b>B</b> or <b>C</b></span>
           <div class="qvi-vi">👉 Nghe đoạn mẫu. Mỗi câu làm nhiệm vụ gì? Chọn A, B hoặc C.</div>
-          <div class="qitem" data-qn="1" id="rq1" data-loi="1" data-loi-tay="1" data-cum="1:I think the most important healthy habit is eating breakfast"><div class="qt"><span class="qno">1</span>Line ① (Mai, begins «I think the most…»)</div>
+          <div class="qitem" data-qn="1" id="rq1" data-loi="1" data-loi-tay="1" data-cum="1:I think the most important healthy habit is eating breakfast" data-cum-t="0.0-7.22"><div class="qt"><span class="qno">1</span>Line ① (Mai, begins «I think the most…»)</div>
             <div class="qopt" data-q="q1" data-ok="">A · Giving an idea</div>
             <div class="qopt" data-q="q1">B · Inviting someone to speak</div>
             <div class="qopt" data-q="q1">C · Responding to an idea</div>
           </div>
-          <div class="qitem" data-qn="2" id="rq2" data-loi="2" data-loi-tay="1" data-cum="2:Can I add something?"><div class="qt"><span class="qno">2</span>Line ②, first sentence (Nam, «Can I add something?»)</div>
+          <div class="qitem" data-qn="2" id="rq2" data-loi="2" data-loi-tay="1" data-cum="2:Can I add something?" data-cum-t="7.31-20.26"><div class="qt"><span class="qno">2</span>Line ②, first sentence (Nam, «Can I add something?»)</div>
             <div class="qopt" data-q="q2">A · Inviting someone to speak</div>
             <div class="qopt" data-q="q2" data-ok="">B · Joining in politely</div>
             <div class="qopt" data-q="q2">C · Giving an idea</div>
           </div>
-          <div class="qitem" data-qn="3" id="rq3" data-loi="3" data-loi-tay="1" data-cum="3:That's a good point."><div class="qt"><span class="qno">3</span>Line ③, first sentence (Mai, «That’s a good point.»)</div>
+          <div class="qitem" data-qn="3" id="rq3" data-loi="3" data-loi-tay="1" data-cum="3:That's a good point." data-cum-t="20.29-24.01"><div class="qt"><span class="qno">3</span>Line ③, first sentence (Mai, «That’s a good point.»)</div>
             <div class="qopt" data-q="q3">A · Joining in politely</div>
             <div class="qopt" data-q="q3">B · Giving an idea</div>
             <div class="qopt" data-q="q3" data-ok="">C · Responding to an idea</div>
           </div>
-          <div class="qitem" data-qn="4" id="rq4" data-loi="3" data-loi-tay="1" data-cum="3:What do you think about phones at night, Nam?"><div class="qt"><span class="qno">4</span>Line ③, second sentence (Mai, begins «What do you think…»)</div>
+          <div class="qitem" data-qn="4" id="rq4" data-loi="3" data-loi-tay="1" data-cum="3:What do you think about phones at night, Nam?" data-cum-t="20.29-24.01"><div class="qt"><span class="qno">4</span>Line ③, second sentence (Mai, begins «What do you think…»)</div>
             <div class="qopt" data-q="q4">A · Responding to an idea</div>
             <div class="qopt" data-q="q4" data-ok="">B · Inviting someone to speak</div>
             <div class="qopt" data-q="q4">C · Joining in politely</div>
@@ -155,7 +300,7 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
 <section class="phan" data-si="6" data-p="2">
-<div class="phead"><span class="pso">Phần 2/4</span> · ✍ Which phrase fits? · câu 5–8</div>
+<div class="phead"><span class="pso">Phần 2/5</span> · ✍ Which phrase fits? · câu 5–8</div>
 
 <div class="cham"><div class="kick k-sky"><span class="dot"></span>✍ Useful language · 4 questions</div>
   <h2>Which phrase fits? ✍</h2>
@@ -170,7 +315,7 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
 <section class="phan" data-si="7" data-p="3">
-<div class="phead"><span class="pso">Phần 3/4</span> · ✍ Polite or not? · câu 9–12</div>
+<div class="phead"><span class="pso">Phần 3/5</span> · ✍ Polite or not? · câu 9–12</div>
 
 <div class="cham"><div class="kick k-sky"><span class="dot"></span>✍ Polite or not? · 4 questions</div>
   <h2>Polite or not? 🙏</h2>
@@ -184,8 +329,8 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
-<section class="phan" data-si="16" data-p="4" id="extra">
-<div class="phead"><span class="pso">Phần 4/4 · EXTRA</span> · 🔗 Match phrase → function · câu 13–18</div>
+<section class="phan" data-si="12" data-p="4">
+<div class="phead"><span class="pso">Phần 4/5</span> · 🎧 Dictation · câu 13–17</div>
 <details class="hoc"><summary>📘 Học trước khi làm · 🗣 Speaking 1/4 · frame</summary><div class="grid">
     <div>1 · frame</div>
     <div>2 · prepare</div>
@@ -243,6 +388,24 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
     <div class="card"><div class="sub">2 · “Everyone had a turn because ______.”</div></div>
     <div class="card"><div class="sub">3 · “Next time, you could also say: ‘______’.”</div></div>
   </div></details>
+<div class="cham"><div class="kick k-sky"><span class="dot"></span>🎮 Game cuối buổi · Dictation</div>
+  <h2>Listen twice and fill the gap 🎧</h2>
+<div class="vi">Nghe câu 2 lần, rồi điền 1 từ còn thiếu trước khi hết giờ ⏱. Không phân biệt chữ hoa, chữ thường.</div>
+  <div class="dictBar"><span class="dictSo">Câu tiếp: 1/5</span><span class="dictDem"></span></div>
+  <div class="dictGhi">📌 Bắt buộc ở nhà (5 câu · 1 từ) — Bấm ▶ ở từng câu để nghe lại thoải mái, không giới hạn thời gian.</div>
+  <div class="grid">
+    <div class="crow dictRow" data-qn="120" data-dt-a="0.00" data-dt-b="3.86"><span class="dictDau"><span class="qno">13</span><audio controls preload="none" src="audio/b1/b1-c2-ls2-mau.mp3#t=0.00,3.86"></audio></span>I think the most <input class="gap" data-a="important" placeholder="1 word"> healthy habit is eating breakfast.</div>
+    <div class="crow dictRow" data-qn="121" data-dt-a="3.87" data-dt-b="7.28"><span class="dictDau"><span class="qno">14</span><audio controls preload="none" src="audio/b1/b1-c2-ls2-mau.mp3#t=3.87,7.28"></audio></span>When I skip it, I can't <input class="gap" data-a="concentrate" placeholder="1 word"> in the first lesson.</div>
+    <div class="crow dictRow" data-qn="122" data-dt-a="21.73" data-dt-b="24.10"><span class="dictDau"><span class="qno">15</span><audio controls preload="none" src="audio/b1/b1-c2-ls2-mau.mp3#t=21.73,24.10"></audio></span>What do you think about <input class="gap" data-a="phones" placeholder="1 word"> at night, Nam?</div>
+    <div class="crow dictRow" data-qn="123" data-dt-a="24.07" data-dt-b="27.50"><span class="dictDau"><span class="qno">16</span><audio controls preload="none" src="audio/b1/b1-c2-ls2-mau.mp3#t=24.07,27.50"></audio></span>Honestly, I think that's the <input class="gap" data-a="hardest" placeholder="1 word"> habit to change.</div>
+    <div class="crow dictRow" data-qn="124" data-dt-a="35.49" data-dt-b="37.82"><span class="dictDau"><span class="qno">17</span><audio controls preload="none" src="audio/b1/b1-c2-ls2-mau.mp3#t=35.49,37.82"></audio></span>Maybe we can both try that for a <input class="gap" data-a="week" placeholder="1 word">.</div>
+  </div></div>
+<div class="ket"></div>
+<div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
+</section>
+<section class="phan" data-si="17" data-p="5" id="extra">
+<div class="phead"><span class="pso">Phần 5/5 · EXTRA</span> · 🔗 Match phrase → function · câu 18–23</div>
+
 <div class="cham"><div class="kick k-green"><span class="dot"></span>🔗 Match · 6 phrases</div>
   <h2>Match phrase → function 🔗</h2>
 <div class="vi">Nối mỗi cụm (13–18) với việc nó làm (A–G). Có một việc thừa. Chọn chữ cái. 🔑 chấm điểm.</div>
@@ -255,12 +418,12 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
     <b>F.</b> accept part of an idea, then give a different view<br>
     <b>G.</b> end the discussion</div></div>
   <div class="grid">
-    <div class="crow" data-qn="13" data-loi="1"><span class="qno">13</span> I think … <select class="gap" data-a="C"><option value="">— choose —</option><option value="A">A</option><option value="B">B</option><option value="C">C</option><option value="D">D</option><option value="E">E</option><option value="F">F</option><option value="G">G</option></select></div>
-    <div class="crow" data-qn="14" data-loi="2"><span class="qno">14</span> Can I add something? <select class="gap" data-a="E"><option value="">— choose —</option><option value="A">A</option><option value="B">B</option><option value="C">C</option><option value="D">D</option><option value="E">E</option><option value="F">F</option><option value="G">G</option></select></div>
-    <div class="crow" data-qn="15" data-loi="3"><span class="qno">15</span> What do you think, …? <select class="gap" data-a="B"><option value="">— choose —</option><option value="A">A</option><option value="B">B</option><option value="C">C</option><option value="D">D</option><option value="E">E</option><option value="F">F</option><option value="G">G</option></select></div>
-    <div class="crow" data-qn="16"><span class="qno">16</span> That’s a good point, but … <select class="gap" data-a="F"><option value="">— choose —</option><option value="A">A</option><option value="B">B</option><option value="C">C</option><option value="D">D</option><option value="E">E</option><option value="F">F</option><option value="G">G</option></select></div>
-    <div class="crow" data-qn="17" data-loi="4"><span class="qno">17</span> Sorry, go on. <select class="gap" data-a="D"><option value="">— choose —</option><option value="A">A</option><option value="B">B</option><option value="C">C</option><option value="D">D</option><option value="E">E</option><option value="F">F</option><option value="G">G</option></select></div>
-    <div class="crow" data-qn="18" data-loi="3"><span class="qno">18</span> That’s a good point. <select class="gap" data-a="A"><option value="">— choose —</option><option value="A">A</option><option value="B">B</option><option value="C">C</option><option value="D">D</option><option value="E">E</option><option value="F">F</option><option value="G">G</option></select></div>
+    <div class="crow" data-qn="13" data-loi="1"><span class="qno">18</span> I think … <select class="gap" data-a="C"><option value="">— choose —</option><option value="A">A</option><option value="B">B</option><option value="C">C</option><option value="D">D</option><option value="E">E</option><option value="F">F</option><option value="G">G</option></select></div>
+    <div class="crow" data-qn="14" data-loi="2"><span class="qno">19</span> Can I add something? <select class="gap" data-a="E"><option value="">— choose —</option><option value="A">A</option><option value="B">B</option><option value="C">C</option><option value="D">D</option><option value="E">E</option><option value="F">F</option><option value="G">G</option></select></div>
+    <div class="crow" data-qn="15" data-loi="3"><span class="qno">20</span> What do you think, …? <select class="gap" data-a="B"><option value="">— choose —</option><option value="A">A</option><option value="B">B</option><option value="C">C</option><option value="D">D</option><option value="E">E</option><option value="F">F</option><option value="G">G</option></select></div>
+    <div class="crow" data-qn="16"><span class="qno">21</span> That’s a good point, but … <select class="gap" data-a="F"><option value="">— choose —</option><option value="A">A</option><option value="B">B</option><option value="C">C</option><option value="D">D</option><option value="E">E</option><option value="F">F</option><option value="G">G</option></select></div>
+    <div class="crow" data-qn="17" data-loi="4"><span class="qno">22</span> Sorry, go on. <select class="gap" data-a="D"><option value="">— choose —</option><option value="A">A</option><option value="B">B</option><option value="C">C</option><option value="D">D</option><option value="E">E</option><option value="F">F</option><option value="G">G</option></select></div>
+    <div class="crow" data-qn="18" data-loi="3"><span class="qno">23</span> That’s a good point. <select class="gap" data-a="A"><option value="">— choose —</option><option value="A">A</option><option value="B">B</option><option value="C">C</option><option value="D">D</option><option value="E">E</option><option value="F">F</option><option value="G">G</option></select></div>
   </div></div>
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>

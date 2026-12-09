@@ -3,7 +3,7 @@
 (function(W){
   var KHO = [{"so":1,"ten":"V2 — thời điểm quá khứ đã xong","luat":"Có thời điểm quá khứ đã kết thúc (yesterday · last … · ago) → quá khứ đơn: gõ V2 (yesterday · I / go → went).","tu":[["go","went",0],["buy","bought",0],["make","made",0],["meet","met",0],["win","won",0],["visit","visited",0],["play","played",0],["watch","watched",0],["cook","cooked",0],["help","helped",0],["clean","cleaned",0],["stay","stayed",0]]},{"so":2,"ten":"V3 — have / has + V3","luat":"have / has + already · just · never → hiện tại hoàn thành: gõ V3 (already · she has / eat → eaten).","tu":[["see","seen",0],["eat","eaten",0],["do","done",0],["write","written",0],["take","taken",0],["finish","finished",0],["open","opened",0],["call","called",0],["wash","washed",0],["start","started",0],["paint","painted",0]]}], TRONG_BAI = ["see", "eat", "do", "take", "finish", "visit", "go", "buy", "meet", "make", "win"];
   var TY = {1: 10, 2: 10}, TY12 = {1: 6, 2: 6};   /* VA-CHIANHANH07-23-11: nhóm 1 = V2 · nhóm 2 = V3 */   /* VA-GIASOI8: lượt trên lớp 12 từ (thầy chốt 19/11) */
-  var CHU = ['I', 'you', 'she', 'he', 'Tom', 'my mum', 'we', 'they'];
+  var CHU = ['I', 'you', 'she', 'he', 'Tom', 'my mom', 'we', 'they'];
   var CON_VAT = {}, MQK = ['yesterday', 'last night', 'last week', 'two days ago', 'in 2025', 'last Sunday'], CHT = ['I have', 'you have', 'she has', 'he has', 'Tom has', 'we have', 'they have'], MHT = ['already', 'just', 'never'];
   function tronMix(a, daRa){   /* ==VA-CHIAMIX-23-11== lượt 2–3: thẻ đã ra thay bằng từ chưa ra CÙNG nhóm, lập thẻ bằng chính rut() của file này */
     daRa = daRa || {}; var dung = {}; a.forEach(function(x){ dung[x.v] = 1; });

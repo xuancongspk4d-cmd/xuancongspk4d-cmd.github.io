@@ -1,5 +1,150 @@
 <!DOCTYPE html>
 <html lang="en"><head><script>/* ==VA-DUPHONGGH-05-12== ban du phong GitHub: tieng -> kho tieng-1/tieng-2 */(function(){var T1="https://xuancongspk4d-cmd.github.io/tieng-1/",T2="https://xuancongspk4d-cmd.github.io/tieng-2/";function map(u){try{if(!u||typeof u!=="string")return u;var x=new URL(u,location.href),k=null;if(x.hostname==="audio.thaycong.com")k=x.pathname.slice(1);else if(x.origin===location.origin&&/^\/audio\//i.test(x.pathname))k=x.pathname.slice(7);if(k===null)return u;var d=decodeURIComponent(k);if(/^(USA1|USA2|USOC|assess)/i.test(d.split("/").pop()))return u;if(d.indexOf("/")<0)return T1+k+x.search;if(d.indexOf("luyen-noi/")===0)return "https://audio.thaycong.com/"+k;return T2+k+x.search;}catch(e){return u;}}window.__duPhongTieng=map;function boc(P){var d=Object.getOwnPropertyDescriptor(P,"src");if(d&&d.set)Object.defineProperty(P,"src",{get:d.get,set:function(v){d.set.call(this,map(v));},configurable:true});}boc(HTMLMediaElement.prototype);boc(HTMLSourceElement.prototype);var sa=Element.prototype.setAttribute;Element.prototype.setAttribute=function(n,v){if((this instanceof HTMLMediaElement||this instanceof HTMLSourceElement)&&String(n).toLowerCase()==="src")v=map(v);return sa.call(this,n,v);};var A=window.Audio;if(A){var N=function(s){return arguments.length?new A(map(s)):new A();};N.prototype=A.prototype;window.Audio=N;}var f=window.fetch;if(f)window.fetch=function(i,o){try{if(typeof i==="string")i=map(i);else if(i instanceof URL)i=map(String(i));else if(typeof Request!=="undefined"&&i instanceof Request){var m=map(i.url);if(m!==i.url)i=new Request(m,i);}}catch(_){}return f.call(this,i,o);};var xo=XMLHttpRequest.prototype.open;XMLHttpRequest.prototype.open=function(m,u){arguments[1]=map(u);return xo.apply(this,arguments);};function quet(){try{var e=document.querySelectorAll("audio[src],source[src],video[src]");for(var i=0;i<e.length;i++){var s=e[i].getAttribute("src"),m=map(s);if(m!==s)sa.call(e[i],"src",m);}}catch(_){}}var n=0,t=setInterval(function(){quet();if(++n>40)clearInterval(t);},500);document.addEventListener("DOMContentLoaded",quet);})();</script><meta name="robots" content="noindex,nofollow"><meta charset="utf-8"><!--VA-LAMNHE-25-09 · trang làm bài nhẹ — SINH TỪ trang học bằng sinh_lam_nhe.py, đừng sửa tay-->
+<script id="VA-HANGCHONOP-09-12">
+/* ==VA-HANGCHONOP-09-12== · HÀNG CHỜ NỘP BÀI KHI SUPABASE / MẠNG HỎNG (thầy 09/12: «làm thêm lớp đó cho khi supabase hỏng»).
+   Bọc window.fetch, CHỈ nhìn POST tới /rest/v1/submissions (bài làm). Gửi hỏng vì MẠNG (fetch ném lỗi) hoặc MÁY CHỦ 5xx / 408 / 429
+   → cất nguyên yêu cầu vào localStorage['hangChoNop'] + báo em «bài đã giữ trên máy, sẽ tự gửi lại».
+   KHÔNG đổi kết quả trả về: mã nộp vẫn nhận đúng lỗi như cũ (vẫn hiện nút nộp lại, sổ lỗi VA-SOLOI vẫn ghi).
+   Tự gửi lại: 4 giây sau khi mở trang · khi có mạng lại (online) · khi quay lại tab · mỗi 60 giây khi còn bài chờ.
+   2xx → xoá khỏi hàng · 4xx (409 trùng, 400 hồ sơ không còn…) → bỏ (gửi lại cũng vô ích) · mạng/5xx → giữ, thử sau. Quá 7 ngày → bỏ.
+   Chống trùng: cùng nội dung (body) chỉ giữ một bản; em bấm nộp lại mà lần ấy vào được → xoá bản đang chờ trùng nội dung.
+   Không giữ: BOARD-… (tín hiệu trên lớp), GAME-…, phiếu bình chọn (poll) — gửi muộn vô nghĩa.
+   Chèn ở VÙNG NGOÀI gói, ngay sau <head>, TRƯỚC mọi lớp bọc fetch khác → thấy body cuối cùng; gửi lại bằng fetch gốc. Nguồn: va_hangchonop.py */
+(function () {
+  var W = window;
+  if (W.__hangChoNop) return; W.__hangChoNop = 1;
+  var goc = W.fetch;
+  if (typeof goc !== 'function') return;
+  var KHOA = 'hangChoNop', TOI_DA = 40, HAN = 7 * 864e5, CO_BAN = 300000;
+  function doc() {
+    try { var a = JSON.parse(W.localStorage.getItem(KHOA) || '[]'); return Array.isArray(a) ? a : []; } catch (_) { return []; }
+  }
+  function luu(a) {
+    try {
+      if (!a.length) W.localStorage.removeItem(KHOA);
+      else W.localStorage.setItem(KHOA, JSON.stringify(a));
+      return true;
+    } catch (_) { return false; }
+  }
+  function laNop(u, o) {
+    try {
+      if (typeof u !== 'string' || !o || typeof o.body !== 'string') return false;
+      if (String(o.method || '').toUpperCase() !== 'POST') return false;
+      return /\/rest\/v1\/submissions(\?|$)/.test(u);
+    } catch (_) { return false; }
+  }
+  function nenGiu(body) {
+    try {
+      var g = JSON.parse(body); if (!g || typeof g !== 'object' || Array.isArray(g)) return false;
+      var ls = String(g.lesson || '');
+      if (/^(BOARD|GAME)-/.test(ls)) return false;
+      var it = g.items;
+      if (Array.isArray(it) && it[0] && (it[0].q === 'poll' || it[0].q === 'here')) return false;
+      return true;
+    } catch (_) { return false; }
+  }
+  function layDau(o) {
+    var h = {}, src = o.headers;
+    try {
+      if (src && typeof src.forEach === 'function' && !Array.isArray(src)) src.forEach(function (v, k) { h[k] = v; });
+      else if (Array.isArray(src)) src.forEach(function (p) { h[p[0]] = p[1]; });
+      else if (src) for (var k in src) if (Object.prototype.hasOwnProperty.call(src, k)) h[k] = src[k];
+    } catch (_) {}
+    return h;
+  }
+  function loiTam(st) { return st >= 500 || st === 408 || st === 429; }
+  var hop = null, hen = 0;
+  function bao(chu, mau) {
+    try {
+      var D = W.document; if (!D || !D.body) return;
+      if (!hop) {
+        hop = D.createElement('div'); hop.id = 'hangChoNopBao';
+        hop.style.cssText = 'position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:2147482000;max-width:92vw;'
+          + 'box-sizing:border-box;padding:12px 16px;border-radius:12px;font:600 15px/1.4 system-ui,sans-serif;'
+          + 'box-shadow:0 6px 24px rgba(0,0,0,.35);text-align:center;';
+        D.body.appendChild(hop);
+      }
+      hop.style.background = mau || '#7a4b00'; hop.style.color = '#fff'; hop.textContent = chu; hop.style.display = 'block';
+      clearTimeout(hen); hen = setTimeout(function () { if (hop) hop.style.display = 'none'; }, 9000);
+    } catch (_) {}
+  }
+  function giu(u, o) {
+    var a = doc(), b = o.body;
+    if (b.length > CO_BAN) return false;
+    for (var i = 0; i < a.length; i++) if (a[i].b === b) return true;
+    a.push({ luc: Date.now(), u: u, h: layDau(o), b: b, n: 0 });
+    while (a.length > TOI_DA) a.shift();
+    return luu(a);
+  }
+  function boTrung(b) {
+    var a = doc(), c = a.filter(function (x) { return x.b !== b; });
+    if (c.length !== a.length) luu(c);
+  }
+  var dangGui = false;
+  function guiLai() {
+    if (dangGui) return;
+    var a = doc(); if (!a.length) return;
+    var bay = Date.now();
+    a = a.filter(function (x) { return x && x.u && typeof x.b === 'string' && bay - (x.luc || 0) < HAN; });
+    luu(a);
+    var x = null;
+    for (var i = 0; i < a.length; i++) if (!a[i].dang || bay - a[i].dang > 30000) { x = a[i]; break; }
+    if (!x) return;
+    x.dang = bay; luu(a);
+    dangGui = true;
+    var xong = function (bo) {
+      dangGui = false;
+      var c = doc(), con = [];
+      for (var j = 0; j < c.length; j++) {
+        if (c[j].b === x.b) { if (!bo) { c[j].dang = 0; c[j].n = (c[j].n || 0) + 1; con.push(c[j]); } }
+        else con.push(c[j]);
+      }
+      luu(con);
+      if (bo === 'ok') {
+        if (!con.length) bao('✅ Đã gửi xong bài đang chờ lên máy chủ.', '#1f6b3a');
+        setTimeout(guiLai, 300);
+      }
+    };
+    try {
+      goc.call(W, x.u, { method: 'POST', headers: x.h, body: x.b }).then(function (r) {
+        var st = (r && r.status) || 0;
+        if (r && r.ok) xong('ok');
+        else if (st && !loiTam(st)) xong('bo');
+        else xong(false);
+      }, function () { xong(false); });
+    } catch (_) { xong(false); }
+  }
+  W.fetch = function (u, o) {
+    var nop = laNop(u, o);
+    var p = goc.apply(this, arguments);
+    if (!nop) return p;
+    var b = o.body;
+    return p.then(function (r) {
+      try {
+        if (r && r.ok) boTrung(b);
+        else if (r && loiTam(r.status) && nenGiu(b) && giu(u, o))
+          bao('📶 Máy chủ đang trục trặc — bài của em đã được GIỮ TRÊN MÁY và sẽ tự gửi lại. Đừng xoá dữ liệu trình duyệt nhé.');
+      } catch (_) {}
+      return r;
+    }, function (e) {
+      try {
+        if (nenGiu(b) && giu(u, o))
+          bao('📶 Mạng đang trục trặc — bài của em đã được GIỮ TRÊN MÁY và sẽ tự gửi lại khi có mạng.');
+      } catch (_) {}
+      throw e;
+    });
+  };
+  W.fetch.__daBocHangCho = 1;
+  W.__hangChoNopXem = function () { return doc(); };
+  W.__hangChoNopGui = guiLai;
+  try {
+    setTimeout(guiLai, 4000);
+    setInterval(function () { if (doc().length) guiLai(); }, 60000);
+    W.addEventListener('online', function () { setTimeout(guiLai, 1500); });
+    W.document.addEventListener('visibilitychange', function () { if (!W.document.hidden) setTimeout(guiLai, 1000); });
+  } catch (_) {}
+})();
+</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>A2 RW Ch8 L4 · GM Crops &amp; Chapter 8 Review 📘 · làm bài</title>
 <style>
@@ -64,7 +209,7 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <div class="vi">Trang này dùng khi trang học trên máy không mở được. Số câu giống hệt trang học. Làm xong phần nào bấm «📤 Nộp phần này» — biết điểm ngay.</div>
 <div id="vao"></div>
 <section class="phan" data-si="7" data-p="1">
-<div class="phead"><span class="pso">Phần 1/5</span> · 🧩 Think about language · câu 1–3</div>
+<div class="phead"><span class="pso">Phần 1/7</span> · 🧩 Think about language · câu 1–3</div>
 <details class="hoc"><summary>📘 Học trước khi làm · 📊 Think visually · world producers</summary><div class="kick k-sky"><span class="dot"></span>📊 Think visually · read the bars</div>
   <h2>Top world producers, 2016 🌽🥔🍅</h2>
 <div class="vi">Đọc thông tin trong bảng, biểu đồ hay sơ đồ — không phải chữ.</div>
@@ -126,7 +271,7 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
 <section class="phan" data-si="8" data-p="2">
-<div class="phead"><span class="pso">Phần 2/5</span> · 📖 Chapter review · read · câu 4–7</div>
+<div class="phead"><span class="pso">Phần 2/7</span> · 📖 Chapter review · read · câu 4–9</div>
 
 <div class="cham"><div class="rws-body">
     <div class="rws-left">
@@ -139,10 +284,10 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
       </div>
     </div>
     <div class="rws-right">
-      <div class="rhead">Chapter review · questions 4–7</div>
+      <div class="rhead">Chapter review · questions 4–9</div>
       <div class="rqs">
         <div class="qgroup">
-          <div class="qhead">Questions 4–7 · Multiple choice</div>
+          <div class="qhead">Questions 4–9 · Multiple choice</div>
           <span class="qrule">Choose the best answer.</span>
           <div class="qvi-vi">👉 Chọn đáp án đúng nhất.</div>
           <div class="qitem" data-qn="16"><div class="qt"><span class="qno">4</span>What is the main idea of the article?</div>
@@ -169,52 +314,13 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
             <div class="qopt" data-q="cr4">c · more chemical pesticides</div>
             <div class="qopt" data-q="cr4">d · less scientific research</div>
           </div>
-        </div>
-      </div>
-    </div>
-  </div></div>
-<div class="ket"></div>
-<div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
-</section>
-<section class="phan" data-si="9" data-p="3">
-<div class="phead"><span class="pso">Phần 3/5</span> · 📖 Chapter review · read again · câu 8–11</div>
-
-<div class="cham"><div class="rws-body">
-    <div class="rws-left">
-      <div class="rhead">Are Genetically Modified Crops Sustainable?</div>
-      <div class="rtext">
-        <p class="rp" data-p="1"><span class="pn">1</span><span><span class="rs">One controversial (<b class="rw" data-nghia="used to say something may or may not be true">debatable</b>) topic in the scientific community is about genetically modified (GM) crops.</span> <span class="rs">GM crops are plants that have genes changed by scientists using <b class="rw" data-nghia="using living things or their parts to make useful products">biotechnology</b> in order to make them stronger.</span> <span class="rs">Scientists modify them by giving them new <b class="rw" data-nghia="a genetic quality or characteristic">traits</b> that the plants don’t naturally have.</span> <span class="rs">Some people argue that GM crops are the future of sustainable agriculture, whereas others believe they are unnatural and may not be safe.</span></span></p>
-        <p class="rp" data-p="2"><span class="pn">2</span><span><span class="rs">Scientists have engineered GM crops so they can survive high temperatures, <b class="rw" data-nghia="a long period of time without rain">drought</b>, and disease.</span> <span class="rs">Some GM crops may even need less chemical pesticide than non-GM crops.</span> <span class="rs">In addition, GM crops do not use <b class="rw" data-nghia="a process of planting different crops in the same place in a certain order over several years">crop rotation</b>; so, less land and soil need to be prepared.</span> <span class="rs">As a result, the fields do not <b class="rw" data-nghia="to let something go">release</b> as much harmful gas, like carbon dioxide and methane.</span> <span class="rs">GM crops can also help farms become more sustainable because they can prevent crop failure.</span> <span class="rs">For example, a <b class="rw" data-nghia="something very small that enters living cells and can cause disease">virus</b> almost wiped out Hawaiian <b class="rw" data-nghia="a tropical fruit">papayas</b> in the 1990s until scientists created a GM papaya that was able to survive the disease.</span> <span class="rs">Today, the GM papaya is a successful crop in Hawaii thanks to biotechnology.</span></span></p>
-        <p class="rp" data-p="3"><span class="pn">3</span><span><span class="rs">Although some believe that GM crops are sustainable, others strongly disagree.</span> <span class="rs">They believe that GM crops may not be safe to eat.</span> <span class="rs">There hasn’t been much research on the <b class="rw" data-nghia="a change caused by something">effects</b> of human’s eating genetically modified foods.</span> <span class="rs">One study found that GM food affected the bacteria in people’s stomachs.</span> <span class="rs">We do not know if there are any long-term negative effects of eating GM food.</span> <span class="rs">In addition, some people believe that genetically modified crops change the <b class="rw" data-nghia="a state where different things are equal or in the right amounts">balance</b> of nature.</span> <span class="rs">For example, GM crops may be harming bees, which are very important for pollinating plants to help them breed.</span></span></p>
-        <p class="rp" data-p="4"><span class="pn">4</span><span><span class="rs">In summary, there is a debate on whether genetically modified crops are environmentally sustainable.</span> <span class="rs">Scientists should continue researching in order to improve our understanding of the <b class="rw" data-nghia="the chance that something bad will happen">risks</b> and benefits.</span></span></p>
-      </div>
-    </div>
-    <div class="rws-right">
-      <div class="rhead">Chapter review · questions 8–11</div>
-      <div class="rqs">
-        <div class="qgroup">
-          <div class="qhead">Questions 8–11 · Multiple choice</div>
-          <span class="qrule">Choose the best answer.</span>
-          <div class="qvi-vi">👉 Chọn đáp án đúng nhất.</div>
-          <div class="qitem" data-qn="20"><div class="qt"><span class="qno">8</span>What is the meaning of the word engineered in Paragraph 2?</div>
-            <div class="qopt" data-q="cr5">a · to use something</div>
-            <div class="qopt" data-q="cr5" data-ok="">b · to create something</div>
-            <div class="qopt" data-q="cr5">c · to study something</div>
-            <div class="qopt" data-q="cr5">d · to stop something</div>
-          </div>
-          <div class="qitem" data-qn="21"><div class="qt"><span class="qno">9</span>What is a synonym for the phrase wiped out in Paragraph 2?</div>
-            <div class="qopt" data-q="cr6">a · increased</div>
-            <div class="qopt" data-q="cr6" data-ok="">b · destroyed</div>
-            <div class="qopt" data-q="cr6">c · cleaned</div>
-            <div class="qopt" data-q="cr6">d · created</div>
-          </div>
-          <div class="qitem" data-qn="22"><div class="qt"><span class="qno">10</span>According to the article, why do some scientists think crop rotation is not sustainable?</div>
+          <div class="qitem" data-qn="22"><div class="qt"><span class="qno">8</span>According to the article, why do some scientists think crop rotation is not sustainable?</div>
             <div class="qopt" data-q="cr7">a · because it uses more land and it may be harmful to people</div>
             <div class="qopt" data-q="cr7">b · because it uses more land and costs more money</div>
             <div class="qopt" data-q="cr7">c · because it makes the soil unhealthy for crops and releases harmful gases</div>
             <div class="qopt" data-q="cr7" data-ok="">d · because it uses more land and the soil preparation releases harmful gases</div>
           </div>
-          <div class="qitem" data-qn="23"><div class="qt"><span class="qno">11</span>What inference can you make from Paragraph 3?</div>
+          <div class="qitem" data-qn="23"><div class="qt"><span class="qno">9</span>What inference can you make from Paragraph 3?</div>
             <div class="qopt" data-q="cr8" data-ok="">a · Bees are experiencing problems.</div>
             <div class="qopt" data-q="cr8">b · Scientists like to study the effects of GM crops.</div>
             <div class="qopt" data-q="cr8">c · Bees do not help plants breed.</div>
@@ -227,50 +333,110 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
-<section class="phan" data-si="10" data-p="4">
-<div class="phead"><span class="pso">Phần 4/5</span> · ✍ Chapter review · grammar · câu 12–19</div>
+<section class="phan" data-si="9" data-p="3">
+<div class="phead"><span class="pso">Phần 3/7</span> · ✍ Chapter review · grammar · câu 10–12</div>
 
 <div class="cham"><div class="kick k-sky"><span class="dot"></span>Chapter review · grammar</div>
   <h2>Choose the correct word ⛓</h2>
   <div class="vi">Chọn hoặc điền đáp án đúng. 🔑 chấm điểm.</div>
   <div class="pill amber">Choose the correct quantifier.</div>
   <div class="grid">
-    <div class="crow" data-qn="24"><span class="qno">12</span> Our farm has had <b>___</b> problems this year.<span class="qopt inline" data-q="cg9" data-ok="">a few</span><span class="qopt inline" data-q="cg9">a little</span></div>
-    <div class="crow" data-qn="25"><span class="qno">13</span> It takes <b>___</b> knowledge to become a successful farmer.<span class="qopt inline" data-q="cg10">many</span><span class="qopt inline" data-q="cg10" data-ok="">a lot of</span></div>
-    <div class="crow" data-qn="26"><span class="qno">14</span> <b>___</b> farmer needs a tractor.<span class="qopt inline" data-q="cg11">Many</span><span class="qopt inline" data-q="cg11" data-ok="">Every</span></div>
-    <div class="crow" data-qn="27"><span class="qno">15</span> <b>___</b> farmers grow crops indoors.<span class="qopt inline" data-q="cg12" data-ok="">Many</span><span class="qopt inline" data-q="cg12">Much</span></div>
-<div class="crow" data-qn="28"><span class="qno">16</span> I don’t have <b>___</b> experience with farming.<span class="qopt inline" data-q="cg13" data-ok="">much</span><span class="qopt inline" data-q="cg13">each</span></div>
-    <div class="crow" data-qn="29"><span class="qno">17</span> This plant only needs <b>___</b> water.<span class="qopt inline" data-q="cg14" data-ok="">a little</span><span class="qopt inline" data-q="cg14">a few</span></div>
-    <div class="crow" data-qn="30"><span class="qno">18</span> He has <b>___</b> cows on his farm.<span class="qopt inline" data-q="cg15">every</span><span class="qopt inline" data-q="cg15" data-ok="">fifty</span></div>
-    <div class="crow" data-qn="31"><span class="qno">19</span> I love <b>___</b> single flower in my garden.<span class="qopt inline" data-q="cg16">many</span><span class="qopt inline" data-q="cg16" data-ok="">every</span></div>
+    <div class="crow" data-qn="26"><span class="qno">10</span> <b>___</b> farmer needs a tractor.<span class="qopt inline" data-q="cg11">Many</span><span class="qopt inline" data-q="cg11" data-ok="">Every</span></div>
+    <div class="crow" data-qn="27"><span class="qno">11</span> <b>___</b> farmers grow crops indoors.<span class="qopt inline" data-q="cg12" data-ok="">Many</span><span class="qopt inline" data-q="cg12">Much</span></div>
+    <div class="crow" data-qn="29"><span class="qno">12</span> This plant only needs <b>___</b> water.<span class="qopt inline" data-q="cg14" data-ok="">a little</span><span class="qopt inline" data-q="cg14">a few</span></div>
   </div></div>
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
-<section class="phan" data-si="15" data-p="5" id="extra">
-<div class="phead"><span class="pso">Phần 5/5 · EXTRA</span> · ✍ Chapter review · vocabulary · câu 20–27</div>
+<section class="phan" data-si="15" data-p="4" id="extra">
+<div class="phead"><span class="pso">Phần 4/7 · EXTRA</span> · 🔎 Word Hunt · Round 1 · câu 13–17</div>
+<details class="hoc"><summary>📘 Học trước khi làm · 💬 Your ideas</summary><div class="kick k-amber"><span class="dot"></span>💬 Your ideas · speaking · not graded</div>
+  <h2>Would you eat GM food? 🌽</h2>
+  <div class="vi">Nghĩ 30 giây rồi nói khi thầy gọi.</div>
+  <div class="note"><div class="big">I would / wouldn’t eat GM food because ___.</div><div class="big">I think ___ because ___.</div></div>
+  <div class="sub goiY">💡 safe / unsafe · nature · food</div></details>
+<div class="cham"><div class="kick k-sky"><span class="dot"></span>🎮 Game cuối buổi · Word Hunt · Round 1</div>
+  <h2>Find it fast 🔎</h2>
+<div class="vi">Mỗi lần một từ — chạm thật nhanh đúng từ ấy trong đoạn văn ⏱.</div>
+  <div class="dictBar"><span class="dictSo">Câu tiếp: 1/5</span><span class="dictDem"></span></div>
+  <div class="dictGhi">📌 Bắt buộc ở nhà (5 từ) — mỗi lần một từ: chạm đúng từ ấy trong đoạn văn. Xong cả 5 thì bấm 📤 Nộp bài.</div>
+  <div class="whCho"></div>
+  <div class="grid">
+    <div class="crow dictRow" data-qn="120" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">13</span></span>Find: <b class="whDich">release</b> <input class="gap" data-a="release" readonly></div>
+    <div class="crow dictRow" data-qn="121" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">14</span></span>Find: <b class="whDich">risks</b> <input class="gap" data-a="risks" readonly></div>
+    <div class="crow dictRow" data-qn="122" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">15</span></span>Find: <b class="whDich">virus</b> <input class="gap" data-a="virus" readonly></div>
+    <div class="crow dictRow" data-qn="123" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">16</span></span>Find: <b class="whDich">Hawaiian</b> <input class="gap" data-a="Hawaiian" readonly></div>
+    <div class="crow dictRow" data-qn="124" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">17</span></span>Find: <b class="whDich">1990s</b> <input class="gap" data-a="1990s" readonly></div>
+  </div>
+  <div class="whBao"></div>
+    <div class="whDoan" data-qn="120"><p><span class="wh">In</span> <span class="wh">addition,</span> <span class="wh">GM</span> <span class="wh">crops</span> <span class="wh">do</span> <span class="wh">not</span> <span class="wh">use</span> <span class="wh">crop</span> <span class="wh">rotation;</span> <span class="wh">so,</span> <span class="wh">less</span> <span class="wh">land</span> <span class="wh">and</span> <span class="wh">soil</span> <span class="wh">need</span> <span class="wh">to</span> <span class="wh">be</span> <span class="wh">prepared.</span> <span class="wh">As</span> <span class="wh">a</span> <span class="wh">result,</span> <span class="wh">the</span> <span class="wh">fields</span> <span class="wh">do</span> <span class="wh">not</span> <span class="wh">release</span> <span class="wh">as</span> <span class="wh">much</span> <span class="wh">harmful</span> <span class="wh">gas,</span> <span class="wh">like</span> <span class="wh">carbon</span> <span class="wh">dioxide</span> <span class="wh">and</span> <span class="wh">methane.</span> <span class="wh">GM</span> <span class="wh">crops</span> <span class="wh">can</span> <span class="wh">also</span> <span class="wh">help</span> <span class="wh">farms</span> <span class="wh">become</span> <span class="wh">more</span> <span class="wh">sustainable</span> <span class="wh">because</span> <span class="wh">they</span> <span class="wh">can</span> <span class="wh">prevent</span> <span class="wh">crop</span> <span class="wh">failure.</span> <span class="wh">For</span> <span class="wh">example,</span> <span class="wh">a</span> <span class="wh">virus</span> <span class="wh">almost</span> <span class="wh">wiped</span> <span class="wh">out</span> <span class="wh">Hawaiian</span> <span class="wh">papayas</span> <span class="wh">in</span> <span class="wh">the</span> <span class="wh">1990s</span> <span class="wh">until</span> <span class="wh">scientists</span> <span class="wh">created</span> <span class="wh">a</span> <span class="wh">GM</span> <span class="wh">papaya</span> <span class="wh">that</span> <span class="wh">was</span> <span class="wh">able</span> <span class="wh">to</span> <span class="wh">survive</span> <span class="wh">the</span> <span class="wh">disease.</span> <span class="wh">Today,</span> <span class="wh">the</span> <span class="wh">GM</span> <span class="wh">papaya</span> <span class="wh">is</span> <span class="wh">a</span> <span class="wh">successful</span> <span class="wh">crop</span> <span class="wh">in</span> <span class="wh">Hawaii</span> <span class="wh">thanks</span> <span class="wh">to</span> <span class="wh">biotechnology.</span></p></div>
+    <div class="whDoan" data-qn="121"><p><span class="wh">One</span> <span class="wh">study</span> <span class="wh">found</span> <span class="wh">that</span> <span class="wh">GM</span> <span class="wh">food</span> <span class="wh">affected</span> <span class="wh">the</span> <span class="wh">bacteria</span> <span class="wh">in</span> <span class="wh">people’s</span> <span class="wh">stomachs.</span> <span class="wh">We</span> <span class="wh">do</span> <span class="wh">not</span> <span class="wh">know</span> <span class="wh">if</span> <span class="wh">there</span> <span class="wh">are</span> <span class="wh">any</span> <span class="wh">long-term</span> <span class="wh">negative</span> <span class="wh">effects</span> <span class="wh">of</span> <span class="wh">eating</span> <span class="wh">GM</span> <span class="wh">food.</span> <span class="wh">In</span> <span class="wh">addition,</span> <span class="wh">some</span> <span class="wh">people</span> <span class="wh">believe</span> <span class="wh">that</span> <span class="wh">genetically</span> <span class="wh">modified</span> <span class="wh">crops</span> <span class="wh">change</span> <span class="wh">the</span> <span class="wh">balance</span> <span class="wh">of</span> <span class="wh">nature.</span> <span class="wh">For</span> <span class="wh">example,</span> <span class="wh">GM</span> <span class="wh">crops</span> <span class="wh">may</span> <span class="wh">be</span> <span class="wh">harming</span> <span class="wh">bees,</span> <span class="wh">which</span> <span class="wh">are</span> <span class="wh">very</span> <span class="wh">important</span> <span class="wh">for</span> <span class="wh">pollinating</span> <span class="wh">plants</span> <span class="wh">to</span> <span class="wh">help</span> <span class="wh">them</span> <span class="wh">breed.</span> <span class="wh">In</span> <span class="wh">summary,</span> <span class="wh">there</span> <span class="wh">is</span> <span class="wh">a</span> <span class="wh">debate</span> <span class="wh">on</span> <span class="wh">whether</span> <span class="wh">genetically</span> <span class="wh">modified</span> <span class="wh">crops</span> <span class="wh">are</span> <span class="wh">environmentally</span> <span class="wh">sustainable.</span> <span class="wh">Scientists</span> <span class="wh">should</span> <span class="wh">continue</span> <span class="wh">researching</span> <span class="wh">in</span> <span class="wh">order</span> <span class="wh">to</span> <span class="wh">improve</span> <span class="wh">our</span> <span class="wh">understanding</span> <span class="wh">of</span> <span class="wh">the</span> <span class="wh">risks</span> <span class="wh">and</span> <span class="wh">benefits.</span></p></div>
+    <div class="whDoan" data-qn="122"><p><span class="wh">GM</span> <span class="wh">crops</span> <span class="wh">can</span> <span class="wh">also</span> <span class="wh">help</span> <span class="wh">farms</span> <span class="wh">become</span> <span class="wh">more</span> <span class="wh">sustainable</span> <span class="wh">because</span> <span class="wh">they</span> <span class="wh">can</span> <span class="wh">prevent</span> <span class="wh">crop</span> <span class="wh">failure.</span> <span class="wh">For</span> <span class="wh">example,</span> <span class="wh">a</span> <span class="wh">virus</span> <span class="wh">almost</span> <span class="wh">wiped</span> <span class="wh">out</span> <span class="wh">Hawaiian</span> <span class="wh">papayas</span> <span class="wh">in</span> <span class="wh">the</span> <span class="wh">1990s</span> <span class="wh">until</span> <span class="wh">scientists</span> <span class="wh">created</span> <span class="wh">a</span> <span class="wh">GM</span> <span class="wh">papaya</span> <span class="wh">that</span> <span class="wh">was</span> <span class="wh">able</span> <span class="wh">to</span> <span class="wh">survive</span> <span class="wh">the</span> <span class="wh">disease.</span> <span class="wh">Today,</span> <span class="wh">the</span> <span class="wh">GM</span> <span class="wh">papaya</span> <span class="wh">is</span> <span class="wh">a</span> <span class="wh">successful</span> <span class="wh">crop</span> <span class="wh">in</span> <span class="wh">Hawaii</span> <span class="wh">thanks</span> <span class="wh">to</span> <span class="wh">biotechnology.</span> <span class="wh">Although</span> <span class="wh">some</span> <span class="wh">believe</span> <span class="wh">that</span> <span class="wh">GM</span> <span class="wh">crops</span> <span class="wh">are</span> <span class="wh">sustainable,</span> <span class="wh">others</span> <span class="wh">strongly</span> <span class="wh">disagree.</span> <span class="wh">They</span> <span class="wh">believe</span> <span class="wh">that</span> <span class="wh">GM</span> <span class="wh">crops</span> <span class="wh">may</span> <span class="wh">not</span> <span class="wh">be</span> <span class="wh">safe</span> <span class="wh">to</span> <span class="wh">eat.</span> <span class="wh">There</span> <span class="wh">hasn’t</span> <span class="wh">been</span> <span class="wh">much</span> <span class="wh">research</span> <span class="wh">on</span> <span class="wh">the</span> <span class="wh">effects</span> <span class="wh">of</span> <span class="wh">human’s</span> <span class="wh">eating</span> <span class="wh">genetically</span> <span class="wh">modified</span> <span class="wh">foods.</span></p></div>
+    <div class="whDoan" data-qn="123"><p><span class="wh">As</span> <span class="wh">a</span> <span class="wh">result,</span> <span class="wh">the</span> <span class="wh">fields</span> <span class="wh">do</span> <span class="wh">not</span> <span class="wh">release</span> <span class="wh">as</span> <span class="wh">much</span> <span class="wh">harmful</span> <span class="wh">gas,</span> <span class="wh">like</span> <span class="wh">carbon</span> <span class="wh">dioxide</span> <span class="wh">and</span> <span class="wh">methane.</span> <span class="wh">GM</span> <span class="wh">crops</span> <span class="wh">can</span> <span class="wh">also</span> <span class="wh">help</span> <span class="wh">farms</span> <span class="wh">become</span> <span class="wh">more</span> <span class="wh">sustainable</span> <span class="wh">because</span> <span class="wh">they</span> <span class="wh">can</span> <span class="wh">prevent</span> <span class="wh">crop</span> <span class="wh">failure.</span> <span class="wh">For</span> <span class="wh">example,</span> <span class="wh">a</span> <span class="wh">virus</span> <span class="wh">almost</span> <span class="wh">wiped</span> <span class="wh">out</span> <span class="wh">Hawaiian</span> <span class="wh">papayas</span> <span class="wh">in</span> <span class="wh">the</span> <span class="wh">1990s</span> <span class="wh">until</span> <span class="wh">scientists</span> <span class="wh">created</span> <span class="wh">a</span> <span class="wh">GM</span> <span class="wh">papaya</span> <span class="wh">that</span> <span class="wh">was</span> <span class="wh">able</span> <span class="wh">to</span> <span class="wh">survive</span> <span class="wh">the</span> <span class="wh">disease.</span> <span class="wh">Today,</span> <span class="wh">the</span> <span class="wh">GM</span> <span class="wh">papaya</span> <span class="wh">is</span> <span class="wh">a</span> <span class="wh">successful</span> <span class="wh">crop</span> <span class="wh">in</span> <span class="wh">Hawaii</span> <span class="wh">thanks</span> <span class="wh">to</span> <span class="wh">biotechnology.</span> <span class="wh">Although</span> <span class="wh">some</span> <span class="wh">believe</span> <span class="wh">that</span> <span class="wh">GM</span> <span class="wh">crops</span> <span class="wh">are</span> <span class="wh">sustainable,</span> <span class="wh">others</span> <span class="wh">strongly</span> <span class="wh">disagree.</span> <span class="wh">They</span> <span class="wh">believe</span> <span class="wh">that</span> <span class="wh">GM</span> <span class="wh">crops</span> <span class="wh">may</span> <span class="wh">not</span> <span class="wh">be</span> <span class="wh">safe</span> <span class="wh">to</span> <span class="wh">eat.</span></p></div>
+    <div class="whDoan" data-qn="124"><p><span class="wh">Some</span> <span class="wh">GM</span> <span class="wh">crops</span> <span class="wh">may</span> <span class="wh">even</span> <span class="wh">need</span> <span class="wh">less</span> <span class="wh">chemical</span> <span class="wh">pesticide</span> <span class="wh">than</span> <span class="wh">non-GM</span> <span class="wh">crops.</span> <span class="wh">In</span> <span class="wh">addition,</span> <span class="wh">GM</span> <span class="wh">crops</span> <span class="wh">do</span> <span class="wh">not</span> <span class="wh">use</span> <span class="wh">crop</span> <span class="wh">rotation;</span> <span class="wh">so,</span> <span class="wh">less</span> <span class="wh">land</span> <span class="wh">and</span> <span class="wh">soil</span> <span class="wh">need</span> <span class="wh">to</span> <span class="wh">be</span> <span class="wh">prepared.</span> <span class="wh">As</span> <span class="wh">a</span> <span class="wh">result,</span> <span class="wh">the</span> <span class="wh">fields</span> <span class="wh">do</span> <span class="wh">not</span> <span class="wh">release</span> <span class="wh">as</span> <span class="wh">much</span> <span class="wh">harmful</span> <span class="wh">gas,</span> <span class="wh">like</span> <span class="wh">carbon</span> <span class="wh">dioxide</span> <span class="wh">and</span> <span class="wh">methane.</span> <span class="wh">GM</span> <span class="wh">crops</span> <span class="wh">can</span> <span class="wh">also</span> <span class="wh">help</span> <span class="wh">farms</span> <span class="wh">become</span> <span class="wh">more</span> <span class="wh">sustainable</span> <span class="wh">because</span> <span class="wh">they</span> <span class="wh">can</span> <span class="wh">prevent</span> <span class="wh">crop</span> <span class="wh">failure.</span> <span class="wh">For</span> <span class="wh">example,</span> <span class="wh">a</span> <span class="wh">virus</span> <span class="wh">almost</span> <span class="wh">wiped</span> <span class="wh">out</span> <span class="wh">Hawaiian</span> <span class="wh">papayas</span> <span class="wh">in</span> <span class="wh">the</span> <span class="wh">1990s</span> <span class="wh">until</span> <span class="wh">scientists</span> <span class="wh">created</span> <span class="wh">a</span> <span class="wh">GM</span> <span class="wh">papaya</span> <span class="wh">that</span> <span class="wh">was</span> <span class="wh">able</span> <span class="wh">to</span> <span class="wh">survive</span> <span class="wh">the</span> <span class="wh">disease.</span></p></div></div>
+<div class="ket"></div>
+<div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
+</section>
+<section class="phan" data-si="16" data-p="5">
+<div class="phead"><span class="pso">Phần 5/7 · EXTRA</span> · ✍ Grammar · more practice · câu 18–19</div>
+
+<div class="cham"><div class="kick k-sky"><span class="dot"></span>Chapter review · grammar</div>
+  <h2>Choose the correct word ⛓</h2>
+  <div class="vi">Chọn hoặc điền đáp án đúng. 🔑 chấm điểm.</div>
+  <div class="pill amber">Choose the correct quantifier.</div>
+  <div class="grid">
+    <div class="crow" data-qn="24"><span class="qno">18</span> Our farm has had <b>___</b> problems this year.<span class="qopt inline" data-q="cg9" data-ok="">a few</span><span class="qopt inline" data-q="cg9">a little</span></div>
+    <div class="crow" data-qn="25"><span class="qno">19</span> It takes <b>___</b> knowledge to become a successful farmer.<span class="qopt inline" data-q="cg10">many</span><span class="qopt inline" data-q="cg10" data-ok="">a lot of</span></div>
+  </div></div>
+<div class="ket"></div>
+<div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
+</section>
+<section class="phan" data-si="17" data-p="6">
+<div class="phead"><span class="pso">Phần 6/7 · EXTRA</span> · ✍ Chapter review · vocabulary · câu 20–24</div>
 
 <div class="cham"><div class="kick k-lav"><span class="dot"></span>Chapter review · vocabulary</div>
   <h2>Complete the sentences 🗂</h2>
-  <div><span class="tuchip">balance</span><span class="tuchip">debatable</span><span class="tuchip">effect</span><span class="tuchip">earn</span><span class="tuchip">fitness</span><span class="tuchip">improve</span><span class="tuchip">increased (v)</span><span class="tuchip">indoors</span><span class="tuchip">results</span></div>
+  <div><span class="tuchip">balance</span><span class="tuchip">debatable</span><span class="tuchip">effect</span><span class="tuchip">earn</span><span class="tuchip">improve</span><span class="tuchip">indoors</span><span class="tuchip">results</span></div>
   <div class="vi">Bấm một thẻ rồi bấm vào chỗ trống — mỗi thẻ dùng một lần. 🔑 chấm điểm.</div>
   <div class="grid">
-    <div class="qitem" data-qn="32"><div class="qline"><span class="qno">20</span>The new rule had an unexpected <select class="blank" data-w="effect"><option value="">— chọn —</option><option>balance</option><option>debatable</option><option>effect</option><option>earn</option><option>fitness</option><option>improve</option><option>increased</option><option>indoors</option><option>results</option></select> on local farmers.</div></div>
-    <div class="qitem" data-qn="33"><div class="qline"><span class="qno">21</span>Farmers can <select class="blank" data-w="earn"><option value="">— chọn —</option><option>balance</option><option>debatable</option><option>effect</option><option>earn</option><option>fitness</option><option>improve</option><option>increased</option><option>indoors</option><option>results</option></select> around $50,000 per year.</div></div>
-    <div class="qitem" data-qn="34"><div class="qline"><span class="qno">22</span><select class="blank" data-w="fitness"><option value="">— chọn —</option><option>balance</option><option>debatable</option><option>effect</option><option>earn</option><option>fitness</option><option>improve</option><option>increased</option><option>indoors</option><option>results</option></select> is important for both people and animals.</div></div>
-    <div class="qitem" data-qn="35"><div class="qline"><span class="qno">23</span>Protecting predators helps keep the <select class="blank" data-w="balance"><option value="">— chọn —</option><option>balance</option><option>debatable</option><option>effect</option><option>earn</option><option>fitness</option><option>improve</option><option>increased</option><option>indoors</option><option>results</option></select> of nature.</div></div>
-<div class="qitem" data-qn="36"><div class="qline"><span class="qno">24</span>My grandfather <select class="blank" data-w="increased"><option value="">— chọn —</option><option>balance</option><option>debatable</option><option>effect</option><option>earn</option><option>fitness</option><option>improve</option><option>increased</option><option>indoors</option><option>results</option></select> the number of crops he produces each year.</div></div>
-    <div class="qitem" data-qn="37"><div class="qline"><span class="qno">25</span>The <select class="blank" data-w="results"><option value="">— chọn —</option><option>balance</option><option>debatable</option><option>effect</option><option>earn</option><option>fitness</option><option>improve</option><option>increased</option><option>indoors</option><option>results</option></select> of the research were surprising.</div></div>
-    <div class="qitem" data-qn="38"><div class="qline"><span class="qno">26</span>We grow food <select class="blank" data-w="indoors"><option value="">— chọn —</option><option>balance</option><option>debatable</option><option>effect</option><option>earn</option><option>fitness</option><option>improve</option><option>increased</option><option>indoors</option><option>results</option></select> with LED lights during the winter.</div></div>
-    <div class="qitem" data-qn="39"><div class="qline"><span class="qno">27</span>I hope to <select class="blank" data-w="improve"><option value="">— chọn —</option><option>balance</option><option>debatable</option><option>effect</option><option>earn</option><option>fitness</option><option>improve</option><option>increased</option><option>indoors</option><option>results</option></select> my health by exercising more and eating healthier food.</div></div>
+    <div class="qitem" data-qn="32"><div class="qline"><span class="qno">20</span>The new rule had an unexpected <select class="blank" data-w="effect"><option value="">— chọn —</option><option>balance</option><option>debatable</option><option>effect</option><option>earn</option><option>improve</option><option>indoors</option><option>results</option></select> on local farmers.</div></div>
+    <div class="qitem" data-qn="33"><div class="qline"><span class="qno">21</span>Farmers can <select class="blank" data-w="earn"><option value="">— chọn —</option><option>balance</option><option>debatable</option><option>effect</option><option>earn</option><option>improve</option><option>indoors</option><option>results</option></select> around $50,000 per year.</div></div>
+    <div class="qitem" data-qn="35"><div class="qline"><span class="qno">22</span>Protecting predators helps keep the <select class="blank" data-w="balance"><option value="">— chọn —</option><option>balance</option><option>debatable</option><option>effect</option><option>earn</option><option>improve</option><option>indoors</option><option>results</option></select> of nature.</div></div>
+    <div class="qitem" data-qn="37"><div class="qline"><span class="qno">23</span>The <select class="blank" data-w="results"><option value="">— chọn —</option><option>balance</option><option>debatable</option><option>effect</option><option>earn</option><option>improve</option><option>indoors</option><option>results</option></select> of the research were surprising.</div></div>
+    <div class="qitem" data-qn="39"><div class="qline"><span class="qno">24</span>I hope to <select class="blank" data-w="improve"><option value="">— chọn —</option><option>balance</option><option>debatable</option><option>effect</option><option>earn</option><option>improve</option><option>indoors</option><option>results</option></select> my health by exercising more and eating healthier food.</div></div>
   </div></div>
+<div class="ket"></div>
+<div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
+</section>
+<section class="phan" data-si="18" data-p="7">
+<div class="phead"><span class="pso">Phần 7/7 · EXTRA</span> · 🔎 Word Hunt · Round 2 · câu 25–29</div>
+
+<div class="cham"><div class="kick k-sky"><span class="dot"></span>🎮 Word Hunt · Round 2 · ở nhà</div>
+  <h2>Find it fast 🔎</h2>
+<div class="vi">Đọc nghĩa tiếng Anh — chạm thật nhanh từ đúng trong đoạn văn ⏱.</div>
+  <div class="dictBar"><span class="dictSo">Câu tiếp: 1/5</span><span class="dictDem"></span></div>
+  <div class="dictGhi">⭐ Tự chọn ở nhà (5 từ) — mỗi lần một nghĩa: chạm từ có nghĩa ấy trong đoạn văn. Xong cả 5 thì bấm 📤 Nộp bài. Chạm ĐÚNG DẠNG từ trong đoạn (có thể có -s, -ed…). Tap the word exactly as it appears in the passage.</div>
+  <div class="whCho"></div>
+  <div class="grid">
+    <div class="crow dictRow" data-qn="125" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">25</span></span>Find the word that means: <i class="whDich">using living things or their parts to make useful products</i> <input class="gap" data-a="biotechnology" readonly></div>
+    <div class="crow dictRow" data-qn="126" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">26</span></span>Find the word that means: <i class="whDich">a process of planting different crops in the same place in a certain order over several years</i> <input class="gap" data-a="crop rotation" readonly></div>
+    <div class="crow dictRow" data-qn="127" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">27</span></span>Find the word that means: <i class="whDich">used to say something may or may not be true</i> <input class="gap" data-a="debatable" readonly></div>
+    <div class="crow dictRow" data-qn="128" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">28</span></span>Find the word that means: <i class="whDich">a long period of time without rain</i> <input class="gap" data-a="drought" readonly></div>
+    <div class="crow dictRow" data-qn="129" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">29</span></span>Find the word that means: <i class="whDich">a tropical fruit</i> <input class="gap" data-a="papayas" readonly></div>
+  </div>
+  <div class="whBao"></div>
+    <div class="whDoan" data-qn="125"><p><span class="wh">GM</span> <span class="wh">crops</span> <span class="wh">can</span> <span class="wh">also</span> <span class="wh">help</span> <span class="wh">farms</span> <span class="wh">become</span> <span class="wh">more</span> <span class="wh">sustainable</span> <span class="wh">because</span> <span class="wh">they</span> <span class="wh">can</span> <span class="wh">prevent</span> <span class="wh">crop</span> <span class="wh">failure.</span> <span class="wh">For</span> <span class="wh">example,</span> <span class="wh">a</span> <span class="wh">virus</span> <span class="wh">almost</span> <span class="wh">wiped</span> <span class="wh">out</span> <span class="wh">Hawaiian</span> <span class="wh">papayas</span> <span class="wh">in</span> <span class="wh">the</span> <span class="wh">1990s</span> <span class="wh">until</span> <span class="wh">scientists</span> <span class="wh">created</span> <span class="wh">a</span> <span class="wh">GM</span> <span class="wh">papaya</span> <span class="wh">that</span> <span class="wh">was</span> <span class="wh">able</span> <span class="wh">to</span> <span class="wh">survive</span> <span class="wh">the</span> <span class="wh">disease.</span> <span class="wh">Today,</span> <span class="wh">the</span> <span class="wh">GM</span> <span class="wh">papaya</span> <span class="wh">is</span> <span class="wh">a</span> <span class="wh">successful</span> <span class="wh">crop</span> <span class="wh">in</span> <span class="wh">Hawaii</span> <span class="wh">thanks</span> <span class="wh">to</span> <span class="wh">biotechnology.</span> <span class="wh">Although</span> <span class="wh">some</span> <span class="wh">believe</span> <span class="wh">that</span> <span class="wh">GM</span> <span class="wh">crops</span> <span class="wh">are</span> <span class="wh">sustainable,</span> <span class="wh">others</span> <span class="wh">strongly</span> <span class="wh">disagree.</span> <span class="wh">They</span> <span class="wh">believe</span> <span class="wh">that</span> <span class="wh">GM</span> <span class="wh">crops</span> <span class="wh">may</span> <span class="wh">not</span> <span class="wh">be</span> <span class="wh">safe</span> <span class="wh">to</span> <span class="wh">eat.</span> <span class="wh">There</span> <span class="wh">hasn’t</span> <span class="wh">been</span> <span class="wh">much</span> <span class="wh">research</span> <span class="wh">on</span> <span class="wh">the</span> <span class="wh">effects</span> <span class="wh">of</span> <span class="wh">human’s</span> <span class="wh">eating</span> <span class="wh">genetically</span> <span class="wh">modified</span> <span class="wh">foods.</span></p></div>
+    <div class="whDoan" data-qn="126"><p><span class="wh">Some</span> <span class="wh">GM</span> <span class="wh">crops</span> <span class="wh">may</span> <span class="wh">even</span> <span class="wh">need</span> <span class="wh">less</span> <span class="wh">chemical</span> <span class="wh">pesticide</span> <span class="wh">than</span> <span class="wh">non-GM</span> <span class="wh">crops.</span> <span class="wh">In</span> <span class="wh">addition,</span> <span class="wh">GM</span> <span class="wh">crops</span> <span class="wh">do</span> <span class="wh">not</span> <span class="wh">use</span> <span class="wh">crop rotation;</span> <span class="wh">so,</span> <span class="wh">less</span> <span class="wh">land</span> <span class="wh">and</span> <span class="wh">soil</span> <span class="wh">need</span> <span class="wh">to</span> <span class="wh">be</span> <span class="wh">prepared.</span> <span class="wh">As</span> <span class="wh">a</span> <span class="wh">result,</span> <span class="wh">the</span> <span class="wh">fields</span> <span class="wh">do</span> <span class="wh">not</span> <span class="wh">release</span> <span class="wh">as</span> <span class="wh">much</span> <span class="wh">harmful</span> <span class="wh">gas,</span> <span class="wh">like</span> <span class="wh">carbon</span> <span class="wh">dioxide</span> <span class="wh">and</span> <span class="wh">methane.</span> <span class="wh">GM</span> <span class="wh">crops</span> <span class="wh">can</span> <span class="wh">also</span> <span class="wh">help</span> <span class="wh">farms</span> <span class="wh">become</span> <span class="wh">more</span> <span class="wh">sustainable</span> <span class="wh">because</span> <span class="wh">they</span> <span class="wh">can</span> <span class="wh">prevent</span> <span class="wh">crop</span> <span class="wh">failure.</span> <span class="wh">For</span> <span class="wh">example,</span> <span class="wh">a</span> <span class="wh">virus</span> <span class="wh">almost</span> <span class="wh">wiped</span> <span class="wh">out</span> <span class="wh">Hawaiian</span> <span class="wh">papayas</span> <span class="wh">in</span> <span class="wh">the</span> <span class="wh">1990s</span> <span class="wh">until</span> <span class="wh">scientists</span> <span class="wh">created</span> <span class="wh">a</span> <span class="wh">GM</span> <span class="wh">papaya</span> <span class="wh">that</span> <span class="wh">was</span> <span class="wh">able</span> <span class="wh">to</span> <span class="wh">survive</span> <span class="wh">the</span> <span class="wh">disease.</span></p></div>
+    <div class="whDoan" data-qn="127"><p><span class="wh">One</span> <span class="wh">controversial</span> <span class="wh">(debatable)</span> <span class="wh">topic</span> <span class="wh">in</span> <span class="wh">the</span> <span class="wh">scientific</span> <span class="wh">community</span> <span class="wh">is</span> <span class="wh">about</span> <span class="wh">genetically</span> <span class="wh">modified</span> <span class="wh">(GM)</span> <span class="wh">crops.</span> <span class="wh">GM</span> <span class="wh">crops</span> <span class="wh">are</span> <span class="wh">plants</span> <span class="wh">that</span> <span class="wh">have</span> <span class="wh">genes</span> <span class="wh">changed</span> <span class="wh">by</span> <span class="wh">scientists</span> <span class="wh">using</span> <span class="wh">biotechnology</span> <span class="wh">in</span> <span class="wh">order</span> <span class="wh">to</span> <span class="wh">make</span> <span class="wh">them</span> <span class="wh">stronger.</span> <span class="wh">Scientists</span> <span class="wh">modify</span> <span class="wh">them</span> <span class="wh">by</span> <span class="wh">giving</span> <span class="wh">them</span> <span class="wh">new</span> <span class="wh">traits</span> <span class="wh">that</span> <span class="wh">the</span> <span class="wh">plants</span> <span class="wh">don’t</span> <span class="wh">naturally</span> <span class="wh">have.</span> <span class="wh">Some</span> <span class="wh">people</span> <span class="wh">argue</span> <span class="wh">that</span> <span class="wh">GM</span> <span class="wh">crops</span> <span class="wh">are</span> <span class="wh">the</span> <span class="wh">future</span> <span class="wh">of</span> <span class="wh">sustainable</span> <span class="wh">agriculture,</span> <span class="wh">whereas</span> <span class="wh">others</span> <span class="wh">believe</span> <span class="wh">they</span> <span class="wh">are</span> <span class="wh">unnatural</span> <span class="wh">and</span> <span class="wh">may</span> <span class="wh">not</span> <span class="wh">be</span> <span class="wh">safe.</span> <span class="wh">Scientists</span> <span class="wh">have</span> <span class="wh">engineered</span> <span class="wh">GM</span> <span class="wh">crops</span> <span class="wh">so</span> <span class="wh">they</span> <span class="wh">can</span> <span class="wh">survive</span> <span class="wh">high</span> <span class="wh">temperatures,</span> <span class="wh">drought,</span> <span class="wh">and</span> <span class="wh">disease.</span> <span class="wh">Some</span> <span class="wh">GM</span> <span class="wh">crops</span> <span class="wh">may</span> <span class="wh">even</span> <span class="wh">need</span> <span class="wh">less</span> <span class="wh">chemical</span> <span class="wh">pesticide</span> <span class="wh">than</span> <span class="wh">non-GM</span> <span class="wh">crops.</span></p></div>
+    <div class="whDoan" data-qn="128"><p><span class="wh">Some</span> <span class="wh">people</span> <span class="wh">argue</span> <span class="wh">that</span> <span class="wh">GM</span> <span class="wh">crops</span> <span class="wh">are</span> <span class="wh">the</span> <span class="wh">future</span> <span class="wh">of</span> <span class="wh">sustainable</span> <span class="wh">agriculture,</span> <span class="wh">whereas</span> <span class="wh">others</span> <span class="wh">believe</span> <span class="wh">they</span> <span class="wh">are</span> <span class="wh">unnatural</span> <span class="wh">and</span> <span class="wh">may</span> <span class="wh">not</span> <span class="wh">be</span> <span class="wh">safe.</span> <span class="wh">Scientists</span> <span class="wh">have</span> <span class="wh">engineered</span> <span class="wh">GM</span> <span class="wh">crops</span> <span class="wh">so</span> <span class="wh">they</span> <span class="wh">can</span> <span class="wh">survive</span> <span class="wh">high</span> <span class="wh">temperatures,</span> <span class="wh">drought,</span> <span class="wh">and</span> <span class="wh">disease.</span> <span class="wh">Some</span> <span class="wh">GM</span> <span class="wh">crops</span> <span class="wh">may</span> <span class="wh">even</span> <span class="wh">need</span> <span class="wh">less</span> <span class="wh">chemical</span> <span class="wh">pesticide</span> <span class="wh">than</span> <span class="wh">non-GM</span> <span class="wh">crops.</span> <span class="wh">In</span> <span class="wh">addition,</span> <span class="wh">GM</span> <span class="wh">crops</span> <span class="wh">do</span> <span class="wh">not</span> <span class="wh">use</span> <span class="wh">crop</span> <span class="wh">rotation;</span> <span class="wh">so,</span> <span class="wh">less</span> <span class="wh">land</span> <span class="wh">and</span> <span class="wh">soil</span> <span class="wh">need</span> <span class="wh">to</span> <span class="wh">be</span> <span class="wh">prepared.</span> <span class="wh">As</span> <span class="wh">a</span> <span class="wh">result,</span> <span class="wh">the</span> <span class="wh">fields</span> <span class="wh">do</span> <span class="wh">not</span> <span class="wh">release</span> <span class="wh">as</span> <span class="wh">much</span> <span class="wh">harmful</span> <span class="wh">gas,</span> <span class="wh">like</span> <span class="wh">carbon</span> <span class="wh">dioxide</span> <span class="wh">and</span> <span class="wh">methane.</span></p></div>
+    <div class="whDoan" data-qn="129"><p><span class="wh">In</span> <span class="wh">addition,</span> <span class="wh">GM</span> <span class="wh">crops</span> <span class="wh">do</span> <span class="wh">not</span> <span class="wh">use</span> <span class="wh">crop</span> <span class="wh">rotation;</span> <span class="wh">so,</span> <span class="wh">less</span> <span class="wh">land</span> <span class="wh">and</span> <span class="wh">soil</span> <span class="wh">need</span> <span class="wh">to</span> <span class="wh">be</span> <span class="wh">prepared.</span> <span class="wh">As</span> <span class="wh">a</span> <span class="wh">result,</span> <span class="wh">the</span> <span class="wh">fields</span> <span class="wh">do</span> <span class="wh">not</span> <span class="wh">release</span> <span class="wh">as</span> <span class="wh">much</span> <span class="wh">harmful</span> <span class="wh">gas,</span> <span class="wh">like</span> <span class="wh">carbon</span> <span class="wh">dioxide</span> <span class="wh">and</span> <span class="wh">methane.</span> <span class="wh">GM</span> <span class="wh">crops</span> <span class="wh">can</span> <span class="wh">also</span> <span class="wh">help</span> <span class="wh">farms</span> <span class="wh">become</span> <span class="wh">more</span> <span class="wh">sustainable</span> <span class="wh">because</span> <span class="wh">they</span> <span class="wh">can</span> <span class="wh">prevent</span> <span class="wh">crop</span> <span class="wh">failure.</span> <span class="wh">For</span> <span class="wh">example,</span> <span class="wh">a</span> <span class="wh">virus</span> <span class="wh">almost</span> <span class="wh">wiped</span> <span class="wh">out</span> <span class="wh">Hawaiian</span> <span class="wh">papayas</span> <span class="wh">in</span> <span class="wh">the</span> <span class="wh">1990s</span> <span class="wh">until</span> <span class="wh">scientists</span> <span class="wh">created</span> <span class="wh">a</span> <span class="wh">GM</span> <span class="wh">papaya</span> <span class="wh">that</span> <span class="wh">was</span> <span class="wh">able</span> <span class="wh">to</span> <span class="wh">survive</span> <span class="wh">the</span> <span class="wh">disease.</span> <span class="wh">Today,</span> <span class="wh">the</span> <span class="wh">GM</span> <span class="wh">papaya</span> <span class="wh">is</span> <span class="wh">a</span> <span class="wh">successful</span> <span class="wh">crop</span> <span class="wh">in</span> <span class="wh">Hawaii</span> <span class="wh">thanks</span> <span class="wh">to</span> <span class="wh">biotechnology.</span></p></div></div>
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
 <section class="phan" id="btvn"><div class="phead">✍️ Bài về nhà</div><div class="kick k-amber"><span class="dot"></span>📚 Bài tập về nhà · Lesson 4</div>
   <h2>Trước buổi học sau…</h2>
 <div class="vi">Việc cần làm trước buổi sau — làm ở nhà. Nộp trước hạn: cộng điểm thi đua buổi sau; nộp trễ chỉ được một nửa điểm.</div>
-  <div class="btvnDs"><div class="btvnTieu">📚 Bắt buộc · Required</div><div class="btvnDong">🔁 Làm lại các câu em làm sai</div><div class="btvnDong">⭐ Làm phần Extra</div><div class="btvnDong">🎯 Bài riêng của em: 5 câu</div><div class="btvnTieu">Tự chọn · Optional</div><div class="btvnDong">📒 Ghi vào vở: từ vựng (chép tay)</div></div>
+  <div class="btvnDs"><div class="btvnTieu">📚 Bắt buộc · Required</div><div class="btvnDong">🗣 Nói lại câu «Your ideas» (ý kiến + một lý do)</div><div class="btvnDong">🔁 Làm lại các câu em làm sai</div><div class="btvnDong">⭐ Làm phần Extra</div><div class="btvnDong">🎯 Bài riêng của em: 5 câu</div><div class="btvnTieu">Tự chọn · Optional</div><div class="btvnDong">📒 Ghi vào vở: từ vựng (chép tay)</div></div>
   <div class="sub">👋 Hẹn gặp em ở <span class="glow">buổi Final Review</span>! ✍️</div>
 </section>
 </main>

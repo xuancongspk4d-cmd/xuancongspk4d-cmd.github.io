@@ -1,5 +1,150 @@
 <!DOCTYPE html>
 <html lang="en"><head><script>/* ==VA-DUPHONGGH-05-12== ban du phong GitHub: tieng -> kho tieng-1/tieng-2 */(function(){var T1="https://xuancongspk4d-cmd.github.io/tieng-1/",T2="https://xuancongspk4d-cmd.github.io/tieng-2/";function map(u){try{if(!u||typeof u!=="string")return u;var x=new URL(u,location.href),k=null;if(x.hostname==="audio.thaycong.com")k=x.pathname.slice(1);else if(x.origin===location.origin&&/^\/audio\//i.test(x.pathname))k=x.pathname.slice(7);if(k===null)return u;var d=decodeURIComponent(k);if(/^(USA1|USA2|USOC|assess)/i.test(d.split("/").pop()))return u;if(d.indexOf("/")<0)return T1+k+x.search;if(d.indexOf("luyen-noi/")===0)return "https://audio.thaycong.com/"+k;return T2+k+x.search;}catch(e){return u;}}window.__duPhongTieng=map;function boc(P){var d=Object.getOwnPropertyDescriptor(P,"src");if(d&&d.set)Object.defineProperty(P,"src",{get:d.get,set:function(v){d.set.call(this,map(v));},configurable:true});}boc(HTMLMediaElement.prototype);boc(HTMLSourceElement.prototype);var sa=Element.prototype.setAttribute;Element.prototype.setAttribute=function(n,v){if((this instanceof HTMLMediaElement||this instanceof HTMLSourceElement)&&String(n).toLowerCase()==="src")v=map(v);return sa.call(this,n,v);};var A=window.Audio;if(A){var N=function(s){return arguments.length?new A(map(s)):new A();};N.prototype=A.prototype;window.Audio=N;}var f=window.fetch;if(f)window.fetch=function(i,o){try{if(typeof i==="string")i=map(i);else if(i instanceof URL)i=map(String(i));else if(typeof Request!=="undefined"&&i instanceof Request){var m=map(i.url);if(m!==i.url)i=new Request(m,i);}}catch(_){}return f.call(this,i,o);};var xo=XMLHttpRequest.prototype.open;XMLHttpRequest.prototype.open=function(m,u){arguments[1]=map(u);return xo.apply(this,arguments);};function quet(){try{var e=document.querySelectorAll("audio[src],source[src],video[src]");for(var i=0;i<e.length;i++){var s=e[i].getAttribute("src"),m=map(s);if(m!==s)sa.call(e[i],"src",m);}}catch(_){}}var n=0,t=setInterval(function(){quet();if(++n>40)clearInterval(t);},500);document.addEventListener("DOMContentLoaded",quet);})();</script><meta name="robots" content="noindex,nofollow"><meta charset="utf-8"><!--VA-LAMNHE-25-09 · trang làm bài nhẹ — SINH TỪ trang học bằng sinh_lam_nhe.py, đừng sửa tay-->
+<script id="VA-HANGCHONOP-09-12">
+/* ==VA-HANGCHONOP-09-12== · HÀNG CHỜ NỘP BÀI KHI SUPABASE / MẠNG HỎNG (thầy 09/12: «làm thêm lớp đó cho khi supabase hỏng»).
+   Bọc window.fetch, CHỈ nhìn POST tới /rest/v1/submissions (bài làm). Gửi hỏng vì MẠNG (fetch ném lỗi) hoặc MÁY CHỦ 5xx / 408 / 429
+   → cất nguyên yêu cầu vào localStorage['hangChoNop'] + báo em «bài đã giữ trên máy, sẽ tự gửi lại».
+   KHÔNG đổi kết quả trả về: mã nộp vẫn nhận đúng lỗi như cũ (vẫn hiện nút nộp lại, sổ lỗi VA-SOLOI vẫn ghi).
+   Tự gửi lại: 4 giây sau khi mở trang · khi có mạng lại (online) · khi quay lại tab · mỗi 60 giây khi còn bài chờ.
+   2xx → xoá khỏi hàng · 4xx (409 trùng, 400 hồ sơ không còn…) → bỏ (gửi lại cũng vô ích) · mạng/5xx → giữ, thử sau. Quá 7 ngày → bỏ.
+   Chống trùng: cùng nội dung (body) chỉ giữ một bản; em bấm nộp lại mà lần ấy vào được → xoá bản đang chờ trùng nội dung.
+   Không giữ: BOARD-… (tín hiệu trên lớp), GAME-…, phiếu bình chọn (poll) — gửi muộn vô nghĩa.
+   Chèn ở VÙNG NGOÀI gói, ngay sau <head>, TRƯỚC mọi lớp bọc fetch khác → thấy body cuối cùng; gửi lại bằng fetch gốc. Nguồn: va_hangchonop.py */
+(function () {
+  var W = window;
+  if (W.__hangChoNop) return; W.__hangChoNop = 1;
+  var goc = W.fetch;
+  if (typeof goc !== 'function') return;
+  var KHOA = 'hangChoNop', TOI_DA = 40, HAN = 7 * 864e5, CO_BAN = 300000;
+  function doc() {
+    try { var a = JSON.parse(W.localStorage.getItem(KHOA) || '[]'); return Array.isArray(a) ? a : []; } catch (_) { return []; }
+  }
+  function luu(a) {
+    try {
+      if (!a.length) W.localStorage.removeItem(KHOA);
+      else W.localStorage.setItem(KHOA, JSON.stringify(a));
+      return true;
+    } catch (_) { return false; }
+  }
+  function laNop(u, o) {
+    try {
+      if (typeof u !== 'string' || !o || typeof o.body !== 'string') return false;
+      if (String(o.method || '').toUpperCase() !== 'POST') return false;
+      return /\/rest\/v1\/submissions(\?|$)/.test(u);
+    } catch (_) { return false; }
+  }
+  function nenGiu(body) {
+    try {
+      var g = JSON.parse(body); if (!g || typeof g !== 'object' || Array.isArray(g)) return false;
+      var ls = String(g.lesson || '');
+      if (/^(BOARD|GAME)-/.test(ls)) return false;
+      var it = g.items;
+      if (Array.isArray(it) && it[0] && (it[0].q === 'poll' || it[0].q === 'here')) return false;
+      return true;
+    } catch (_) { return false; }
+  }
+  function layDau(o) {
+    var h = {}, src = o.headers;
+    try {
+      if (src && typeof src.forEach === 'function' && !Array.isArray(src)) src.forEach(function (v, k) { h[k] = v; });
+      else if (Array.isArray(src)) src.forEach(function (p) { h[p[0]] = p[1]; });
+      else if (src) for (var k in src) if (Object.prototype.hasOwnProperty.call(src, k)) h[k] = src[k];
+    } catch (_) {}
+    return h;
+  }
+  function loiTam(st) { return st >= 500 || st === 408 || st === 429; }
+  var hop = null, hen = 0;
+  function bao(chu, mau) {
+    try {
+      var D = W.document; if (!D || !D.body) return;
+      if (!hop) {
+        hop = D.createElement('div'); hop.id = 'hangChoNopBao';
+        hop.style.cssText = 'position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:2147482000;max-width:92vw;'
+          + 'box-sizing:border-box;padding:12px 16px;border-radius:12px;font:600 15px/1.4 system-ui,sans-serif;'
+          + 'box-shadow:0 6px 24px rgba(0,0,0,.35);text-align:center;';
+        D.body.appendChild(hop);
+      }
+      hop.style.background = mau || '#7a4b00'; hop.style.color = '#fff'; hop.textContent = chu; hop.style.display = 'block';
+      clearTimeout(hen); hen = setTimeout(function () { if (hop) hop.style.display = 'none'; }, 9000);
+    } catch (_) {}
+  }
+  function giu(u, o) {
+    var a = doc(), b = o.body;
+    if (b.length > CO_BAN) return false;
+    for (var i = 0; i < a.length; i++) if (a[i].b === b) return true;
+    a.push({ luc: Date.now(), u: u, h: layDau(o), b: b, n: 0 });
+    while (a.length > TOI_DA) a.shift();
+    return luu(a);
+  }
+  function boTrung(b) {
+    var a = doc(), c = a.filter(function (x) { return x.b !== b; });
+    if (c.length !== a.length) luu(c);
+  }
+  var dangGui = false;
+  function guiLai() {
+    if (dangGui) return;
+    var a = doc(); if (!a.length) return;
+    var bay = Date.now();
+    a = a.filter(function (x) { return x && x.u && typeof x.b === 'string' && bay - (x.luc || 0) < HAN; });
+    luu(a);
+    var x = null;
+    for (var i = 0; i < a.length; i++) if (!a[i].dang || bay - a[i].dang > 30000) { x = a[i]; break; }
+    if (!x) return;
+    x.dang = bay; luu(a);
+    dangGui = true;
+    var xong = function (bo) {
+      dangGui = false;
+      var c = doc(), con = [];
+      for (var j = 0; j < c.length; j++) {
+        if (c[j].b === x.b) { if (!bo) { c[j].dang = 0; c[j].n = (c[j].n || 0) + 1; con.push(c[j]); } }
+        else con.push(c[j]);
+      }
+      luu(con);
+      if (bo === 'ok') {
+        if (!con.length) bao('✅ Đã gửi xong bài đang chờ lên máy chủ.', '#1f6b3a');
+        setTimeout(guiLai, 300);
+      }
+    };
+    try {
+      goc.call(W, x.u, { method: 'POST', headers: x.h, body: x.b }).then(function (r) {
+        var st = (r && r.status) || 0;
+        if (r && r.ok) xong('ok');
+        else if (st && !loiTam(st)) xong('bo');
+        else xong(false);
+      }, function () { xong(false); });
+    } catch (_) { xong(false); }
+  }
+  W.fetch = function (u, o) {
+    var nop = laNop(u, o);
+    var p = goc.apply(this, arguments);
+    if (!nop) return p;
+    var b = o.body;
+    return p.then(function (r) {
+      try {
+        if (r && r.ok) boTrung(b);
+        else if (r && loiTam(r.status) && nenGiu(b) && giu(u, o))
+          bao('📶 Máy chủ đang trục trặc — bài của em đã được GIỮ TRÊN MÁY và sẽ tự gửi lại. Đừng xoá dữ liệu trình duyệt nhé.');
+      } catch (_) {}
+      return r;
+    }, function (e) {
+      try {
+        if (nenGiu(b) && giu(u, o))
+          bao('📶 Mạng đang trục trặc — bài của em đã được GIỮ TRÊN MÁY và sẽ tự gửi lại khi có mạng.');
+      } catch (_) {}
+      throw e;
+    });
+  };
+  W.fetch.__daBocHangCho = 1;
+  W.__hangChoNopXem = function () { return doc(); };
+  W.__hangChoNopGui = guiLai;
+  try {
+    setTimeout(guiLai, 4000);
+    setInterval(function () { if (doc().length) guiLai(); }, 60000);
+    W.addEventListener('online', function () { setTimeout(guiLai, 1500); });
+    W.document.addEventListener('visibilitychange', function () { if (!W.document.hidden) setTimeout(guiLai, 1000); });
+  } catch (_) {}
+})();
+</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>B1-C6L4 · Chapter 6 review · làm bài</title>
 <style>
@@ -64,7 +209,7 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <div class="vi">Trang này dùng khi trang học trên máy không mở được. Số câu giống hệt trang học. Làm xong phần nào bấm «📤 Nộp phần này» — biết điểm ngay.</div>
 <div id="vao"></div>
 <section class="phan" data-si="4" data-p="1">
-<div class="phead"><span class="pso">Phần 1/4</span> · ✍ Chapter words · quick check · câu 1–4</div>
+<div class="phead"><span class="pso">Phần 1/5</span> · ✍ Chapter words · quick check · câu 1–4</div>
 <details class="hoc"><summary>📘 Học trước khi làm · Today&#x27;s plan</summary><div class="kick k-sky"><span class="dot"></span>Lesson 4 · Chapter review</div>
   <h2>Today’s plan · 60 minutes</h2>
 <div class="vi">Các chặng của buổi hôm nay.</div>
@@ -105,7 +250,7 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
 <section class="phan" data-si="5" data-p="2">
-<div class="phead"><span class="pso">Phần 2/4</span> · 🎧 Chapter review · Animal Minds · câu 5–9</div>
+<div class="phead"><span class="pso">Phần 2/5</span> · 🎧 Chapter review · Animal Minds · câu 5–9</div>
 
 <div class="cham"><div class="rws-body">
     <div class="rws-left">
@@ -127,27 +272,27 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
           <div class="qhead">Questions 5–9 · Multiple choice</div>
           <span class="qrule">Choose the correct answer, <b>A</b>, <b>B</b> or <b>C</b></span>
           <div class="qvi-vi">👉 Nghe lại Ngọc và anh Bảo. Chọn đáp án đúng A, B hoặc C.</div>
-          <div class="qitem" data-qn="5" id="rq5" data-loi="8" data-loi-tay="1" data-cum="8:studied this for many years in Namibia, in southern Africa"><div class="qt"><span class="qno">5</span>Where did Caitlin O’Connell-Rodwell study elephants?</div>
+          <div class="qitem" data-qn="5" id="rq5" data-loi="8" data-loi-tay="1" data-cum="8:studied this for many years in Namibia, in southern Africa" data-cum-t="75.93-104.51"><div class="qt"><span class="qno">5</span>Where did Caitlin O’Connell-Rodwell study elephants?</div>
             <div class="qopt" data-q="q5" data-ok="">A · in Namibia</div>
             <div class="qopt" data-q="q5">B · in Việt Nam</div>
             <div class="qopt" data-q="q5">C · in India</div>
           </div>
-          <div class="qitem" data-qn="6" id="rq6" data-loi="16" data-loi-tay="1" data-cum="16:In the future, this knowledge could help people protect elephants near farms and railway lines."><div class="qt"><span class="qno">6</span>How could this knowledge help in the future?</div>
+          <div class="qitem" data-qn="6" id="rq6" data-loi="16" data-loi-tay="1" data-cum="16:In the future, this knowledge could help people protect elephants near farms and railway lines." data-cum-t="149.51-160.81"><div class="qt"><span class="qno">6</span>How could this knowledge help in the future?</div>
             <div class="qopt" data-q="q6">A · by training elephants for circuses</div>
             <div class="qopt" data-q="q6" data-ok="">B · by protecting elephants near farms and railways</div>
             <div class="qopt" data-q="q6">C · by teaching elephants to swim</div>
           </div>
-          <div class="qitem" data-qn="7" id="rq7" data-loi="14" data-loi-tay="1" data-cum="14:Many scientists think the ears and the feet may work together, especially when a message travels a long way."><div class="qt"><span class="qno">7</span>According to Bảo, how might ears and feet help elephants?</div>
+          <div class="qitem" data-qn="7" id="rq7" data-loi="14" data-loi-tay="1" data-cum="14:Many scientists think the ears and the feet may work together, especially when a message travels a long way." data-cum-t="139.01-147.35"><div class="qt"><span class="qno">7</span>According to Bảo, how might ears and feet help elephants?</div>
             <div class="qopt" data-q="q7" data-ok="">A · Their ears and feet may be used together, especially for messages that travel far.</div>
             <div class="qopt" data-q="q7">B · Scientists have proved that only the feet matter.</div>
             <div class="qopt" data-q="q7">C · Elephants hear only with their ears.</div>
           </div>
-          <div class="qitem" data-qn="8" id="rq8" data-loi="10" data-loi-tay="1" data-cum="10:That could help a family group to stay in contact when they are spread out across a large area."><div class="qt"><span class="qno">8</span>How might ground messages help a family group?</div>
+          <div class="qitem" data-qn="8" id="rq8" data-loi="10" data-loi-tay="1" data-cum="10:That could help a family group to stay in contact when they are spread out across a large area." data-cum-t="108.67-122.87"><div class="qt"><span class="qno">8</span>How might ground messages help a family group?</div>
             <div class="qopt" data-q="q8">A · to find cooler places</div>
             <div class="qopt" data-q="q8" data-ok="">B · to stay in contact over a large area</div>
             <div class="qopt" data-q="q8">C · to sleep better</div>
           </div>
-          <div class="qitem" data-qn="9" id="rq9" data-loi="8" data-loi-tay="1" data-cum="8:her team recorded the warning rumbles of elephants in danger"><div class="qt"><span class="qno">9</span>What kind of calls did the researchers record for their experiment?</div>
+          <div class="qitem" data-qn="9" id="rq9" data-loi="8" data-loi-tay="1" data-cum="8:her team recorded the warning rumbles of elephants in danger" data-cum-t="75.93-104.51"><div class="qt"><span class="qno">9</span>What kind of calls did the researchers record for their experiment?</div>
             <div class="qopt" data-q="q9">A · Calls inviting young elephants to play.</div>
             <div class="qopt" data-q="q9">B · Calls made while elephants were asleep.</div>
             <div class="qopt" data-q="q9" data-ok="">C · Warning calls about danger.</div>
@@ -160,7 +305,7 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
 <section class="phan" data-si="6" data-p="3">
-<div class="phead"><span class="pso">Phần 3/4</span> · 🎧 Chapter review · the crow video · câu 10–14</div>
+<div class="phead"><span class="pso">Phần 3/5</span> · 🎧 Chapter review · the crow video · câu 10–14</div>
 
 <div class="cham"><div class="rws-body">
     <div class="rws-left">
@@ -182,27 +327,27 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
           <div class="qhead">Questions 10–14 · Multiple choice</div>
           <span class="qrule">Choose the correct answer, <b>A</b>, <b>B</b> or <b>C</b></span>
           <div class="qvi-vi">👉 Nghe lại Khánh và Lan. Chọn đáp án đúng A, B hoặc C.</div>
-          <div class="qitem" data-qn="10" id="rq10" data-loi="26" data-loi-tay="1" data-cum="26:the tube was narrow, so the crows couldn't put their heads inside"><div class="qt"><span class="qno">10</span>Why couldn’t the crows put their heads inside the tube?</div>
+          <div class="qitem" data-qn="10" id="rq10" data-loi="26" data-loi-tay="1" data-cum="26:the tube was narrow, so the crows couldn't put their heads inside" data-cum-t="76.49-83.32"><div class="qt"><span class="qno">10</span>Why couldn’t the crows put their heads inside the tube?</div>
             <div class="qopt" data-q="q10">A · The tube was closed.</div>
             <div class="qopt" data-q="q10" data-ok="">B · The opening was too narrow for their heads.</div>
             <div class="qopt" data-q="q10">C · The tube was too hot.</div>
           </div>
-          <div class="qitem" data-qn="11" id="rq11" data-loi="33" data-loi-tay="1" data-cum="33:I want to show my little brother."><div class="qt"><span class="qno">11</span>Who does Lan want to show the video to?</div>
+          <div class="qitem" data-qn="11" id="rq11" data-loi="33" data-loi-tay="1" data-cum="33:I want to show my little brother." data-cum-t="128.81-136.29"><div class="qt"><span class="qno">11</span>Who does Lan want to show the video to?</div>
             <div class="qopt" data-q="q11">A · her teacher</div>
             <div class="qopt" data-q="q11">B · her parents</div>
             <div class="qopt" data-q="q11" data-ok="">C · her little brother</div>
           </div>
-          <div class="qitem" data-qn="12" id="rq12" data-loi="34" data-loi-tay="1" data-cum="34:I'll send it to you after class."><div class="qt"><span class="qno">12</span>When will Khánh send the link?</div>
+          <div class="qitem" data-qn="12" id="rq12" data-loi="34" data-loi-tay="1" data-cum="34:I'll send it to you after class." data-cum-t="136.33-138.96"><div class="qt"><span class="qno">12</span>When will Khánh send the link?</div>
             <div class="qopt" data-q="q12" data-ok="">A · after class</div>
             <div class="qopt" data-q="q12">B · tonight at home</div>
             <div class="qopt" data-q="q12">C · next week</div>
           </div>
-          <div class="qitem" data-qn="13" id="rq13" data-loi="28" data-loi-tay="1" data-cum="28:Each pebble pushed the water up a little"><div class="qt"><span class="qno">13</span>What did each pebble do?</div>
+          <div class="qitem" data-qn="13" id="rq13" data-loi="28" data-loi-tay="1" data-cum="28:Each pebble pushed the water up a little" data-cum-t="85.13-95.1"><div class="qt"><span class="qno">13</span>What did each pebble do?</div>
             <div class="qopt" data-q="q13">A · It broke the glass.</div>
             <div class="qopt" data-q="q13" data-ok="">B · It made the water level rise slightly.</div>
             <div class="qopt" data-q="q13">C · It became food.</div>
           </div>
-          <div class="qitem" data-qn="14" id="rq14" data-loi="31,32" data-loi-tay="1" data-cum="31:So, what you're saying is that crows can solve a problem with a tool, but we don't know exactly what they're thinking.|32:You explained it better than I did!"><div class="qt"><span class="qno">14</span>Why does Khánh say Lan explained it better?</div>
+          <div class="qitem" data-qn="14" id="rq14" data-loi="31,32" data-loi-tay="1" data-cum="31:So, what you're saying is that crows can solve a problem with a tool, but we don't know exactly what they're thinking.|32:You explained it better than I did!" data-cum-t="115.01-128.75"><div class="qt"><span class="qno">14</span>Why does Khánh say Lan explained it better?</div>
             <div class="qopt" data-q="q14">A · Lan had watched the video before.</div>
             <div class="qopt" data-q="q14">B · Lan is a scientist.</div>
             <div class="qopt" data-q="q14" data-ok="">C · Lan summed up the main idea clearly.</div>
@@ -214,8 +359,8 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
-<section class="phan" data-si="12" data-p="4" id="extra">
-<div class="phead"><span class="pso">Phần 4/4 · EXTRA</span> · ✍ Chapter 6 review · extra practice · câu 15–24</div>
+<section class="phan" data-si="8" data-p="4">
+<div class="phead"><span class="pso">Phần 4/5</span> · 🎧 Dictation · câu 15–19</div>
 <details class="hoc"><summary>📘 Học trước khi làm · 🗣 Speak · Chapter 6</summary><div class="kick k-amber"><span class="dot"></span>🗣 Speaking · 3 students</div>
   <h2>Choose one and speak for 40 seconds 🗣</h2>
   <div class="vi">Em chọn MỘT đề, ghi từ khoá (3 phút). Thầy gọi 3 em, mỗi em nói khoảng 40 giây.</div>
@@ -225,20 +370,38 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
     <div class="card"><div class="big">👂 Active listening</div><div class="sub">So you’re saying … · Do you mean …? · Is that right?</div></div>
   </div>
   <div class="card"><div class="sub">👂 Feedback: “Your detail supports the claim because …” · “You used a good phrase: …”</div></div></details>
+<div class="cham"><div class="kick k-sky"><span class="dot"></span>🎮 Game cuối buổi · Dictation</div>
+  <h2>Listen twice and fill the gap 🎧</h2>
+<div class="vi">Nghe câu 2 lần, rồi điền 1 từ còn thiếu trước khi hết giờ ⏱. Không phân biệt chữ hoa, chữ thường.</div>
+  <div class="dictBar"><span class="dictSo">Câu tiếp: 1/5</span><span class="dictDem"></span></div>
+  <div class="dictGhi">📌 Bắt buộc ở nhà (5 câu · 1 từ) — Bấm ▶ ở từng câu để nghe lại thoải mái, không giới hạn thời gian.</div>
+  <div class="grid">
+    <div class="crow dictRow" data-qn="120" data-dt-a="10.85" data-dt-b="15.34"><span class="dictDau"><span class="qno">15</span><audio controls preload="none" src="audio/b1/b1-c6-ls1-nghe.mp3#t=10.85,15.34"></audio></span>Mr Bảo, you say that <input class="gap" data-a="elephants" placeholder="1 word"> can hear with their feet.</div>
+    <div class="crow dictRow" data-qn="121" data-dt-a="62.23" data-dt-b="69.34"><span class="dictDau"><span class="qno">16</span><audio controls preload="none" src="audio/b1/b1-c6-ls1-nghe.mp3#t=62.23,69.34"></audio></span>It leans <input class="gap" data-a="forward" placeholder="1 word">, puts more weight on its front feet, and sometimes lifts one foot off the ground.</div>
+    <div class="crow dictRow" data-qn="122" data-dt-a="95.85" data-dt-b="99.24"><span class="dictDau"><span class="qno">17</span><audio controls preload="none" src="audio/b1/b1-c6-ls1-nghe.mp3#t=95.85,99.24"></audio></span>The equipment sent <input class="gap" data-a="vibrations" placeholder="1 word"> into the ground.</div>
+    <div class="crow dictRow" data-qn="123" data-dt-a="117.37" data-dt-b="122.98"><span class="dictDau"><span class="qno">18</span><audio controls preload="none" src="audio/b1/b1-c6-ls1-nghe.mp3#t=117.37,122.98"></audio></span>That could help a family group to stay in <input class="gap" data-a="contact" placeholder="1 word"> when they are spread out across a large area.</div>
+    <div class="crow dictRow" data-qn="124" data-dt-a="147.49" data-dt-b="149.50"><span class="dictDau"><span class="qno">19</span><audio controls preload="none" src="audio/b1/b1-c6-ls1-nghe.mp3#t=147.49,149.50"></audio></span>Why does this <input class="gap" data-a="matter" placeholder="1 word"> to people?</div>
+  </div></div>
+<div class="ket"></div>
+<div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
+</section>
+<section class="phan" data-si="13" data-p="5" id="extra">
+<div class="phead"><span class="pso">Phần 5/5 · EXTRA</span> · ✍ Chapter 6 review · extra practice · câu 20–29</div>
+
 <div class="cham"><div class="kick k-green"><span class="dot"></span>✍ Chapter 6 review · 10 questions</div>
   <h2>Extra practice ✍</h2>
 <div class="vi">Chọn đáp án đúng A, B hoặc C. 🔑 chấm điểm.</div>
   <div class="grid">
-    <div class="crow" data-qn="15"><span class="qno">15</span> “Bats see with sound.” Best way to say it again:<span class="qopt inline" data-q="k15" data-ok="">A · In other words, bats use echoes to find things.</span><span class="qopt inline" data-q="k15">B · In other words, bats have big eyes.</span><span class="qopt inline" data-q="k15">C · In other words, bats can’t hear.</span></div>
-    <div class="crow" data-qn="16"><span class="qno">16</span> Your friend speaks too fast. You say:<span class="qopt inline" data-q="k16">A · Talk faster!</span><span class="qopt inline" data-q="k16">B · I know everything.</span><span class="qopt inline" data-q="k16" data-ok="">C · Sorry, could you repeat that, please?</span></div>
-    <div class="crow" data-qn="17"><span class="qno">17</span> Which phrase checks understanding?<span class="qopt inline" data-q="k17" data-ok="">A · … — is that right?</span><span class="qopt inline" data-q="k17">B · In other words, …</span><span class="qopt inline" data-q="k17">C · Let me put it another way.</span></div>
-    <div class="crow" data-qn="18"><span class="qno">18</span> “I’m not sure what that animal is. ____ a kind of lizard.”<span class="qopt inline" data-q="k18">A · It must be</span><span class="qopt inline" data-q="k18" data-ok="">B · It might be</span><span class="qopt inline" data-q="k18">C · It can’t be</span></div>
-    <div class="crow" data-qn="19"><span class="qno">19</span> “Its footprints are huge. It ____ a small animal.”<span class="qopt inline" data-q="k19" data-ok="">A · can’t be</span><span class="qopt inline" data-q="k19">B · might be</span><span class="qopt inline" data-q="k19">C · must be</span></div>
-    <div class="crow" data-qn="20"><span class="qno">20</span> “It has a trunk and big ears. It ____ an elephant.”<span class="qopt inline" data-q="k20">A · can’t be</span><span class="qopt inline" data-q="k20" data-ok="">B · must be</span><span class="qopt inline" data-q="k20">C · might not be</span></div>
-    <div class="crow" data-qn="21"><span class="qno">21</span> Detail for “crows use tools”:<span class="qopt inline" data-q="k21">A · They live on islands.</span><span class="qopt inline" data-q="k21">B · They are black.</span><span class="qopt inline" data-q="k21" data-ok="">C · They shape twigs into hooks.</span></div>
-    <div class="crow" data-qn="22"><span class="qno">22</span> Which detail does <b>NOT</b> support “elephants sense vibrations”?<span class="qopt inline" data-q="k22">A · They have nerve endings in their feet.</span><span class="qopt inline" data-q="k22" data-ok="">B · They flap their ears to cool down.</span><span class="qopt inline" data-q="k22">C · They react to vibrations in the ground.</span></div>
-    <div class="crow" data-qn="23"><span class="qno">23</span> Which word means “to feel or notice”?<span class="qopt inline" data-q="k23">A · rumble</span><span class="qopt inline" data-q="k23">B · hook</span><span class="qopt inline" data-q="k23" data-ok="">C · sense</span></div>
-    <div class="crow" data-qn="24"><span class="qno">24</span> “Bees ____ each other by dancing.”<span class="qopt inline" data-q="k24" data-ok="">A · communicate with</span><span class="qopt inline" data-q="k24">B · lean forward</span><span class="qopt inline" data-q="k24">C · use tools</span></div>
+    <div class="crow" data-qn="15"><span class="qno">20</span> “Bats see with sound.” Best way to say it again:<span class="qopt inline" data-q="k15" data-ok="">A · In other words, bats use echoes to find things.</span><span class="qopt inline" data-q="k15">B · In other words, bats have big eyes.</span><span class="qopt inline" data-q="k15">C · In other words, bats can’t hear.</span></div>
+    <div class="crow" data-qn="16"><span class="qno">21</span> Your friend speaks too fast. You say:<span class="qopt inline" data-q="k16">A · Talk faster!</span><span class="qopt inline" data-q="k16">B · I know everything.</span><span class="qopt inline" data-q="k16" data-ok="">C · Sorry, could you repeat that, please?</span></div>
+    <div class="crow" data-qn="17"><span class="qno">22</span> Which phrase checks understanding?<span class="qopt inline" data-q="k17" data-ok="">A · … — is that right?</span><span class="qopt inline" data-q="k17">B · In other words, …</span><span class="qopt inline" data-q="k17">C · Let me put it another way.</span></div>
+    <div class="crow" data-qn="18"><span class="qno">23</span> “I’m not sure what that animal is. ____ a kind of lizard.”<span class="qopt inline" data-q="k18">A · It must be</span><span class="qopt inline" data-q="k18" data-ok="">B · It might be</span><span class="qopt inline" data-q="k18">C · It can’t be</span></div>
+    <div class="crow" data-qn="19"><span class="qno">24</span> “Its footprints are huge. It ____ a small animal.”<span class="qopt inline" data-q="k19" data-ok="">A · can’t be</span><span class="qopt inline" data-q="k19">B · might be</span><span class="qopt inline" data-q="k19">C · must be</span></div>
+    <div class="crow" data-qn="20"><span class="qno">25</span> “It has a trunk and big ears. It ____ an elephant.”<span class="qopt inline" data-q="k20">A · can’t be</span><span class="qopt inline" data-q="k20" data-ok="">B · must be</span><span class="qopt inline" data-q="k20">C · might not be</span></div>
+    <div class="crow" data-qn="21"><span class="qno">26</span> Detail for “crows use tools”:<span class="qopt inline" data-q="k21">A · They live on islands.</span><span class="qopt inline" data-q="k21">B · They are black.</span><span class="qopt inline" data-q="k21" data-ok="">C · They shape twigs into hooks.</span></div>
+    <div class="crow" data-qn="22"><span class="qno">27</span> Which detail does <b>NOT</b> support “elephants sense vibrations”?<span class="qopt inline" data-q="k22">A · They have nerve endings in their feet.</span><span class="qopt inline" data-q="k22" data-ok="">B · They flap their ears to cool down.</span><span class="qopt inline" data-q="k22">C · They react to vibrations in the ground.</span></div>
+    <div class="crow" data-qn="23"><span class="qno">28</span> Which word means “to feel or notice”?<span class="qopt inline" data-q="k23">A · rumble</span><span class="qopt inline" data-q="k23">B · hook</span><span class="qopt inline" data-q="k23" data-ok="">C · sense</span></div>
+    <div class="crow" data-qn="24"><span class="qno">29</span> “Bees ____ each other by dancing.”<span class="qopt inline" data-q="k24" data-ok="">A · communicate with</span><span class="qopt inline" data-q="k24">B · lean forward</span><span class="qopt inline" data-q="k24">C · use tools</span></div>
   </div></div>
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>

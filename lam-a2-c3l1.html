@@ -1,5 +1,150 @@
 <!DOCTYPE html>
 <html lang="en"><head><script>/* ==VA-DUPHONGGH-05-12== ban du phong GitHub: tieng -> kho tieng-1/tieng-2 */(function(){var T1="https://xuancongspk4d-cmd.github.io/tieng-1/",T2="https://xuancongspk4d-cmd.github.io/tieng-2/";function map(u){try{if(!u||typeof u!=="string")return u;var x=new URL(u,location.href),k=null;if(x.hostname==="audio.thaycong.com")k=x.pathname.slice(1);else if(x.origin===location.origin&&/^\/audio\//i.test(x.pathname))k=x.pathname.slice(7);if(k===null)return u;var d=decodeURIComponent(k);if(/^(USA1|USA2|USOC|assess)/i.test(d.split("/").pop()))return u;if(d.indexOf("/")<0)return T1+k+x.search;if(d.indexOf("luyen-noi/")===0)return "https://audio.thaycong.com/"+k;return T2+k+x.search;}catch(e){return u;}}window.__duPhongTieng=map;function boc(P){var d=Object.getOwnPropertyDescriptor(P,"src");if(d&&d.set)Object.defineProperty(P,"src",{get:d.get,set:function(v){d.set.call(this,map(v));},configurable:true});}boc(HTMLMediaElement.prototype);boc(HTMLSourceElement.prototype);var sa=Element.prototype.setAttribute;Element.prototype.setAttribute=function(n,v){if((this instanceof HTMLMediaElement||this instanceof HTMLSourceElement)&&String(n).toLowerCase()==="src")v=map(v);return sa.call(this,n,v);};var A=window.Audio;if(A){var N=function(s){return arguments.length?new A(map(s)):new A();};N.prototype=A.prototype;window.Audio=N;}var f=window.fetch;if(f)window.fetch=function(i,o){try{if(typeof i==="string")i=map(i);else if(i instanceof URL)i=map(String(i));else if(typeof Request!=="undefined"&&i instanceof Request){var m=map(i.url);if(m!==i.url)i=new Request(m,i);}}catch(_){}return f.call(this,i,o);};var xo=XMLHttpRequest.prototype.open;XMLHttpRequest.prototype.open=function(m,u){arguments[1]=map(u);return xo.apply(this,arguments);};function quet(){try{var e=document.querySelectorAll("audio[src],source[src],video[src]");for(var i=0;i<e.length;i++){var s=e[i].getAttribute("src"),m=map(s);if(m!==s)sa.call(e[i],"src",m);}}catch(_){}}var n=0,t=setInterval(function(){quet();if(++n>40)clearInterval(t);},500);document.addEventListener("DOMContentLoaded",quet);})();</script><meta name="robots" content="noindex,nofollow"><meta charset="utf-8"><!--VA-LAMNHE-25-09 · trang làm bài nhẹ — SINH TỪ trang học bằng sinh_lam_nhe.py, đừng sửa tay-->
+<script id="VA-HANGCHONOP-09-12">
+/* ==VA-HANGCHONOP-09-12== · HÀNG CHỜ NỘP BÀI KHI SUPABASE / MẠNG HỎNG (thầy 09/12: «làm thêm lớp đó cho khi supabase hỏng»).
+   Bọc window.fetch, CHỈ nhìn POST tới /rest/v1/submissions (bài làm). Gửi hỏng vì MẠNG (fetch ném lỗi) hoặc MÁY CHỦ 5xx / 408 / 429
+   → cất nguyên yêu cầu vào localStorage['hangChoNop'] + báo em «bài đã giữ trên máy, sẽ tự gửi lại».
+   KHÔNG đổi kết quả trả về: mã nộp vẫn nhận đúng lỗi như cũ (vẫn hiện nút nộp lại, sổ lỗi VA-SOLOI vẫn ghi).
+   Tự gửi lại: 4 giây sau khi mở trang · khi có mạng lại (online) · khi quay lại tab · mỗi 60 giây khi còn bài chờ.
+   2xx → xoá khỏi hàng · 4xx (409 trùng, 400 hồ sơ không còn…) → bỏ (gửi lại cũng vô ích) · mạng/5xx → giữ, thử sau. Quá 7 ngày → bỏ.
+   Chống trùng: cùng nội dung (body) chỉ giữ một bản; em bấm nộp lại mà lần ấy vào được → xoá bản đang chờ trùng nội dung.
+   Không giữ: BOARD-… (tín hiệu trên lớp), GAME-…, phiếu bình chọn (poll) — gửi muộn vô nghĩa.
+   Chèn ở VÙNG NGOÀI gói, ngay sau <head>, TRƯỚC mọi lớp bọc fetch khác → thấy body cuối cùng; gửi lại bằng fetch gốc. Nguồn: va_hangchonop.py */
+(function () {
+  var W = window;
+  if (W.__hangChoNop) return; W.__hangChoNop = 1;
+  var goc = W.fetch;
+  if (typeof goc !== 'function') return;
+  var KHOA = 'hangChoNop', TOI_DA = 40, HAN = 7 * 864e5, CO_BAN = 300000;
+  function doc() {
+    try { var a = JSON.parse(W.localStorage.getItem(KHOA) || '[]'); return Array.isArray(a) ? a : []; } catch (_) { return []; }
+  }
+  function luu(a) {
+    try {
+      if (!a.length) W.localStorage.removeItem(KHOA);
+      else W.localStorage.setItem(KHOA, JSON.stringify(a));
+      return true;
+    } catch (_) { return false; }
+  }
+  function laNop(u, o) {
+    try {
+      if (typeof u !== 'string' || !o || typeof o.body !== 'string') return false;
+      if (String(o.method || '').toUpperCase() !== 'POST') return false;
+      return /\/rest\/v1\/submissions(\?|$)/.test(u);
+    } catch (_) { return false; }
+  }
+  function nenGiu(body) {
+    try {
+      var g = JSON.parse(body); if (!g || typeof g !== 'object' || Array.isArray(g)) return false;
+      var ls = String(g.lesson || '');
+      if (/^(BOARD|GAME)-/.test(ls)) return false;
+      var it = g.items;
+      if (Array.isArray(it) && it[0] && (it[0].q === 'poll' || it[0].q === 'here')) return false;
+      return true;
+    } catch (_) { return false; }
+  }
+  function layDau(o) {
+    var h = {}, src = o.headers;
+    try {
+      if (src && typeof src.forEach === 'function' && !Array.isArray(src)) src.forEach(function (v, k) { h[k] = v; });
+      else if (Array.isArray(src)) src.forEach(function (p) { h[p[0]] = p[1]; });
+      else if (src) for (var k in src) if (Object.prototype.hasOwnProperty.call(src, k)) h[k] = src[k];
+    } catch (_) {}
+    return h;
+  }
+  function loiTam(st) { return st >= 500 || st === 408 || st === 429; }
+  var hop = null, hen = 0;
+  function bao(chu, mau) {
+    try {
+      var D = W.document; if (!D || !D.body) return;
+      if (!hop) {
+        hop = D.createElement('div'); hop.id = 'hangChoNopBao';
+        hop.style.cssText = 'position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:2147482000;max-width:92vw;'
+          + 'box-sizing:border-box;padding:12px 16px;border-radius:12px;font:600 15px/1.4 system-ui,sans-serif;'
+          + 'box-shadow:0 6px 24px rgba(0,0,0,.35);text-align:center;';
+        D.body.appendChild(hop);
+      }
+      hop.style.background = mau || '#7a4b00'; hop.style.color = '#fff'; hop.textContent = chu; hop.style.display = 'block';
+      clearTimeout(hen); hen = setTimeout(function () { if (hop) hop.style.display = 'none'; }, 9000);
+    } catch (_) {}
+  }
+  function giu(u, o) {
+    var a = doc(), b = o.body;
+    if (b.length > CO_BAN) return false;
+    for (var i = 0; i < a.length; i++) if (a[i].b === b) return true;
+    a.push({ luc: Date.now(), u: u, h: layDau(o), b: b, n: 0 });
+    while (a.length > TOI_DA) a.shift();
+    return luu(a);
+  }
+  function boTrung(b) {
+    var a = doc(), c = a.filter(function (x) { return x.b !== b; });
+    if (c.length !== a.length) luu(c);
+  }
+  var dangGui = false;
+  function guiLai() {
+    if (dangGui) return;
+    var a = doc(); if (!a.length) return;
+    var bay = Date.now();
+    a = a.filter(function (x) { return x && x.u && typeof x.b === 'string' && bay - (x.luc || 0) < HAN; });
+    luu(a);
+    var x = null;
+    for (var i = 0; i < a.length; i++) if (!a[i].dang || bay - a[i].dang > 30000) { x = a[i]; break; }
+    if (!x) return;
+    x.dang = bay; luu(a);
+    dangGui = true;
+    var xong = function (bo) {
+      dangGui = false;
+      var c = doc(), con = [];
+      for (var j = 0; j < c.length; j++) {
+        if (c[j].b === x.b) { if (!bo) { c[j].dang = 0; c[j].n = (c[j].n || 0) + 1; con.push(c[j]); } }
+        else con.push(c[j]);
+      }
+      luu(con);
+      if (bo === 'ok') {
+        if (!con.length) bao('✅ Đã gửi xong bài đang chờ lên máy chủ.', '#1f6b3a');
+        setTimeout(guiLai, 300);
+      }
+    };
+    try {
+      goc.call(W, x.u, { method: 'POST', headers: x.h, body: x.b }).then(function (r) {
+        var st = (r && r.status) || 0;
+        if (r && r.ok) xong('ok');
+        else if (st && !loiTam(st)) xong('bo');
+        else xong(false);
+      }, function () { xong(false); });
+    } catch (_) { xong(false); }
+  }
+  W.fetch = function (u, o) {
+    var nop = laNop(u, o);
+    var p = goc.apply(this, arguments);
+    if (!nop) return p;
+    var b = o.body;
+    return p.then(function (r) {
+      try {
+        if (r && r.ok) boTrung(b);
+        else if (r && loiTam(r.status) && nenGiu(b) && giu(u, o))
+          bao('📶 Máy chủ đang trục trặc — bài của em đã được GIỮ TRÊN MÁY và sẽ tự gửi lại. Đừng xoá dữ liệu trình duyệt nhé.');
+      } catch (_) {}
+      return r;
+    }, function (e) {
+      try {
+        if (nenGiu(b) && giu(u, o))
+          bao('📶 Mạng đang trục trặc — bài của em đã được GIỮ TRÊN MÁY và sẽ tự gửi lại khi có mạng.');
+      } catch (_) {}
+      throw e;
+    });
+  };
+  W.fetch.__daBocHangCho = 1;
+  W.__hangChoNopXem = function () { return doc(); };
+  W.__hangChoNopGui = guiLai;
+  try {
+    setTimeout(guiLai, 4000);
+    setInterval(function () { if (doc().length) guiLai(); }, 60000);
+    W.addEventListener('online', function () { setTimeout(guiLai, 1500); });
+    W.document.addEventListener('visibilitychange', function () { if (!W.document.hidden) setTimeout(guiLai, 1000); });
+  } catch (_) {}
+})();
+</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>A2 LS Ch3 L1 · Storytelling · làm bài</title>
 <style>
@@ -63,76 +208,34 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <h1>A2 LS Ch3 L1 · Storytelling</h1>
 <div class="vi">Trang này dùng khi trang học trên máy không mở được. Số câu giống hệt trang học. Làm xong phần nào bấm «📤 Nộp phần này» — biết điểm ngay.</div>
 <div id="vao"></div>
-<section class="phan" data-si="8" data-p="1">
-<div class="phead"><span class="pso">Phần 1/6</span> · ✍ Skill check · Five Ws &amp; time order · câu 1–4</div>
+<section class="phan" data-si="7" data-p="1">
+<div class="phead"><span class="pso">Phần 1/6</span> · ✍ Skill check · Five Ws &amp; time order · câu 1–3</div>
 <details class="hoc"><summary>📘 Học trước khi làm · Today&#x27;s plan</summary><div class="kick k-sky"><span class="dot"></span>Lesson 1 · Listening</div>
   <h2>Today’s plan · 60 minutes</h2>
-  <div class="vi">Năm chặng của buổi hôm nay.</div>
+  <div class="vi">Sáu chặng của buổi hôm nay.</div>
   <div class="road">
-    <div class="stop here">
-      <div class="ic">📖</div>
-      <div class="lb">Warm-up</div>
-      <div class="n">Poll · 5&nbsp;min</div>
-    </div>
-    <div class="stop">
-      <div class="ic">🗂</div>
-      <div class="lb">Vocab</div>
-      <div class="n">Eight words · 8&nbsp;min</div>
-    </div>
-    <div class="stop">
-      <div class="ic">🗺</div>
-      <div class="lb">Skill</div>
-      <div class="n">Five Ws &amp; time order · 8&nbsp;min</div>
-    </div>
-    <div class="stop">
-      <div class="ic">🎧</div>
-      <div class="lb">Listen</div>
-      <div class="n">The Boy Who Cried Wolf · 22&nbsp;min</div>
-    </div>
-    <div class="stop">
-      <div class="ic">🗣</div>
-      <div class="lb">Speak</div>
-      <div class="n">Retell + wrap-up · 17&nbsp;min</div>
-    </div>
-  </div></details><details class="hoc"><summary>📘 Học trước khi làm · Skill · The Five Ws</summary><div class="kick"><span class="dot"></span>Listening skill · step 1 of 2</div>
-  <h2>Listen for the <span class="glow">Five Ws</span> 🗺</h2>
-  <div class="sub">A <b>story map</b> is like a mind map — you use it to take notes and be sure you got every important point.</div>
-  <div class="vi">Story map là bản đồ ghi chú. Five Ws giúp em ghi lại các ý chính để kể lại câu chuyện.</div>
-  <div>
-    <div class="neoO">
-      <div>1 · Who</div>
-      <div>Who are the characters?</div></div>
-    <div class="neoO">
-      <div>2 · Where</div>
-      <div>Where does it take place?</div></div>
-    <div class="neoO">
-      <div>3 · When</div>
-      <div>When did it take place?</div></div>
-    <div class="neoO">
-      <div>4 · What</div>
-      <div>What is it about?</div></div>
-    <div class="neoO">
-      <div>5 · Why</div>
-      <div>Why did it happen?</div></div>
-    <div>
-      <div>💡 Vocabulary note</div>
-      <div><b>take place</b> = happen <span>· diễn ra</span></div></div>
-  </div></details><details class="hoc"><summary>📘 Học trước khi làm · Skill · Time-order words</summary><div class="kick"><span class="dot"></span>Listening skill · step 2 of 2</div>
-  <h2>Listen for <span class="glow">time-order</span> words ⏱</h2>
-  <div class="sub">Speakers use these to show what happened <b>first</b>, <b>next</b>, and <b>last</b>.</div>
-  <div class="vi">Từ chỉ thứ tự thời gian cho em biết việc nào xảy ra trước, việc nào sau.</div>
+    <div class="stop here"><div class="ic">📊</div><div class="lb">Start</div><div class="n">Poll · 5&nbsp;min</div></div>
+    <div class="stop"><div class="ic">🗂</div><div class="lb">Words</div><div class="n">8 words · 6&nbsp;min</div></div>
+    <div class="stop"><div class="ic">🗺</div><div class="lb">Skill</div><div class="n">Five Ws &amp; time words · 6&nbsp;min</div></div>
+    <div class="stop"><div class="ic">🎧</div><div class="lb">Listen</div><div class="n">The Boy Who Cried Wolf · 27&nbsp;min</div></div>
+    <div class="stop"><div class="ic">✍</div><div class="lb">Use it</div><div class="n">Retell the story · 8&nbsp;min</div></div>
+    <div class="stop"><div class="ic">🏁</div><div class="lb">Wrap-up</div><div class="n">Review + homework · 5&nbsp;min</div></div>
+  </div></details><details class="hoc"><summary>📘 Học trước khi làm · Skill · Time-order words</summary><div class="kick"><span class="dot"></span>Listening skill</div>
+  <h2>Listen for the <span class="glow">Five Ws</span> and time words ⏱</h2>
+  <div class="sub"><b>Who? Where? When? What? Why?</b></div>
+  <div class="vi">Five Ws giúp em ghi ý chính; từ chỉ thứ tự cho biết việc nào trước, việc nào sau.</div>
   <div>
     <div>
-      <div>1 · First</div>
-      <div>at first<br>in the beginning<br>to begin with</div></div>
+      <div>First</div>
+      <div>at first<br>in the beginning</div></div>
     <div>
-      <div>2 · Next</div>
-      <div>after · after that<br>later · soon after<br>then · years later</div></div>
+      <div>Next</div>
+      <div>then · later<br>soon after</div></div>
     <div>
-      <div>3 · Last</div>
-      <div>at last · at the end<br>finally · in the end<br>last of all</div></div>
+      <div>Last</div>
+      <div>finally<br>in the end</div></div>
   </div>
-  <div class="card"><div class="sub"><span>In the beginning,</span> there was a nice prince. <span>Then,</span> the prince went to look for the princess. <span>At last,</span> the prince found the princess.</div></div></details>
+  <div class="note">▶ Example</div><div class="goiY">In the beginning, there was a nice prince. Then, the prince went to look for the princess. In the end, the prince found the princess.</div></details>
 <div class="cham"><div class="kick k-sky"><span class="dot"></span>Game · story map and time order</div>
   <h2>Which time word? 🗺⏱</h2>
   <div class="vi">Chọn đáp án đúng. 🔑 chấm điểm.</div>
@@ -140,24 +243,22 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
     <div class="crow" data-qn="3"><span class="qno">1</span> Which phrase belongs in the <b>FIRST</b> group?<span class="qopt inline" data-q="sk313">after that</span><span class="qopt inline" data-q="sk313" data-ok="">at first</span><span class="qopt inline" data-q="sk313">finally</span></div>
     <div class="crow" data-qn="4"><span class="qno">2</span> Which phrase belongs in the <b>NEXT</b> group?<span class="qopt inline" data-q="sk314">in the beginning</span><span class="qopt inline" data-q="sk314" data-ok="">soon after</span><span class="qopt inline" data-q="sk314">in the end</span></div>
     <div class="crow" data-qn="5"><span class="qno">3</span> Which phrase belongs in the <b>LAST</b> group?<span class="qopt inline" data-q="sk315">to begin with</span><span class="qopt inline" data-q="sk315">later</span><span class="qopt inline" data-q="sk315" data-ok="">in the end</span></div>
-    <div class="crow" data-qn="6"><span class="qno">4</span> What is the main purpose of a story map? It helps you…<span class="qopt inline" data-q="sk316">speak faster</span><span class="qopt inline" data-q="sk316" data-ok="">take notes and get every important point</span><span class="qopt inline" data-q="sk316">learn new words</span></div>
-  </div></div>
+    </div></div>
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
-<section class="phan" data-si="10" data-p="2">
-<div class="phead"><span class="pso">Phần 2/6</span> · 🎧 Listen · check the events · câu 5–9</div>
+<section class="phan" data-si="9" data-p="2">
+<div class="phead"><span class="pso">Phần 2/6</span> · 🎧 Listen · check the events · câu 4–6</div>
 <details class="hoc"><summary>📘 Học trước khi làm · 🔮 Predict · the picture</summary><div class="kick k-coral"><span class="dot"></span>Before you listen · 🔮 think, then tell the class</div>
   <h2>What is happening here? 🔮</h2>
-  <div class="vi">Dùng từ mới vừa học để mô tả tranh, rồi đoán truyện dạy bài học gì.</div>
+  <div class="vi">Nhìn tranh, đoán chuyện gì sẽ xảy ra trong truyện.</div>
   <div class="sub">Think alone for 30 seconds. Your teacher will call 2–3 students.</div>
   <div class="note">📝 Notes for discussion · not graded</div>
   <div class="grid">
     <div class="grid">
-      <div class="card"><div class="sub">1 · Can you use the new vocabulary to describe the picture?</div></div>
-      <div class="card"><div class="sub">2 · What lesson do you think this story teaches?</div></div>
+      <div class="card"><div class="sub">What do you think will happen in the story?</div></div>
       <div class="card"><div class="big">🌏 Culture note</div>
-        <div class="sub">Nancy tells a version of this story from <b>Pakistan</b>. Similar versions are told in many cultures.</div></div>
+        <div class="sub">This version of the story comes from <b>Pakistan</b>. Similar versions are told in many cultures.</div></div>
     </div>
     <div class="card"></div>
   </div></details>
@@ -169,8 +270,8 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
         <div><div>Play the whole story</div><div class="lbl">Nancy tells a friend</div></div>
       </div>
       <div class="lws-player">
-        <audio controls preload="none" src="audio/USA2_OC_SB_aud_STY_CH3_01a_cham.mp3#t=0,192.78"></audio>
-        <div><div>Questions 5–9 · the part you need</div><div class="lbl">0:00 – 3:13 · not the whole recording</div></div>
+        <audio controls preload="none" src="audio/USA2_OC_SB_aud_STY_CH3_01a_cham.mp3#t=42.04,210.87"></audio>
+        <div><div>Questions 4–6 · the part you need</div><div class="lbl">0:42 – end · the story only</div></div>
       </div>
       <div class="lws-player">
       </div>
@@ -180,29 +281,21 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
       </div>
     </div>
     <div class="rws-right">
-      <div class="rhead">Questions 5–9</div>
+      <div class="rhead">Questions 4–6</div>
       <div class="rqs">
         <div class="qgroup">
-          <div class="qhead">Questions 5–9 · Choose the correct letter, A, B or C</div>
+          <div class="qhead">Questions 4–6 · Choose the correct letter, A, B or C</div>
           <span class="qrule">Choose <b>ONE</b> answer: <b>A</b>, <b>B</b> or <b>C</b></span>
           <div class="qvi-vi">👉 Nghe rồi chọn A, B hoặc C. 🔑 chấm điểm.</div>
-          <div class="qitem" data-qn="20" id="rq6" data-loi="14" data-loi-tay="1" data-cum="14:they needed their goats for their food and milk."><div class="qt"><span class="qno">5</span>Why did the people of the village need their goats?</div>
-            <div class="qopt" data-q="ev1">A · to sell at the market</div>
-            <div class="qopt" data-q="ev1">B · for their wool</div>
-            <div class="qopt" data-q="ev1" data-ok="">C · for food and milk</div></div>
-          <div class="qitem" data-qn="21" id="rq7" data-loi="15" data-loi-tay="1" data-cum="15:two men shot and killed it."><div class="qt"><span class="qno">6</span>What happened to the first wolf?</div>
-            <div class="qopt" data-q="ev2">A · It ran back up the mountain.</div>
-            <div class="qopt" data-q="ev2" data-ok="">B · Two men killed it.</div>
-            <div class="qopt" data-q="ev2">C · It dragged a boy away.</div></div>
-          <div class="qitem" data-qn="22" id="rq8" data-loi="19" data-loi-tay="1" data-cum="19:he would scream and shout that a wolf was attacking them."><div class="qt"><span class="qno">7</span>What trick did Asif play?</div>
+          <div class="qitem" data-qn="150" id="rq150" data-loi="11" data-loi-tay="1" data-cum="11:Asif and his father took care of a herd of goats."><div class="qt"><span class="qno">4</span>Who is Asif?</div>
+            <div class="qopt" data-q="ev0" data-ok="">A · a boy who takes care of goats</div>
+            <div class="qopt" data-q="ev0">B · a man who hunts wolves</div>
+            <div class="qopt" data-q="ev0">C · a village teacher</div></div>
+          <div class="qitem" data-qn="22" id="rq8" data-loi="19" data-loi-tay="1" data-cum="19:he would scream and shout that a wolf was attacking them."><div class="qt"><span class="qno">5</span>What trick did Asif play?</div>
             <div class="qopt" data-q="ev3">A · He hid all the goats.</div>
             <div class="qopt" data-q="ev3">B · He let the goats run away.</div>
             <div class="qopt" data-q="ev3" data-ok="">C · He called for help when there was no wolf.</div></div>
-          <div class="qitem" data-qn="23" id="rq9" data-loi="24" data-loi-tay="1" data-cum="24:The people were very angry that the boys played a trick."><div class="qt"><span class="qno">8</span>How did the villagers feel after the first trick?</div>
-            <div class="qopt" data-q="ev4" data-ok="">A · angry</div>
-            <div class="qopt" data-q="ev4">B · happy</div>
-            <div class="qopt" data-q="ev4">C · scared</div></div>
-          <div class="qitem" data-qn="24" id="rq10" data-loi="35" data-loi-tay="1" data-cum="35:the rest of the villagers joined them and rescued Asif’s cousin."><div class="qt"><span class="qno">9</span>What happened to Asif’s cousin at the end?</div>
+          <div class="qitem" data-qn="24" id="rq10" data-loi="35" data-loi-tay="1" data-cum="35:the rest of the villagers joined them and rescued Asif’s cousin."><div class="qt"><span class="qno">6</span>What happened to Asif’s cousin at the end?</div>
             <div class="qopt" data-q="ev5">A · The wolf killed him.</div>
             <div class="qopt" data-q="ev5" data-ok="">B · The villagers rescued him.</div>
             <div class="qopt" data-q="ev5">C · He ran home alone.</div></div>
@@ -213,8 +306,8 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
-<section class="phan" data-si="11" data-p="3">
-<div class="phead"><span class="pso">Phần 3/6</span> · 🗺 Story map · the Five Ws · câu 10–15</div>
+<section class="phan" data-si="10" data-p="3">
+<div class="phead"><span class="pso">Phần 3/6</span> · 🗺 Story map · the Five Ws · câu 7–12</div>
 
 <div class="cham"><div class="rws-body">
     <div class="rws-left">
@@ -224,29 +317,33 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
         <div><div>Play the whole story</div><div class="lbl">Nancy tells a friend</div></div>
       </div>
       <div class="lws-player">
-        <audio controls preload="none" src="audio/USA2_OC_SB_aud_STY_CH3_01a_cham.mp3#t=42.04,210.87"></audio>
-        <div><div>Questions 10–15 · the part you need</div><div class="lbl">0:42 – end · includes the last line</div></div>
+        <audio controls preload="none" src="audio/USA2_OC_SB_aud_STY_CH3_01a_cham.mp3#t=42.04,147.90"></audio>
+        <div><div>Part 1 · Questions 7–10</div><div class="lbl">0:42 – 2:28</div></div>
+      </div>
+      <div class="lws-player">
+        <audio controls preload="none" src="audio/USA2_OC_SB_aud_STY_CH3_01a_cham.mp3#t=147.90,210.87"></audio>
+        <div><div>Part 2 · Questions 11–12</div><div class="lbl">2:28 – end</div></div>
       </div>
       <div class="lws-player">
       </div>
       <div class="rtext">
-        <p class="rp" data-p="1"><span class="pn">💡</span><span><span class="rs">Listen again. After each section, complete the story map.</span> <span class="rs">Where and who are done for you.</span></span></p>
+        <p class="rp" data-p="1"><span class="pn">💡</span><span><span class="rs">Listen again in two parts. Complete the story map.</span> <span class="rs">Where and who are done for you.</span></span></p>
       </div>
     </div>
     <div class="rws-right">
-      <div class="rhead">Questions 10–15</div>
+      <div class="rhead">Questions 7–12</div>
       <div class="rqs">
         <div class="qgroup">
-          <div class="qhead">Questions 10–15 · Complete the story map</div>
-          <span class="qrule">Write <b>ONE WORD ONLY</b> for each answer</span>
-          <div class="qvi-vi">👉 Điền MỘT từ vào mỗi chỗ trống. Chú ý chính tả.</div>
+          <div class="qhead">Questions 7–12 · Complete the story map</div>
+          <span class="qrule">Write <b>ONE WORD OR A NUMBER</b> for each answer</span>
+          <div class="qvi-vi">👉 Điền MỘT từ hoặc MỘT số vào mỗi chỗ trống. Chú ý chính tả.</div>
           <div class="sub">📌 <b>Where?</b> a village in Pakistan · <b>Who?</b> Asif, his father and his cousin <i>(done for you)</i></div>
-          <div class="qitem" data-qn="26" id="rq12" data-loi="10" data-loi-tay="1" data-cum="10:over hundreds of years ago" data-cum-t="42.21-47.54"><div class="qline"><span class="qno">10</span><b>When?</b> <input class="gap" data-a="hundreds" placeholder="word"> of years ago.</div></div>
-          <div class="qitem" data-qn="27" id="rq13" data-loi="13" data-loi-tay="1" data-cum="13:a wolf attacked a neighbor’s goats" data-cum-t="59.67-64.11"><div class="qline"><span class="qno">11</span><b>What?</b> One night, the wolf attacked the goats of a <input class="gap" data-a="neighbour|neighbor" placeholder="word">.</div></div>
-          <div class="qitem" data-qn="28" id="rq14" data-loi="17" data-loi-tay="1" data-cum="17:Asif got bored" data-cum-t="81.07-88.39"><div class="qline"><span class="qno">12</span><b>What?</b> Asif played a trick because he was <input class="gap" data-a="bored" placeholder="word">.</div></div>
-          <div class="qitem" data-qn="29" id="rq15" data-loi="22" data-loi-tay="1" data-cum="22:hiding behind a rock" data-cum-t="118.91-124.83"><div class="qline"><span class="qno">13</span><b>What?</b> His cousin hid behind a <input class="gap" data-a="rock" placeholder="word">.</div></div>
-          <div class="qitem" data-qn="30" id="rq16" data-loi="28" data-loi-tay="1" data-cum="28:a few months later" data-cum-t="148.2-161.78"><div class="qline"><span class="qno">14</span><b>What?</b> The real wolf came a few <input class="gap" data-a="months" placeholder="word"> later.</div></div>
-          <div class="qitem" data-qn="31" id="rq17" data-loi="36" data-loi-tay="1" data-cum="36:because he lied to them before" data-cum-t="194.11-202.89"><div class="qline"><span class="qno">15</span><b>Why?</b> People did not believe Asif because he <input class="gap" data-a="lied" placeholder="word"> to them before.</div></div>
+          <div class="qitem" data-qn="26" id="rq12" data-loi="10" data-loi-tay="1" data-cum="10:over hundreds of years ago" data-cum-t="42.21-47.54"><div class="qline"><span class="qno">7</span><b>When?</b> <input class="gap" data-a="hundreds" placeholder="word"> of years ago.</div></div>
+          <div class="qitem" data-qn="27" id="rq13" data-loi="13" data-loi-tay="1" data-cum="13:a wolf attacked a neighbor’s goats" data-cum-t="59.67-64.11"><div class="qline"><span class="qno">8</span><b>What?</b> One night, a wolf attacked a <input class="gap" data-a="neighbour|neighbor" placeholder="word">’s goats.</div></div>
+          <div class="qitem" data-qn="28" id="rq14" data-loi="17" data-loi-tay="1" data-cum="17:Asif got bored" data-cum-t="81.07-88.39"><div class="qline"><span class="qno">9</span><b>What?</b> Asif played a trick because he was <input class="gap" data-a="bored" placeholder="word">.</div></div>
+          <div class="qitem" data-qn="29" id="rq15" data-loi="22" data-loi-tay="1" data-cum="22:hiding behind a rock" data-cum-t="118.91-124.83"><div class="qline"><span class="qno">10</span><b>What?</b> His cousin hid behind a <input class="gap" data-a="rock" placeholder="word">.</div></div>
+          <div class="qitem" data-qn="30" id="rq16" data-loi="28" data-loi-tay="1" data-cum="28:a few months later" data-cum-t="148.2-161.78"><div class="qline"><span class="qno">11</span><b>What?</b> The real wolf came a few <input class="gap" data-a="months" placeholder="word"> later.</div></div>
+          <div class="qitem" data-qn="31" id="rq17" data-loi="36" data-loi-tay="1" data-cum="36:because he lied to them before" data-cum-t="194.11-202.89"><div class="qline"><span class="qno">12</span><b>Why?</b> People did not believe Asif because he <input class="gap" data-a="lied" placeholder="word"> to them before.</div></div>
         </div>
       </div>
     </div>
@@ -254,113 +351,48 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
-<section class="phan" data-si="20" data-p="4" id="extra">
-<div class="phead"><span class="pso">Phần 4/6 · EXTRA</span> · 🔢 Order the events · câu 21–26</div>
-<details class="hoc"><summary>📘 Học trước khi làm · Mẫu câu · cụm nói sẵn</summary><div>
-    <div data-buoc-toi="13">1 · model</div>
-    <div data-buoc-toi="14">2 · prepare · 3 min</div>
-    <div data-buoc-toi="15">3 · retell it · your turn</div>
-    <div data-buoc-toi="16">4 · feedback</div>
-  </div>
-  <div class="vaNoiNv"><div class="sub">🎯 Retell The Boy Who Cried Wolf in five sentences.</div><div class="vi">🎯 Kể lại truyện The Boy Who Cried Wolf bằng năm câu.</div></div>
-  <h2>Listen to a model retelling 🗣</h2>
-  <div class="sub vaNoiDan">Listen to the model and notice the five time-order expressions; then prepare your own retelling.</div>
-  <div class="vi">Nghe mẫu, chú ý năm cụm chỉ thứ tự; sau đó chuẩn bị lời kể của em.</div>
-  <div class="card"><div class="sub">
-    <span>In the beginning,</span> a boy named Asif took care of a herd of goats in a village.<br>
-    <span>Soon after,</span> a wolf attacked the goats, and two men killed it.<br>
-    <span>Then,</span> Asif got bored and shouted “Wolf!” as a joke.<br>
-    <span>Later,</span> a real wolf came and dragged his cousin away.<br>
-    <span>In the end,</span> the villagers rescued his cousin, and Asif learned not to tell lies. <audio controls preload="none" src="audio/A2_LS_C3L1_model_v4.mp3"></audio>
-  </div></div></details><details class="hoc"><summary>📘 Học trước khi làm · Chuẩn bị ý của em</summary><div>
-    <div data-buoc-toi="13">1 · model ✓</div>
-    <div data-buoc-toi="14">2 · prepare · 3 min</div>
-    <div data-buoc-toi="15">3 · retell it · your turn</div>
-    <div data-buoc-toi="16">4 · feedback</div>
-  </div>
-  <div class="vaNoiNv"><div class="sub">🎯 Retell The Boy Who Cried Wolf in five sentences.</div><div class="vi">🎯 Kể lại truyện The Boy Who Cried Wolf bằng năm câu.</div></div>
-  <h2>Write your retelling of «The Boy Who Cried Wolf» 📝</h2>
-  <div class="sub vaNoiDan">Use three minutes to write five sentences from your story map; then practice in your own words.</div>
-  <div class="vi">Dùng sơ đồ viết năm câu trong 3 phút; rồi tự tập kể bằng lời của em, không chép nguyên mẫu.</div>
-  <div class="note">📝 Notes for discussion · not graded</div>
+<section class="phan" data-si="16" data-p="4" id="extra">
+<div class="phead"><span class="pso">Phần 4/6 · EXTRA</span> · 🎧 Dictation · Round 1 · câu 13–17</div>
+<details class="hoc"><summary>📘 Học trước khi làm · ✍ Use what you heard</summary><div class="kick k-amber"><span class="dot"></span>✍ Use what you heard · not graded</div>
+  <h2>Retell the story 🐺</h2>
+  <div class="sub"><b>Think for 1 minute. Retell the story in three sentences.</b></div>
+  <div class="vi">Dùng story map. Kể lại truyện bằng ba câu — em khá thêm câu «Later».</div>
+  <div class="note"><div class="big">In the beginning, ___.</div><div class="big">Then, ___.</div><div class="big">(Optional: Later, ___.)</div><div class="big">In the end, Asif learned that ___.</div></div>
+  <div class="note">💡 Help</div><div class="goiY">a boy named Asif took care of goats · Asif shouted “Wolf!” as a joke · a real wolf came · if you tell lies, people won’t believe you</div>
+  <div class="note">📖 Model</div><div class="goiY">In the beginning, a boy named Asif took care of a herd of goats in a village. Then, Asif got bored and shouted “Wolf!” as a joke. Later, a real wolf came and dragged his cousin away. In the end, Asif learned that if you tell lies, people won’t believe you.</div></details>
+<div class="cham"><div class="kick k-sky"><span class="dot"></span>🎮 Game · Dictation</div><div class="vgHang"></div>
+  <h2>Listen twice and fill the gap 🎧</h2>
+<div class="vi">Nghe rồi điền từng ô. Không phân biệt chữ hoa, chữ thường.</div>
+  <div class="dictBar"><span class="dictSo">Next: 1/5</span><span class="dictDem"></span></div>
+  <div class="dictGhi">📌 Bắt buộc ở nhà (5 câu · 1 từ) — Bấm ▶ ở từng câu để nghe lại thoải mái, không giới hạn thời gian.</div>
   <div class="grid">
-    <div class="card"><div class="sub"><b>In the beginning,</b> …</div></div>
-    <div class="card"><div class="sub"><b>Soon after,</b> …</div></div>
-    <div class="card"><div class="sub"><b>Then,</b> …</div></div>
-    <div class="card"><div class="sub"><b>Later,</b> …</div></div>
-    <div class="card"><div class="sub"><b>In the end,</b> …</div></div>
-  </div></details><details class="hoc"><summary>📘 Học trước khi làm · 🗣 Retell the story · your turn</summary><div>
-    <div data-buoc-toi="13">1 · model ✓</div>
-    <div data-buoc-toi="14">2 · prepare · 3 min ✓</div>
-    <div data-buoc-toi="15">3 · retell it · your turn</div>
-    <div data-buoc-toi="16">4 · feedback</div>
-  </div>
-  <div class="vaNoiNv"><div class="sub">🎯 Retell The Boy Who Cried Wolf in five sentences.</div><div class="vi">🎯 Kể lại truyện The Boy Who Cried Wolf bằng năm câu.</div></div>
-  <h2>Retell «The Boy Who Cried Wolf» · your turn 🗣</h2>
-  <div class="sub vaNoiDan">Practice alone for one minute; 2–3 students retell. Listeners note time words and the lesson for feedback.</div>
-  <div class="vi">Tự tập một phút; 2–3 em kể. Khi nghe bạn, ghi từ chỉ thứ tự và bài học để nhận xét.</div>
-  <div class="note">📝 Notes for discussion · not graded</div>
-  <div>
-    <div><div>in the beginning</div></div>
-    <div><div>soon after</div></div>
-    <div><div>then</div></div>
-    <div><div>later</div></div>
-    <div><div>in the end</div></div>
-  </div>
-  <div class="grid">
-    <div class="card"><div class="sub">⏱ Time-order words I heard</div></div>
-    <div class="card"><div class="sub">💡 The lesson you heard</div></div>
-  </div></details><details class="hoc"><summary>📘 Học trước khi làm · Nghe bạn &amp; nhận xét</summary><div>
-    <div data-buoc-toi="13">1 · model ✓</div>
-    <div data-buoc-toi="14">2 · prepare · 3 min ✓</div>
-    <div data-buoc-toi="15">3 · retell it ✓</div>
-    <div data-buoc-toi="16">4 · feedback</div>
-  </div>
-  <div class="vaNoiNv"><div class="sub">🎯 Retell The Boy Who Cried Wolf in five sentences.</div><div class="vi">🎯 Kể lại truyện The Boy Who Cried Wolf bằng năm câu.</div></div>
-  <h2>Did the story map help? 🤔</h2>
-  <div class="sub vaNoiDan">Think about all three questions for 30 seconds; then answer the teacher’s chosen question out loud and give one reason.</div>
-  <div class="vi">Nghĩ cả ba câu hỏi trong 30 giây; thầy chọn một câu và gọi 2–3 em trả lời ngắn.</div>
-  <div class="note">📝 Notes for discussion · not graded</div>
-  <div class="grid">
-    <div class="card"><div class="big">1 · Did your story map help you remember the main things?</div></div>
-    <div class="card"><div class="big">2 · Did the time-order words help you put the events in order?</div></div>
-    <div class="card"><div class="big">3 · Whose retelling was <b>easiest to follow</b>? Why?</div></div>
-  </div>
-  <div class="bigq">💬 <i>Feedback for a classmate</i><span class="vi"> (nhận xét bạn vừa kể)</span>: I could follow <b>___’s</b> story because <b>___</b>. For example, I heard “<b>___</b>.”</div></details>
+    <div class="crow dictRow" data-qn="120" data-dt-a="76.73" data-dt-b="80.14" data-tu="76.89:77.15,77.22:77.52,78.26:78.41,78.52:78.67,78.72:79.02,79.09:79.33,79.39:79.87"><span class="dictDau"><span class="qno">13</span><audio controls preload="none" src="audio/USA2_OC_SB_aud_STY_CH3_01a_cham.mp3#t=76.73,80.14"></audio></span>After that, no one worried about <input class="gap" data-a="wolves" placeholder="1 word">.</div>
+    <div class="crow dictRow" data-qn="121" data-dt-a="88.23" data-dt-b="92.66" data-tu="88.39:88.54,88.63:88.98,89.04:89.20,89.26:89.48,89.54:89.61,89.76:90.17,90.24:90.33,90.37:90.48,90.57:90.89,90.98:91.07,91.13:91.24,91.28:91.70,91.76:91.91,92.02:92.39"><span class="dictDau"><span class="qno">14</span><audio controls preload="none" src="audio/USA2_OC_SB_aud_STY_CH3_01a_cham.mp3#t=88.23,92.66"></audio></span>He wanted to play a trick on the people of the village for <input class="gap" data-a="fun" placeholder="1 word">.</div>
+    <div class="crow dictRow" data-qn="122" data-dt-a="140.03" data-dt-b="142.95" data-tu="140.19:140.65,140.72:140.91,141.13:141.63,141.70:141.76,141.83:141.89,141.93:142.67"><span class="dictDau"><span class="qno">15</span><audio controls preload="none" src="audio/USA2_OC_SB_aud_STY_CH3_01a_cham.mp3#t=140.03,142.95"></audio></span>Asif just laughed at the <input class="gap" data-a="villagers" placeholder="1 word">.</div>
+    <div class="crow dictRow" data-qn="123" data-dt-a="143.49" data-dt-b="147.16" data-tu="143.65:143.87,143.93:144.41,144.46:144.65,144.74:145.09,145.17:145.63,145.70:145.98,146.04:146.20,146.26:146.89"><span class="dictDau"><span class="qno">16</span><audio controls preload="none" src="audio/USA2_OC_SB_aud_STY_CH3_01a_cham.mp3#t=143.49,147.16"></audio></span>His parents were very upset about his <input class="gap" data-a="behavior|behaviour" placeholder="1 word">.</div>
+    <div class="crow dictRow" data-qn="124" data-dt-a="161.62" data-dt-b="164.29" data-tu="161.78:162.30,162.37:162.89,162.98:163.35,163.41:163.57,163.65:164.02"><span class="dictDau"><span class="qno">17</span><audio controls preload="none" src="audio/USA2_OC_SB_aud_STY_CH3_01a_cham.mp3#t=161.62,164.29"></audio></span>Asif began yelling for <input class="gap" data-a="help" placeholder="1 word">.</div>
+  </div></div>
+<div class="ket"></div>
+<div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
+</section>
+<section class="phan" data-si="17" data-p="5">
+<div class="phead"><span class="pso">Phần 5/6 · EXTRA</span> · 🔢 Order the events · câu 18–22</div>
+
 <div class="cham"><div class="kick k-sky"><span class="dot"></span>Game 2 · what happened first?</div>
   <h2>Put the events in order 🔢</h2>
   <div class="sub">Choose the next event in the story at each step. Use each event only once.</div><div class="vi">Xếp cả chuỗi theo đúng truyện; mỗi sự việc chỉ dùng một lần. Sau khi chấm, kể lại cả chuỗi bằng từ chỉ thứ tự. 🔑 chấm điểm.</div>
   <div class="grid">
-    <div class="crow tight" data-qn="32"><span class="qno">21</span> <b>First,</b> …<span class="qopt inline" data-q="o1">Two men killed a wolf.</span><span class="qopt inline" data-q="o1" data-ok="">A wolf attacked a goat.</span><span class="qopt inline" data-q="o1">Asif’s cousin hid behind a rock.</span></div>
-    <div class="crow tight" data-qn="33"><span class="qno">22</span> <b>Soon after,</b> …<span class="qopt inline" data-q="o2">Asif yelled for help when a wolf attacked his cousin.</span><span class="qopt inline" data-q="o2">The events taught Asif not to tell lies.</span><span class="qopt inline" data-q="o2" data-ok="">Two men killed a wolf.</span></div>
-    <div class="crow tight" data-qn="34"><span class="qno">23</span> <b>Then,</b> …<span class="qopt inline" data-q="o3" data-ok="">Asif and his cousin played a trick on the village.</span><span class="qopt inline" data-q="o3">A wolf attacked a goat.</span><span class="qopt inline" data-q="o3">Two men killed a wolf.</span></div>
-    <div class="crow tight" data-qn="35"><span class="qno">24</span> <b>After that,</b> …<span class="qopt inline" data-q="o4">The events taught Asif not to tell lies.</span><span class="qopt inline" data-q="o4">A wolf attacked a goat.</span><span class="qopt inline" data-q="o4" data-ok="">Asif’s cousin hid behind a rock.</span></div>
-    <div class="crow tight" data-qn="36"><span class="qno">25</span> <b>Later,</b> …<span class="qopt inline" data-q="o5">Two men killed a wolf.</span><span class="qopt inline" data-q="o5" data-ok="">Asif yelled for help when a wolf attacked his cousin.</span><span class="qopt inline" data-q="o5">Asif’s cousin hid behind a rock.</span></div>
-    <div class="crow tight" data-qn="37"><span class="qno">26</span> <b>In the end,</b> …<span class="qopt inline" data-q="o6" data-ok="">The events taught Asif not to tell lies.</span><span class="qopt inline" data-q="o6">A wolf attacked a goat.</span><span class="qopt inline" data-q="o6">Asif and his cousin played a trick on the village.</span></div>
+    <div class="crow tight" data-qn="32"><span class="qno">18</span> <b>First,</b> …<span class="qopt inline" data-q="o1">Asif and his cousin played a trick on the village.</span><span class="qopt inline" data-q="o1" data-ok="">A wolf attacked a goat.</span><span class="qopt inline" data-q="o1">Asif’s cousin hid behind a rock.</span></div>
+    <div class="crow tight" data-qn="34"><span class="qno">19</span> <b>Then,</b> …<span class="qopt inline" data-q="o3" data-ok="">Asif and his cousin played a trick on the village.</span><span class="qopt inline" data-q="o3">A wolf attacked a goat.</span><span class="qopt inline" data-q="o3">Asif yelled for help when a wolf attacked his cousin.</span></div>
+    <div class="crow tight" data-qn="35"><span class="qno">20</span> <b>After that,</b> …<span class="qopt inline" data-q="o4">The events taught Asif not to tell lies.</span><span class="qopt inline" data-q="o4">A wolf attacked a goat.</span><span class="qopt inline" data-q="o4" data-ok="">Asif’s cousin hid behind a rock.</span></div>
+    <div class="crow tight" data-qn="36"><span class="qno">21</span> <b>Later,</b> …<span class="qopt inline" data-q="o5">The events taught Asif not to tell lies.</span><span class="qopt inline" data-q="o5" data-ok="">Asif yelled for help when a wolf attacked his cousin.</span><span class="qopt inline" data-q="o5">Asif’s cousin hid behind a rock.</span></div>
+    <div class="crow tight" data-qn="37"><span class="qno">22</span> <b>In the end,</b> …<span class="qopt inline" data-q="o6" data-ok="">The events taught Asif not to tell lies.</span><span class="qopt inline" data-q="o6">A wolf attacked a goat.</span><span class="qopt inline" data-q="o6">Asif and his cousin played a trick on the village.</span></div>
   </div></div>
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
-<section class="phan" data-si="21" data-p="5">
-<div class="phead"><span class="pso">Phần 5/6 · EXTRA</span> · 🎧 Dictation · Round 1 · câu 16–20</div>
-
-<div class="cham"><div class="kick k-sky"><span class="dot"></span>🎮 End-of-lesson game · Dictation</div><div class="vgHang"></div>
-  <h2>Listen twice and fill the gap 🎧</h2>
-<div class="vi">Nghe câu 2 lần, rồi điền 1 từ còn thiếu trước khi hết giờ ⏱. Không phân biệt chữ hoa, chữ thường.</div>
-  <div class="dictBar"><span class="dictSo">Next: 1/5</span><span class="dictDem"></span></div>
-  <div class="dictGhi">📌 Bắt buộc ở nhà (5 câu · 1 từ) — Bấm ▶ ×2 để nghe lại thoải mái, không giới hạn thời gian.</div>
-  <div class="grid">
-    <div class="crow dictRow" data-qn="120" data-dt-a="42.21" data-dt-b="47.54" data-tu="42.37:42.61,42.65:43.04,43.11:43.22,43.26:43.52,43.57:43.89,44.52:44.61,44.67:44.93,45.02:45.35,45.43:46.04,46.13:46.39,46.43:46.52,46.59:46.63,46.70:47.22"><span class="dictDau"><span class="qno">16</span></span>Over hundreds of years ago, a boy named Asif lived in a <input class="gap" data-a="village" placeholder="1 word">.</div>
-    <div class="crow dictRow" data-qn="121" data-dt-a="47.99" data-dt-b="51.74" data-tu="48.15:48.59,48.65:48.76,48.80:49.02,49.11:49.54,49.61:49.80,49.89:50.13,50.20:50.28,50.35:50.39,50.46:50.65,50.70:50.85,50.91:51.41"><span class="dictDau"><span class="qno">17</span></span>Asif and his father took care of a <input class="gap" data-a="herd" placeholder="1 word"> of goats.</div>
-    <div class="crow dictRow" data-qn="122" data-dt-a="59.51" data-dt-b="63.52" data-tu="59.67:59.80,59.87:60.15,60.80:60.93,61.02:61.41,61.52:62.00,62.07:62.11,62.17:62.63,62.70:63.20"><span class="dictDau"><span class="qno">18</span></span>One night a <input class="gap" data-a="wolf" placeholder="1 word"> attacked a neighbor’s goats.</div>
-    <div class="crow dictRow" data-qn="123" data-dt-a="118.75" data-dt-b="124.26" data-tu="118.91:119.22,119.28:119.35,119.43:119.61,119.67:120.15,120.80:121.00,121.11:121.41,121.46:121.65,121.72:122.17,122.28:122.78,122.85:123.28,123.35:123.43,123.52:123.93"><span class="dictDau"><span class="qno">19</span></span>After a few minutes, they found his <input class="gap" data-a="cousin" placeholder="1 word"> hiding behind a rock.</div>
-    <div class="crow dictRow" data-qn="124" data-dt-a="182.64" data-dt-b="185.70" data-tu="182.80:182.93,183.00:183.35,183.39:183.52,183.59:184.07,184.11:184.28,184.37:184.67,184.72:184.83,184.93:185.37"><span class="dictDau"><span class="qno">20</span></span>He learned that Asif was telling the <input class="gap" data-a="truth" placeholder="1 word">.</div>
-  </div></div>
-<div class="ket"></div>
-<div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
-</section>
-<section class="phan" data-si="22" data-p="6">
-<div class="phead"><span class="pso">Phần 6/6 · EXTRA</span> · 🎧 Dictation · Round 2 · câu 27–31</div>
+<section class="phan" data-si="18" data-p="6">
+<div class="phead"><span class="pso">Phần 6/6 · EXTRA</span> · 🎧 Dictation · Round 2 · câu 23–27</div>
 
 <div class="cham"><div class="kick k-sky"><span class="dot"></span>🎮 End-of-lesson game · Dictation</div><div class="vgHang"></div>
   <h2>Listen twice and fill the gap 🎧</h2>
@@ -368,18 +400,18 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
   <div class="dictBar"><span class="dictSo">Next: 1/5</span><span class="dictDem"></span></div>
   <div class="dictGhi">⭐ Tự chọn ở nhà (5 câu) — Thử thách thêm để luyện nghe, không giới hạn thời gian.</div>
   <div class="grid">
-    <div class="crow dictRow" data-qn="125" data-dt-a="9.88" data-dt-b="16.50" data-tu="10.04:10.17,10.28:10.65,10.72:11.00,11.11:12.07,12.13:12.26,12.33:12.80,13.41:13.59,13.70:14.41,14.48:14.59,14.65:14.78,14.85:15.11,15.20:15.41,15.46:15.52,15.59:15.63,15.70:16.17"><span class="dictDau"><span class="qno">27</span></span>We <input class="gap" data-a="study" placeholder="1 word"> human societies and culture, and storytelling is a big part of a culture.</div>
-    <div class="crow dictRow" data-qn="126" data-dt-a="71.27" data-dt-b="76.07" data-tu="71.43:71.54,71.61:71.87,71.93:72.37,72.43:72.91,73.61:73.76,73.89:74.11,74.20:74.52,74.63:74.93,74.98:75.13,75.20:75.46,75.54:75.74"><span class="dictDau"><span class="qno">28</span></span>The wolf <input class="gap" data-a="attacked" placeholder="1 word"> again, but two men shot and killed it.</div>
-    <div class="crow dictRow" data-qn="127" data-dt-a="111.62" data-dt-b="118.00" data-tu="111.78:111.89,111.96:112.26,112.33:112.39,112.43:112.54,112.59:113.00,113.11:113.52,113.57:113.70,113.74:113.89,113.96:114.63,114.67:115.00,115.04:115.17,115.24:115.83,115.87:116.00,116.04:116.15,116.22:116.48,116.52:116.67,116.74:117.02,117.07:117.20,117.26:117.67"><span class="dictDau"><span class="qno">29</span></span>The people of the village <input class="gap" data-a="searched" placeholder="1 word"> for his cousin because they believed that the wolf had taken him away.</div>
-    <div class="crow dictRow" data-qn="128" data-dt-a="143.49" data-dt-b="147.22" data-tu="143.65:143.87,143.93:144.41,144.46:144.65,144.74:145.09,145.17:145.63,145.70:145.98,146.04:146.20,146.26:146.89"><span class="dictDau"><span class="qno">30</span></span>His parents were very <input class="gap" data-a="upset" placeholder="1 word"> about his behavior.</div>
-    <div class="crow dictRow" data-qn="129" data-dt-a="193.95" data-dt-b="201.87" data-tu="194.11:194.50,195.20:195.30,195.39:195.87,195.93:196.43,196.52:196.85,196.93:197.57,197.61:197.74,197.78:197.93,197.98:198.15,198.24:198.52,198.57:199.02,199.07:199.43,199.48:199.78,199.85:200.02,200.11:200.43,200.50:200.61,200.65:200.83,200.87:201.54"><span class="dictDau"><span class="qno">31</span></span>Later, the village people told Asif that they did not believe him because he <input class="gap" data-a="lied" placeholder="1 word"> to them before.</div>
+    <div class="crow dictRow" data-qn="125" data-dt-a="178.68" data-dt-b="181.88" data-tu="178.85:179.41,179.70:179.85,179.91:180.46,180.57:180.85,180.91:181.00,181.07:181.61"><span class="dictDau"><span class="qno">23</span><audio controls preload="none" src="audio/USA2_OC_SB_aud_STY_CH3_01a_cham.mp3#t=178.68,181.88"></audio></span>Finally, one villager <input class="gap" data-a="checked" placeholder="1 word"> on Asif.</div>
+    <div class="crow dictRow" data-qn="126" data-dt-a="171.23" data-dt-b="173.97" data-tu="171.39:171.54,171.63:171.87,171.91:172.11,172.17:172.48,172.54:172.70,172.80:173.11,173.20:173.70"><span class="dictDau"><span class="qno">24</span><audio controls preload="none" src="audio/USA2_OC_SB_aud_STY_CH3_01a_cham.mp3#t=171.23,173.97"></audio></span>They said they wouldn't be <input class="gap" data-a="tricked" placeholder="1 word"> again.</div>
+    <div class="crow dictRow" data-qn="127" data-dt-a="71.27" data-dt-b="76.01" data-tu="71.43:71.54,71.61:71.87,71.93:72.37,72.43:72.91,73.61:73.76,73.89:74.11,74.20:74.52,74.63:74.93,74.98:75.13,75.20:75.46,75.54:75.74"><span class="dictDau"><span class="qno">25</span><audio controls preload="none" src="audio/USA2_OC_SB_aud_STY_CH3_01a_cham.mp3#t=71.27,76.01"></audio></span>The wolf <input class="gap" data-a="attacked" placeholder="1 word"> again, but two men shot and killed it.</div>
+    <div class="crow dictRow" data-qn="128" data-dt-a="182.64" data-dt-b="185.64" data-tu="182.80:182.93,183.00:183.35,183.39:183.52,183.59:184.07,184.11:184.28,184.37:184.67,184.72:184.83,184.93:185.37"><span class="dictDau"><span class="qno">26</span><audio controls preload="none" src="audio/USA2_OC_SB_aud_STY_CH3_01a_cham.mp3#t=182.64,185.64"></audio></span>He learned that Asif was telling the <input class="gap" data-a="truth" placeholder="1 word">.</div>
+    <div class="crow dictRow" data-qn="129" data-dt-a="186.64" data-dt-b="190.84" data-tu="186.80:187.02,187.15:187.52,188.15:188.26,188.33:188.63,188.70:188.76,188.83:188.89,188.96:189.52,189.59:189.96,190.02:190.57"><span class="dictDau"><span class="qno">27</span><audio controls preload="none" src="audio/USA2_OC_SB_aud_STY_CH3_01a_cham.mp3#t=186.64,190.84"></audio></span>Soon after, the rest of the villagers joined <input class="gap" data-a="them" placeholder="1 word">.</div>
   </div></div>
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
 <section class="phan" id="btvn"><div class="phead">✍️ Bài về nhà</div><div class="kick k-amber"><span class="dot"></span>📚 Bài tập về nhà · Lesson 1</div>
   <h2>Bài tập về nhà 📚</h2>
-<div class="btvnDs"><div class="btvnTieu">📚 Bắt buộc · Required</div><div class="btvnDong">🔁 Làm lại các câu em làm sai</div><div class="btvnDong">⭐ Làm phần Extra</div><div class="btvnDong">🎯 Bài riêng của em: 5 câu</div><div class="btvnTieu">Tự chọn · Optional</div><div class="btvnDong">📒 Ghi vào vở: từ vựng + kỹ năng (chép tay)</div><div class="btvnDong">🃏 Học từ vựng bài mới</div></div>
+<div class="btvnDs"><div class="btvnTieu">📚 Bắt buộc · Required</div><div class="btvnDong">🔁 Làm lại các câu em làm sai</div><div class="btvnDong">🎧 Dictation · Round 1 (5 câu)</div><div class="btvnNut">🗣 Kể lại truyện thành tiếng (3 câu)</div><div class="btvnDong">🎯 Bài riêng của em: 5 câu</div><div class="btvnDong">⭐ Order the events (5 câu)</div><div class="btvnTieu">Tự chọn · Optional</div><div class="btvnNut">🎧 Dictation · Round 2</div><div class="btvnDong">📒 Ghi vào vở: từ vựng + kỹ năng (chép tay)</div><div class="btvnDong">🃏 Học từ vựng bài mới</div></div>
 </section>
 </main>
 <div id="tong">Chưa nộp phần nào</div>

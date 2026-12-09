@@ -1,5 +1,150 @@
 <!DOCTYPE html>
 <html lang="en"><head><script>/* ==VA-DUPHONGGH-05-12== ban du phong GitHub: tieng -> kho tieng-1/tieng-2 */(function(){var T1="https://xuancongspk4d-cmd.github.io/tieng-1/",T2="https://xuancongspk4d-cmd.github.io/tieng-2/";function map(u){try{if(!u||typeof u!=="string")return u;var x=new URL(u,location.href),k=null;if(x.hostname==="audio.thaycong.com")k=x.pathname.slice(1);else if(x.origin===location.origin&&/^\/audio\//i.test(x.pathname))k=x.pathname.slice(7);if(k===null)return u;var d=decodeURIComponent(k);if(/^(USA1|USA2|USOC|assess)/i.test(d.split("/").pop()))return u;if(d.indexOf("/")<0)return T1+k+x.search;if(d.indexOf("luyen-noi/")===0)return "https://audio.thaycong.com/"+k;return T2+k+x.search;}catch(e){return u;}}window.__duPhongTieng=map;function boc(P){var d=Object.getOwnPropertyDescriptor(P,"src");if(d&&d.set)Object.defineProperty(P,"src",{get:d.get,set:function(v){d.set.call(this,map(v));},configurable:true});}boc(HTMLMediaElement.prototype);boc(HTMLSourceElement.prototype);var sa=Element.prototype.setAttribute;Element.prototype.setAttribute=function(n,v){if((this instanceof HTMLMediaElement||this instanceof HTMLSourceElement)&&String(n).toLowerCase()==="src")v=map(v);return sa.call(this,n,v);};var A=window.Audio;if(A){var N=function(s){return arguments.length?new A(map(s)):new A();};N.prototype=A.prototype;window.Audio=N;}var f=window.fetch;if(f)window.fetch=function(i,o){try{if(typeof i==="string")i=map(i);else if(i instanceof URL)i=map(String(i));else if(typeof Request!=="undefined"&&i instanceof Request){var m=map(i.url);if(m!==i.url)i=new Request(m,i);}}catch(_){}return f.call(this,i,o);};var xo=XMLHttpRequest.prototype.open;XMLHttpRequest.prototype.open=function(m,u){arguments[1]=map(u);return xo.apply(this,arguments);};function quet(){try{var e=document.querySelectorAll("audio[src],source[src],video[src]");for(var i=0;i<e.length;i++){var s=e[i].getAttribute("src"),m=map(s);if(m!==s)sa.call(e[i],"src",m);}}catch(_){}}var n=0,t=setInterval(function(){quet();if(++n>40)clearInterval(t);},500);document.addEventListener("DOMContentLoaded",quet);})();</script><meta name="robots" content="noindex,nofollow"><meta charset="utf-8"><!--VA-LAMNHE-25-09 · trang làm bài nhẹ — SINH TỪ trang học bằng sinh_lam_nhe.py, đừng sửa tay-->
+<script id="VA-HANGCHONOP-09-12">
+/* ==VA-HANGCHONOP-09-12== · HÀNG CHỜ NỘP BÀI KHI SUPABASE / MẠNG HỎNG (thầy 09/12: «làm thêm lớp đó cho khi supabase hỏng»).
+   Bọc window.fetch, CHỈ nhìn POST tới /rest/v1/submissions (bài làm). Gửi hỏng vì MẠNG (fetch ném lỗi) hoặc MÁY CHỦ 5xx / 408 / 429
+   → cất nguyên yêu cầu vào localStorage['hangChoNop'] + báo em «bài đã giữ trên máy, sẽ tự gửi lại».
+   KHÔNG đổi kết quả trả về: mã nộp vẫn nhận đúng lỗi như cũ (vẫn hiện nút nộp lại, sổ lỗi VA-SOLOI vẫn ghi).
+   Tự gửi lại: 4 giây sau khi mở trang · khi có mạng lại (online) · khi quay lại tab · mỗi 60 giây khi còn bài chờ.
+   2xx → xoá khỏi hàng · 4xx (409 trùng, 400 hồ sơ không còn…) → bỏ (gửi lại cũng vô ích) · mạng/5xx → giữ, thử sau. Quá 7 ngày → bỏ.
+   Chống trùng: cùng nội dung (body) chỉ giữ một bản; em bấm nộp lại mà lần ấy vào được → xoá bản đang chờ trùng nội dung.
+   Không giữ: BOARD-… (tín hiệu trên lớp), GAME-…, phiếu bình chọn (poll) — gửi muộn vô nghĩa.
+   Chèn ở VÙNG NGOÀI gói, ngay sau <head>, TRƯỚC mọi lớp bọc fetch khác → thấy body cuối cùng; gửi lại bằng fetch gốc. Nguồn: va_hangchonop.py */
+(function () {
+  var W = window;
+  if (W.__hangChoNop) return; W.__hangChoNop = 1;
+  var goc = W.fetch;
+  if (typeof goc !== 'function') return;
+  var KHOA = 'hangChoNop', TOI_DA = 40, HAN = 7 * 864e5, CO_BAN = 300000;
+  function doc() {
+    try { var a = JSON.parse(W.localStorage.getItem(KHOA) || '[]'); return Array.isArray(a) ? a : []; } catch (_) { return []; }
+  }
+  function luu(a) {
+    try {
+      if (!a.length) W.localStorage.removeItem(KHOA);
+      else W.localStorage.setItem(KHOA, JSON.stringify(a));
+      return true;
+    } catch (_) { return false; }
+  }
+  function laNop(u, o) {
+    try {
+      if (typeof u !== 'string' || !o || typeof o.body !== 'string') return false;
+      if (String(o.method || '').toUpperCase() !== 'POST') return false;
+      return /\/rest\/v1\/submissions(\?|$)/.test(u);
+    } catch (_) { return false; }
+  }
+  function nenGiu(body) {
+    try {
+      var g = JSON.parse(body); if (!g || typeof g !== 'object' || Array.isArray(g)) return false;
+      var ls = String(g.lesson || '');
+      if (/^(BOARD|GAME)-/.test(ls)) return false;
+      var it = g.items;
+      if (Array.isArray(it) && it[0] && (it[0].q === 'poll' || it[0].q === 'here')) return false;
+      return true;
+    } catch (_) { return false; }
+  }
+  function layDau(o) {
+    var h = {}, src = o.headers;
+    try {
+      if (src && typeof src.forEach === 'function' && !Array.isArray(src)) src.forEach(function (v, k) { h[k] = v; });
+      else if (Array.isArray(src)) src.forEach(function (p) { h[p[0]] = p[1]; });
+      else if (src) for (var k in src) if (Object.prototype.hasOwnProperty.call(src, k)) h[k] = src[k];
+    } catch (_) {}
+    return h;
+  }
+  function loiTam(st) { return st >= 500 || st === 408 || st === 429; }
+  var hop = null, hen = 0;
+  function bao(chu, mau) {
+    try {
+      var D = W.document; if (!D || !D.body) return;
+      if (!hop) {
+        hop = D.createElement('div'); hop.id = 'hangChoNopBao';
+        hop.style.cssText = 'position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:2147482000;max-width:92vw;'
+          + 'box-sizing:border-box;padding:12px 16px;border-radius:12px;font:600 15px/1.4 system-ui,sans-serif;'
+          + 'box-shadow:0 6px 24px rgba(0,0,0,.35);text-align:center;';
+        D.body.appendChild(hop);
+      }
+      hop.style.background = mau || '#7a4b00'; hop.style.color = '#fff'; hop.textContent = chu; hop.style.display = 'block';
+      clearTimeout(hen); hen = setTimeout(function () { if (hop) hop.style.display = 'none'; }, 9000);
+    } catch (_) {}
+  }
+  function giu(u, o) {
+    var a = doc(), b = o.body;
+    if (b.length > CO_BAN) return false;
+    for (var i = 0; i < a.length; i++) if (a[i].b === b) return true;
+    a.push({ luc: Date.now(), u: u, h: layDau(o), b: b, n: 0 });
+    while (a.length > TOI_DA) a.shift();
+    return luu(a);
+  }
+  function boTrung(b) {
+    var a = doc(), c = a.filter(function (x) { return x.b !== b; });
+    if (c.length !== a.length) luu(c);
+  }
+  var dangGui = false;
+  function guiLai() {
+    if (dangGui) return;
+    var a = doc(); if (!a.length) return;
+    var bay = Date.now();
+    a = a.filter(function (x) { return x && x.u && typeof x.b === 'string' && bay - (x.luc || 0) < HAN; });
+    luu(a);
+    var x = null;
+    for (var i = 0; i < a.length; i++) if (!a[i].dang || bay - a[i].dang > 30000) { x = a[i]; break; }
+    if (!x) return;
+    x.dang = bay; luu(a);
+    dangGui = true;
+    var xong = function (bo) {
+      dangGui = false;
+      var c = doc(), con = [];
+      for (var j = 0; j < c.length; j++) {
+        if (c[j].b === x.b) { if (!bo) { c[j].dang = 0; c[j].n = (c[j].n || 0) + 1; con.push(c[j]); } }
+        else con.push(c[j]);
+      }
+      luu(con);
+      if (bo === 'ok') {
+        if (!con.length) bao('✅ Đã gửi xong bài đang chờ lên máy chủ.', '#1f6b3a');
+        setTimeout(guiLai, 300);
+      }
+    };
+    try {
+      goc.call(W, x.u, { method: 'POST', headers: x.h, body: x.b }).then(function (r) {
+        var st = (r && r.status) || 0;
+        if (r && r.ok) xong('ok');
+        else if (st && !loiTam(st)) xong('bo');
+        else xong(false);
+      }, function () { xong(false); });
+    } catch (_) { xong(false); }
+  }
+  W.fetch = function (u, o) {
+    var nop = laNop(u, o);
+    var p = goc.apply(this, arguments);
+    if (!nop) return p;
+    var b = o.body;
+    return p.then(function (r) {
+      try {
+        if (r && r.ok) boTrung(b);
+        else if (r && loiTam(r.status) && nenGiu(b) && giu(u, o))
+          bao('📶 Máy chủ đang trục trặc — bài của em đã được GIỮ TRÊN MÁY và sẽ tự gửi lại. Đừng xoá dữ liệu trình duyệt nhé.');
+      } catch (_) {}
+      return r;
+    }, function (e) {
+      try {
+        if (nenGiu(b) && giu(u, o))
+          bao('📶 Mạng đang trục trặc — bài của em đã được GIỮ TRÊN MÁY và sẽ tự gửi lại khi có mạng.');
+      } catch (_) {}
+      throw e;
+    });
+  };
+  W.fetch.__daBocHangCho = 1;
+  W.__hangChoNopXem = function () { return doc(); };
+  W.__hangChoNopGui = guiLai;
+  try {
+    setTimeout(guiLai, 4000);
+    setInterval(function () { if (doc().length) guiLai(); }, 60000);
+    W.addEventListener('online', function () { setTimeout(guiLai, 1500); });
+    W.document.addEventListener('visibilitychange', function () { if (!W.document.hidden) setTimeout(guiLai, 1000); });
+  } catch (_) {}
+})();
+</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>A2 LS Ch4 L4 · Digital Narratives · làm bài</title>
 <style>
@@ -63,39 +208,12 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <h1>A2 LS Ch4 L4 · Digital Narratives</h1>
 <div class="vi">Trang này dùng khi trang học trên máy không mở được. Số câu giống hệt trang học. Làm xong phần nào bấm «📤 Nộp phần này» — biết điểm ngay.</div>
 <div id="vao"></div>
-<section class="phan" data-si="8" data-p="1">
-<div class="phead"><span class="pso">Phần 1/9</span> · 🎧 The rules · main idea · câu 1</div>
+<section class="phan" data-si="7" data-p="1">
+<div class="phead"><span class="pso">Phần 1/9</span> · 🎧 The rules · main idea · câu 1–5</div>
 <details class="hoc"><summary>📘 Học trước khi làm · Today&#x27;s plan</summary><div class="kick k-sky"><span class="dot"></span>Lesson 4 · Soft Skills and Review</div>
   <h2>Today’s plan · 60 minutes</h2>
   <div class="vi">Năm chặng của buổi hôm nay.</div>
-  <div class="road">
-    <div class="stop here">
-      <div class="ic">💻</div>
-      <div class="lb">Soft skill</div>
-      <div class="n">Online rules · 8&nbsp;min</div>
-    </div>
-    <div class="stop">
-      <div class="ic">🎧</div>
-      <div class="lb">Listen</div>
-      <div class="n">The rules · 12&nbsp;min</div>
-    </div>
-    <div class="stop">
-      <div class="ic">✍</div>
-      <div class="lb">Grammar</div>
-      <div class="n">must, have to, should · 8&nbsp;min</div>
-    </div>
-    <div class="stop">
-      <div class="ic">🔁</div>
-      <div class="lb">Review</div>
-      <div class="n">Whole chapter · 16&nbsp;min</div>
-    </div>
-    <div class="stop">
-      <div class="ic">💬</div>
-      <div class="lb">Discuss</div>
-      <div class="n">3 questions · 6&nbsp;min</div>
-    </div>
-  </div>
-  <div class="sub vBuffer">⏳ Buffer: 10&nbsp;min</div></details><details class="hoc"><summary>📘 Học trước khi làm · 💻 Soft skill · online discussions</summary><div class="kick"><span class="dot"></span>Develop soft skills</div>
+  <div class="road"><div class="stop here"><div class="ic">🗂</div><div class="lb">Start + words</div><div class="n">10 min</div></div><div class="stop"><div class="ic">💻</div><div class="lb">Online rules + listening</div><div class="n">11 min</div></div><div class="stop"><div class="ic">🔁</div><div class="lb">Grammar + review</div><div class="n">12 min</div></div><div class="stop"><div class="ic">🗣</div><div class="lb">Speaking practice</div><div class="n">20 min</div></div><div class="stop"><div class="ic">✅</div><div class="lb">Wrap-up + homework</div><div class="n">5 min</div></div></div></details><details class="hoc"><summary>📘 Học trước khi làm · 💻 Soft skill · online discussions</summary><div class="kick"><span class="dot"></span>Develop soft skills</div>
   <h2>Having successful <span class="glow">online discussions</span> 💻</h2>
   <div class="sub">When you write on a class discussion board, that is called <b>posting</b> a question or a reply.</div>
   <div class="vi">Viết bài lên diễn đàn lớp gọi là “post”. Tham gia thảo luận trực tuyến là một phần của việc học, có khi còn tính vào điểm.</div>
@@ -103,19 +221,7 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
     <div class="card"><div class="kick k-lav"><span class="dot"></span>🗂 Key words</div><div class="sub">polite · rude · behavior · respond · plagiarism · academic misconduct</div></div>
     <div class="card"></div>
   </div>
-  <div class="pill amber">💡 Just like a face-to-face conversation, there are ways to be polite and ways to be rude.</div></details><details class="hoc"><summary>📘 Học trước khi làm · 💬 Talk about the photo</summary><div class="kick k-coral"><span class="dot"></span>Before you listen · think and share</div>
-  <h2>Polite, or rude? 💬</h2>
-  <div class="sub">Look at the photo. Think for one minute. Your teacher will call 2–3 students.</div>
-  <div class="vi">Nhìn ảnh, tự nghĩ 1 phút, thầy gọi 2–3 em.</div>
-  <div class="note">📝 Notes for discussion · not graded</div>
-  <div class="grid">
-    <div class="card"></div>
-    <div class="grid">
-      <div class="card"><div class="sub">1 · What is happening in the photo? What might be the problem?</div></div>
-      <div class="card"><div class="sub">2 · How do people act when they are communicating <b>politely</b> in your culture?</div></div>
-      <div class="card"><div class="sub">3 · What kinds of behavior do people think are <b>rude</b> in your culture?</div></div>
-    </div>
-  </div></details>
+  <div class="pill amber">💡 Just like a face-to-face conversation, there are ways to be polite and ways to be rude.</div></details>
 <div class="cham"><div class="rws-body">
     <div class="rws-left">
       <div class="rhead">Audio · online discussion rules</div>
@@ -127,21 +233,29 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
       </div>
       <div class="card"></div>
       <div class="rtext">
-        <p class="rp" data-p="1"><span class="pn">💡</span><span><span class="rs">A lecturer gives guidelines for polite behavior in an online discussion.</span> <span class="rs">Careful: three of the four choices are true — but only one is the <b>main</b> idea.</span></span></p>
+        <p class="rp" data-p="1"><span class="pn">💡</span><span><span class="rs">A lecturer gives guidelines for polite behavior in an online discussion.</span> <span class="rs">Careful: All three choices are true — but only one is the main idea — but only one is the <b>main</b> idea.</span></span></p>
       </div>
     </div>
     <div class="rws-right">
-      <div class="rhead">Question 1</div>
+      <div class="rhead">Questions 1–5</div>
       <div class="rqs">
         <div class="qgroup">
           <div class="qhead">Question 1 · Multiple choice</div>
           <span class="qrule">Check the <b>main idea</b> of the lecture</span>
-          <div class="qvi-vi">👉 Cả bốn câu đều được nhắc tới, nhưng chỉ một câu là Ý CHÍNH.</div>
+          <div class="qvi-vi">👉 Cả ba câu đều được nhắc tới, nhưng chỉ một câu là Ý CHÍNH.</div>
           <div class="qitem" data-qn="1" id="rq33" data-loi="75,76" data-loi-may="1" data-cum="75:in an online discussion|76:an online discussion" data-cum-t="0.29-19.06"><div class="qt"><span class="qno">1</span>What is the lecture mainly about?</div>
             <div class="qopt" data-q="sm1" data-ok="">A · Being polite in an online discussion is about following the rules.</div>
             <div class="qopt" data-q="sm1">B · Taking part in an online discussion is important for your grades.</div>
-            <div class="qopt" data-q="sm1">C · Always reply to at least one question.</div>
-            <div class="qopt" data-q="sm1">D · It’s important to keep an open mind.</div></div>
+            <div class="qopt" data-q="sm1">C · Always reply to at least one question.</div></div>
+        </div>
+        <div class="qgroup">
+          <div class="qhead">Questions 2–5 · Complete the notes</div>
+          <span class="qrule">Write <b>ONE WORD ONLY</b> for each answer</span>
+          <div class="qvi-vi">👉 Nghe tiếp, điền MỘT từ vào mỗi chỗ trống.</div>
+          <div class="qitem" data-qn="2" id="rq34" data-loi="85,86" data-loi-tay="1" data-cum="85:“I agree!”|86:take up space and don’t mean anything." data-cum-t="69.57-76.20"><div class="qline"><span class="qno">2</span>Posts like “I agree!” take up <input class="gap" data-a="space" placeholder="noun"> and don’t mean anything.</div></div>
+          <div class="qitem" data-qn="4" id="rq36" data-loi="91" data-loi-tay="1" data-cum="91:Never post pictures of people without asking them first." data-cum-t="123.51-133.40"><div class="qline"><span class="qno">3</span>Never post pictures of people without <input class="gap" data-a="asking" placeholder="verb (-ing)"> them first.</div></div>
+          <div class="qitem" data-qn="5" id="rq37" data-loi="93" data-loi-tay="1" data-cum="93:Don’t just copy and paste things you find online." data-cum-t="149.75-153.52"><div class="qline"><span class="qno">4</span>Don’t just copy and <input class="gap" data-a="paste" placeholder="verb"> things you find online.</div></div>
+          <div class="qitem" data-qn="6" id="rq38" data-loi="94,95" data-loi-tay="1" data-cum="94:you can participate too much!|95:Keep your comments short." data-cum-t="157.99-168.80"><div class="qline"><span class="qno">5</span>Participating is good, but keep your comments <input class="gap" data-a="short" placeholder="adjective">.</div></div>
         </div>
       </div>
     </div>
@@ -149,23 +263,9 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
-<section class="phan" data-si="11" data-p="2">
-<div class="phead"><span class="pso">Phần 2/9</span> · ✍ Grammar A · must, have to, should · câu 2–4</div>
-<details class="hoc"><summary>📘 Học trước khi làm · 💻 The nine rules</summary><div class="kick k-green"><span class="dot"></span>Soft skill summary · keep this list</div>
-  <h2>Nine rules for posting 💻</h2>
-  <div class="vi">Chín quy tắc để thảo luận trực tuyến vừa lịch sự vừa không gặp rắc rối.</div>
-  <div class="gt">
-    <div class="gh">#</div><div class="gh">Rule</div><div class="gh">Why</div>
-    <div class="gc">1</div><div class="gc"><b>Participate.</b> Reply to at least one question.</div><div class="gc">Reading without replying is called <b>lurking</b> — it is rude.</div>
-    <div class="gc">2</div><div class="gc"><b>Post something meaningful.</b></div><div class="gc">“I agree!” takes up space and says nothing.</div>
-    <div class="gc">3</div><div class="gc"><b>Read the whole discussion first.</b></div><div class="gc">So you don’t repeat a question already answered.</div>
-    <div class="gc">4</div><div class="gc"><b>Respond to the idea, not the person.</b></div><div class="gc">Act as if you were talking face-to-face.</div>
-    <div class="gc">5</div><div class="gc"><b>Never post pictures of people</b> without asking.</div><div class="gc">You could cause problems for them and for yourself.</div>
-    <div class="gc">6</div><div class="gc"><b>Say where a quote came from.</b></div><div class="gc">Otherwise it is plagiarism — academic misconduct.</div>
-    <div class="gc">7</div><div class="gc"><b>Let others post.</b> Keep comments short.</div><div class="gc">You can participate too much.</div>
-    <div class="gc">8</div><div class="gc"><b>Check your spelling and grammar.</b></div><div class="gc">It shows you care, and it is part of your grade.</div>
-    <div class="gc">9</div><div class="gc"><b>Say please and thank you.</b></div><div class="gc">Politeness is how you get people to help you.</div>
-  </div></details><details class="hoc"><summary>📘 Học trước khi làm · ✍ Grammar · must, have to, should</summary><div class="kick k-lav"><span class="dot"></span>Grammar for speaking · bổ sung</div>
+<section class="phan" data-si="10" data-p="2">
+<div class="phead"><span class="pso">Phần 2/9</span> · ✍ Grammar A · must, have to, should · câu 6–8</div>
+<details class="hoc"><summary>📘 Học trước khi làm · ✍ Grammar · must, have to, should</summary><div class="kick k-lav"><span class="dot"></span>Grammar for speaking · bổ sung</div>
   <h2>Rules and advice: must · have to · should ✍</h2>
   <div class="vi">must / have to = phải · should = nên · mustn’t = không được · don’t have to = không cần.</div>
   <div><b class="gm-v">must / should</b> + <span class="gm-n">động từ nguyên mẫu</span> · <b class="gm-v">I / you / we / they have to</b> · <b class="gm-v">he / she / it has to</b> + <span class="gm-n">động từ nguyên mẫu</span></div>
@@ -175,7 +275,7 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
     <div>Ví dụ · nine rules</div>
     <div><b class="gm-v">must</b></div>
     <div>phải — nhấn mạnh yêu cầu, điều bắt buộc</div>
-    <div>You <b class="gm-v">must</b> respond to the idea, not the person.</div>
+    <div>You <b class="gm-v">must</b> turn off your phone during a test.</div>
     <div><b class="gm-v">have to / has to</b></div>
     <div>phải — thường do quy định hoặc hoàn cảnh</div>
     <div>In this class, everyone <b class="gm-v">has to</b> reply to at least one question.</div>
@@ -184,68 +284,52 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
     <div>You <b class="gm-v">should</b> read the whole discussion first.</div>
   </div>
   <div class="card"><div class="big">⚠ mustn’t ≠ don’t have to</div>
-    <div class="sub"><b class="gm-t">mustn’t</b> = không được (cấm): You <b class="gm-t">mustn’t</b> post pictures of people without asking. · <b class="gm-t">don’t have to</b> = không cần: You <b class="gm-t">don’t have to</b> reply to every post.</div></div>
+    <div class="sub"><b class="gm-t">mustn’t</b> = không được (cấm): You <b class="gm-t">mustn’t</b> share a friend’s phone number online. · <b class="gm-t">don’t have to</b> = không cần: You <b class="gm-t">don’t have to</b> reply to every post.</div></div>
   <div class="vi">🗣 Hỏi nhanh: «Rule 5 — must hay should?» · «“You don’t have to reply” — có bị cấm không?»</div></details>
 <div class="cham"><div class="kick k-lav"><span class="dot"></span>Game · must, have to, should</div>
   <h2>must, have to, should ✍</h2>
   <div class="vi">Chọn đáp án đúng. 🔑 chấm điểm.</div>
   <div class="grid">
-    <div class="crow tight" data-qn="101"><span class="qno">2</span> You ___ post pictures of people without asking.<span class="qopt inline" data-q="npc4l4101" data-ok="">mustn’t</span><span class="qopt inline" data-q="npc4l4101">don’t have to</span></div>
-    <div class="crow tight" data-qn="102"><span class="qno">3</span> It’s a class rule: we ___ reply to at least one question every week.<span class="qopt inline" data-q="npc4l4102" data-ok="">have to</span><span class="qopt inline" data-q="npc4l4102">should</span></div>
-    <div class="crow tight" data-qn="103"><span class="qno">4</span> It’s a good idea: you ___ read all the posts before you write.<span class="qopt inline" data-q="npc4l4103" data-ok="">should</span><span class="qopt inline" data-q="npc4l4103">mustn’t</span></div>
+    <div class="crow tight" data-qn="101"><span class="qno">6</span> You ___ share a friend’s private photo online.<span class="qopt inline" data-q="npc4l4101" data-ok="">mustn’t</span><span class="qopt inline" data-q="npc4l4101">don’t have to</span></div>
+    <div class="crow tight" data-qn="102"><span class="qno">7</span> It’s a class rule: we ___ reply to at least one question every week.<span class="qopt inline" data-q="npc4l4102" data-ok="">have to</span><span class="qopt inline" data-q="npc4l4102">should</span></div>
+    <div class="crow tight" data-qn="103"><span class="qno">8</span> It’s a good idea: you ___ read all the posts before you write.<span class="qopt inline" data-q="npc4l4103" data-ok="">should</span><span class="qopt inline" data-q="npc4l4103">mustn’t</span></div>
   </div></div>
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
-<section class="phan" data-si="12" data-p="3">
-<div class="phead"><span class="pso">Phần 3/9</span> · 🎧 Chapter review · listen 1 · câu 5–8</div>
+<section class="phan" data-si="11" data-p="3">
+<div class="phead"><span class="pso">Phần 3/9</span> · ✍ Chapter review · grammar · câu 9–12</div>
 
-<div class="cham"><div class="rws-body">
-    <div class="rws-left">
-      <div class="rhead">Audio · Test 4B</div>
-      <div class="lws-player">
-        <audio controls preload="none" src="audio/assess-test4.mp3"></audio>
-        <div><div>Play the recording</div><div class="lbl">Test 4B · Part 1</div></div>
-      </div>
-      <div class="lws-player">
-      </div>
-    </div>
-    <div class="rws-right">
-      <div class="rhead">Chapter review · questions 14–17</div>
-      <div class="rqs">
-        <div class="qgroup">
-          <div class="qhead">Questions 5–8 · Multiple choice</div>
-          <span class="qrule">Choose the correct letter, <b>A</b>, <b>B</b> or <b>C</b></span>
-          <div class="qvi-vi">👉 Nghe rồi chọn đáp án đúng nhất.</div>
-          <div class="qitem" data-qn="12" data-loi="2,3,4" data-loi-tay="1" data-cum="2:I’m reading Marco’s story|3:Marco writes stories|4:We all do|4:If you use social media and post pictures and videos, that is storytelling" data-cum-t="2.55-19.02"><div class="qt"><span class="qno">5</span>What is the main idea of the listening?</div>
-            <div class="qopt" data-q="lr1">A · Marco writes online stories.</div>
-            <div class="qopt" data-q="lr1" data-ok="">B · People tell stories online.</div><div class="qopt" data-q="lr1">C · Young people prefer digital stories.</div>
-          </div>
-          <div class="qitem" data-qn="13" data-loi="4" data-loi-may="1" data-cum="4:If you use social media and post pictures and videos,"><div class="qt"><span class="qno">6</span>Where is Marco’s story?</div>
-            <div class="qopt" data-q="lr2">A · in a book</div>
-            <div class="qopt" data-q="lr2">B · in the classroom</div>
-            <div class="qopt" data-q="lr2" data-ok="">C · online, on social media</div>
-          </div>
-          <div class="qitem" data-qn="14" data-loi="6" data-loi-may="1" data-cum="6:fun to see what" data-cum-t="21.83-29.79"><div class="qt"><span class="qno">7</span>What does Josef believe about social media?</div>
-            <div class="qopt" data-q="lr3" data-ok="">A · It is fun to see what is happening with your friends.</div>
-            <div class="qopt" data-q="lr3">B · There are great stories to read.</div>
-            <div class="qopt" data-q="lr3">C · People can learn a lot about life around the world.</div>
-          </div>
-          <div class="qitem" data-qn="15" data-loi="17" data-loi-may="1" data-cum="17:a great digital story from the New York Times"><div class="qt"><span class="qno">8</span>Why does Lily mention This Is 18?</div>
-            <div class="qopt" data-q="lr4">A · to give an example of a great book</div>
-            <div class="qopt" data-q="lr4">B · to give an example of a movie</div>
-            <div class="qopt" data-q="lr4" data-ok="">C · to give an example of an online story</div>
-          </div>
-        </div>
-      </div>
-    </div>
+<div class="cham"><div class="kick k-sky"><span class="dot"></span>Chapter review · grammar</div>
+  <h2>Choose the correct word ⛓</h2>
+  <div class="vi">Chọn đáp án đúng. 🔑 chấm điểm.</div>
+  <div class="grid">
+    <div class="crow" data-qn="20"><span class="qno">9</span> She thinks digital stories are better than stories in books <b>___</b> they are interesting.<span class="qopt inline" data-q="lg9" data-ok="">because</span><span class="qopt inline" data-q="lg9">the reason why is</span><span class="qopt inline" data-q="lg9">that’s why</span></div>
+    <div class="crow" data-qn="22"><span class="qno">10</span> I disagree with young children playing video games <b>___</b> all the violence.<span class="qopt inline" data-q="lg11" data-ok="">because of</span><span class="qopt inline" data-q="lg11">so</span><span class="qopt inline" data-q="lg11">that’s why</span></div>
+    <div class="crow" data-qn="23"><span class="qno">11</span> Many cultures have stories that teach an important lesson, <b>___</b> it’s important to share those stories. <i>(Choose the connector that introduces the result.)</i><span class="qopt inline" data-q="lg12">since</span><span class="qopt inline" data-q="lg12" data-ok="">so</span><span class="qopt inline" data-q="lg12">the reason why is</span></div>
+<div class="crow" data-qn="27"><span class="qno">12</span> <b>___</b> she disagrees with posting personal details on social media, she never posts anything online.<span class="qopt inline" data-q="lg16" data-ok="">Since</span><span class="qopt inline" data-q="lg16">Because of</span><span class="qopt inline" data-q="lg16">So</span></div>
   </div></div>
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
-<section class="phan" data-si="13" data-p="4">
-<div class="phead"><span class="pso">Phần 4/9</span> · 🎧 Chapter review · listen 2 · câu 9–12</div>
-
+<section class="phan" data-si="19" data-p="4" id="extra">
+<div class="phead"><span class="pso">Phần 4/9 · EXTRA</span> · 🎧 Chapter review · listen 1 · câu 18–21</div>
+<details class="hoc"><summary>📘 Học trước khi làm · 🗣 Speak 1/3 · polite phrases online</summary><div class="kick k-amber"><span class="dot"></span>Speaking practice</div>
+  <h2>Polite phrases for an online discussion 💬</h2>
+  <div><span>1 · Learn</span><span>2 · Practice</span><span>3 · Try</span></div>
+  <div class="sub"><b>Listen and repeat.</b></div>
+  <div class="vi">Bấm 🔊 nghe từng câu rồi nhắc theo.</div>
+  <div class="card"><div><audio controls preload="none" src="audio/a2/a2-c4l4-sp1.mp3"></audio><span>I agree with you, and I think phones can help us learn.</span></div><div><audio controls preload="none" src="audio/a2/a2-c4l4-sp2.mp3"></audio><span>That’s a good point, but phones can be distracting.</span></div><div><audio controls preload="none" src="audio/a2/a2-c4l4-sp3.mp3"></audio><span>What do you think about games in class?</span></div><div><audio controls preload="none" src="audio/a2/a2-c4l4-sp4.mp3"></audio><span>Could you explain that, please?</span></div><div><audio controls preload="none" src="audio/a2/a2-c4l4-sp5.mp3"></audio><span>Thanks for sharing!</span></div><div><audio controls preload="none" src="audio/a2/a2-c4l4-sp6.mp3"></audio><span>I found this idea on our school website.</span></div></div></details><details class="hoc"><summary>📘 Học trước khi làm · 🗣 Speak 2/3 · a class forum</summary><h2>A class forum: Should students use phones in class? 📱</h2>
+  <div><span>1 · Learn</span><span>2 · Practice</span><span>3 · Try</span></div>
+  <div class="dvHuong"><b>You’re Lan.</b> Read her posts aloud. Then change one reason.<br>When your teacher calls your name: <b>Be Lan. Your teacher reads Minh and Huy.</b><span class="vi"> — Em vai Lan: đọc to hai bài đăng của Lan (tắt mic), rồi đổi một lý do của em. Thầy gọi tên, sửa một lỗi, em nói lại. Lượt sau bấm «Keywords».</span></div>
+  <div class="dvDau"><span class="dvCap"></span><div class="dvPlay"><span class="dvVach"><span class="dvO" data-dv-toi="01" data-dv-vai="A"></span><span class="dvO" data-dv-toi="02" data-dv-vai="B"></span><span class="dvO" data-dv-toi="03" data-dv-vai="A"></span><span class="dvO" data-dv-toi="04" data-dv-vai="B"></span></span><span class="dvDem">0 / 4</span></div></div>
+  <div class="dvKhung" data-dv-mode="day"><div class="dvDong" data-dv-so="01" data-dv-vai="A" data-dv-af="a2/a2-c4l4-forum.mp3" data-dv-t="0.10" data-dv-den="4.00"><span class="dvAi">Minh</span><span class="dvChu"><span class="dvW">I</span> <span class="dvW">think</span> <span class="dvW">we</span> <span class="dvW">should</span> <span class="dvW">use</span> <span class="dvW">phones</span> <span class="dvW">in</span> <span class="dvW">class.</span> <span class="dvW">We</span> <span class="dvW">can</span> <span class="dvW">look</span> <span class="dvW">up</span> <span class="dvW">new</span> <span class="dvW">words</span> <span class="dvW">quickly.</span></span><span class="dvGoi">I think we should … look up new words …</span></div><div class="dvDong" data-dv-so="02" data-dv-vai="B" data-dv-af="a2/a2-c4l4-forum.mp3" data-dv-t="4.40" data-dv-den="9.28"><span class="dvAi">Lan</span><span class="dvChu"><span class="dvW">That’s</span> <span class="dvW">a</span> <span class="dvW">good</span> <span class="dvW">point,</span> <span class="dvW">but</span> <span class="dvW">phones</span> <span class="dvW">can</span> <span class="dvW">be</span> <span class="dvW">distracting.</span> <span class="dvW">Some</span> <span class="dvW">students</span> <span class="dvW">play</span> <span class="dvW">games.</span></span><span class="dvGoi">That’s a good point, but … distracting …</span></div><div class="dvDong" data-dv-so="03" data-dv-vai="A" data-dv-af="a2/a2-c4l4-forum.mp3" data-dv-t="9.68" data-dv-den="12.56"><span class="dvAi">Huy</span><span class="dvChu"><span class="dvW">Could</span> <span class="dvW">you</span> <span class="dvW">explain</span> <span class="dvW">that,</span> <span class="dvW">please?</span> <span class="dvW">How</span> <span class="dvW">are</span> <span class="dvW">phones</span> <span class="dvW">distracting?</span></span><span class="dvGoi">Could you explain that …?</span></div><div class="dvDong" data-dv-so="04" data-dv-vai="B" data-dv-af="a2/a2-c4l4-forum.mp3" data-dv-t="12.96" data-dv-den="20.40"><span class="dvAi">Lan</span><span class="dvChu"><span class="dvW">Thanks</span> <span class="dvW">for</span> <span class="dvW">asking!</span> <span class="dvW">I</span> <span class="dvW">found</span> <span class="dvW">this</span> <span class="dvW">idea</span> <span class="dvW">on</span> <span class="dvW">our</span> <span class="dvW">school</span> <span class="dvW">website.</span> <span class="dvW">It</span> <span class="dvW">says</span> <span class="dvW">many</span> <span class="dvW">students</span> <span class="dvW">check</span> <span class="dvW">social</span> <span class="dvW">media</span> <span class="dvW">in</span> <span class="dvW">class.</span></span><span class="dvGoi">Thanks for asking! … school website …</span></div></div></details><details class="hoc"><summary>📘 Học trước khi làm · 🗣 Speak 3/3 · reply politely</summary><div class="kick k-amber"><span class="dot"></span>Speaking practice</div>
+  <h2>Reply politely 🗣</h2>
+  <div><span>1 · Learn</span><span>2 · Practice</span><span>3 · Try</span></div>
+  <div class="sub"><b>Think for 30 seconds. Your teacher reads a post. Reply politely.</b></div>
+  <div class="vi">Nghĩ 30 giây. Thầy đọc bài đăng, em đáp lịch sự. Thầy gọi 2–3 bạn, mỗi bạn một tình huống. Bí thì bấm 💡.</div>
+  <div class="note">💡 Hints</div>
+  <div class="grid"><div class="card"><div>Situation 1</div><div>A classmate posts: “Games are a waste of time.” Reply with a different idea, then ask a question.</div><div class="goiY">💡 That’s a good point, but some games teach… What do you think about…?</div></div><div class="card"><div>Situation 2</div><div>You want to share a sentence from a website. Give the source.</div><div class="goiY">💡 I found this idea on…</div></div><div class="card"><div>Situation 3</div><div>A classmate asks: “When is the test?” You know the answer. Answer and be friendly.</div><div class="goiY">💡 The test is on… Good luck!</div></div></div></details>
 <div class="cham"><div class="rws-body">
     <div class="rws-left">
       <div class="rhead">Audio · Test 4B</div>
@@ -260,25 +344,71 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
       <div class="rhead">Chapter review · questions 18–21</div>
       <div class="rqs">
         <div class="qgroup">
-          <div class="qhead">Questions 9–12 · Multiple choice</div>
+          <div class="qhead">Questions 18–21 · Multiple choice</div>
           <span class="qrule">Choose the correct letter, <b>A</b>, <b>B</b> or <b>C</b></span>
           <div class="qvi-vi">👉 Nghe rồi chọn đáp án đúng nhất.</div>
-          <div class="qitem" data-qn="16" data-loi="36" data-cum="36:most important, their stories are really interesting."><div class="qt"><span class="qno">9</span>What does Lily think is the most important reason for disagreeing with Josef?</div>
+          <div class="qitem" data-qn="12" data-loi="2,3,4" data-loi-tay="1" data-cum="2:I’m reading Marco’s story|3:Marco writes stories|4:We all do|4:If you use social media and post pictures and videos, that is storytelling" data-cum-t="2.55-19.02"><div class="qt"><span class="qno">18</span>What is the main idea of the listening?</div>
+            <div class="qopt" data-q="lr1">A · Marco writes online stories.</div>
+            <div class="qopt" data-q="lr1" data-ok="">B · People tell stories online.</div><div class="qopt" data-q="lr1">C · Young people prefer digital stories.</div>
+          </div>
+          <div class="qitem" data-qn="13" data-loi="4" data-loi-may="1" data-cum="4:If you use social media and post pictures and videos,"><div class="qt"><span class="qno">19</span>Where is Marco’s story?</div>
+            <div class="qopt" data-q="lr2">A · in a book</div>
+            <div class="qopt" data-q="lr2">B · in the classroom</div>
+            <div class="qopt" data-q="lr2" data-ok="">C · online, on social media</div>
+          </div>
+          <div class="qitem" data-qn="14" data-loi="6" data-loi-may="1" data-cum="6:fun to see what" data-cum-t="21.83-29.79"><div class="qt"><span class="qno">20</span>What does Josef believe about social media?</div>
+            <div class="qopt" data-q="lr3" data-ok="">A · It is fun to see what is happening with your friends.</div>
+            <div class="qopt" data-q="lr3">B · There are great stories to read.</div>
+            <div class="qopt" data-q="lr3">C · People can learn a lot about life around the world.</div>
+          </div>
+          <div class="qitem" data-qn="15" data-loi="17" data-loi-may="1" data-cum="17:a great digital story from the New York Times"><div class="qt"><span class="qno">21</span>Why does Lily mention This Is 18?</div>
+            <div class="qopt" data-q="lr4">A · to give an example of a great book</div>
+            <div class="qopt" data-q="lr4">B · to give an example of a movie</div>
+            <div class="qopt" data-q="lr4" data-ok="">C · to give an example of an online story</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div></div>
+<div class="ket"></div>
+<div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
+</section>
+<section class="phan" data-si="20" data-p="5">
+<div class="phead"><span class="pso">Phần 5/9 · EXTRA</span> · 🎧 Chapter review · listen 2 · câu 22–25</div>
+
+<div class="cham"><div class="rws-body">
+    <div class="rws-left">
+      <div class="rhead">Audio · Test 4B</div>
+      <div class="lws-player">
+        <audio controls preload="none" src="audio/assess-test4.mp3"></audio>
+        <div><div>Play the recording</div><div class="lbl">Test 4B · Part 1</div></div>
+      </div>
+      <div class="lws-player">
+      </div>
+    </div>
+    <div class="rws-right">
+      <div class="rhead">Chapter review · questions 22–25</div>
+      <div class="rqs">
+        <div class="qgroup">
+          <div class="qhead">Questions 22–25 · Multiple choice</div>
+          <span class="qrule">Choose the correct letter, <b>A</b>, <b>B</b> or <b>C</b></span>
+          <div class="qvi-vi">👉 Nghe rồi chọn đáp án đúng nhất.</div>
+          <div class="qitem" data-qn="16" data-loi="36" data-cum="36:most important, their stories are really interesting."><div class="qt"><span class="qno">22</span>What does Lily think is the most important reason for disagreeing with Josef?</div>
             <div class="qopt" data-q="lr5">A · She learns about other countries.</div>
             <div class="qopt" data-q="lr5">B · The pictures are beautiful.</div>
             <div class="qopt" data-q="lr5" data-ok="">C · The stories are interesting.</div>
           </div>
-          <div class="qitem" data-qn="17" data-loi="12,13,14" data-loi-may="1" data-cum="12:First, stories allow you go to places in your mind|13:Second, they teach you something.|14:Next, stories online follow interesting people;"><div class="qt"><span class="qno">10</span>How does Lily make Josef understand her point of view?</div>
+          <div class="qitem" data-qn="17" data-loi="12,13,14" data-loi-may="1" data-cum="12:First, stories allow you go to places in your mind|13:Second, they teach you something.|14:Next, stories online follow interesting people;"><div class="qt"><span class="qno">23</span>How does Lily make Josef understand her point of view?</div>
             <div class="qopt" data-q="lr6" data-ok="">A · She offers reasons.</div>
             <div class="qopt" data-q="lr6">B · She uses a strong voice.</div>
             <div class="qopt" data-q="lr6">C · She writes an online story.</div>
           </div>
-          <div class="qitem" data-qn="18" data-loi="29" data-cum="29:where they live and what they do" data-cum-t="127.93-141.98"><div class="qt"><span class="qno">11</span>What information can you learn about the girls in This Is 18?</div>
+          <div class="qitem" data-qn="18" data-loi="29" data-cum="29:where they live and what they do" data-cum-t="127.93-141.98"><div class="qt"><span class="qno">24</span>What information can you learn about the girls in This Is 18?</div>
             <div class="qopt" data-q="lr7">A · where they live and who they live with</div>
             <div class="qopt" data-q="lr7" data-ok="">B · where they live and what they do</div>
             <div class="qopt" data-q="lr7">C · what they are doing and who they live with</div>
           </div>
-          <div class="qitem" data-qn="19" data-loi="12" data-cum="12:places in" data-cum-t="42.21-48.64"><div class="qt"><span class="qno">12</span>Lily enjoys online stories because ___.</div>
+          <div class="qitem" data-qn="19" data-loi="12" data-cum="12:places in" data-cum-t="42.21-48.64"><div class="qt"><span class="qno">25</span>Lily enjoys online stories because ___.</div>
             <div class="qopt" data-q="lr8">A · they are fictional stories about heroes and bad guys</div>
             <div class="qopt" data-q="lr8">B · she can travel around the world to meet the people in the stories</div>
             <div class="qopt" data-q="lr8" data-ok="">C · she feels like she visits many places in her mind and learns a lot</div>
@@ -290,33 +420,27 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
-<section class="phan" data-si="14" data-p="5">
-<div class="phead"><span class="pso">Phần 5/9</span> · ✍ Chapter review · grammar · câu 13–17</div>
+<section class="phan" data-si="21" data-p="6">
+<div class="phead"><span class="pso">Phần 6/9 · EXTRA</span> · 🎧 Dictation · Round 1 · câu 13–17</div>
 
-<div class="cham"><div class="kick k-sky"><span class="dot"></span>Chapter review · grammar</div>
-  <h2>Choose the correct word ⛓</h2>
-  <div class="vi">Chọn đáp án đúng. 🔑 chấm điểm.</div>
+<div class="cham"><div class="kick k-sky"><span class="dot"></span>🎮 Game · Dictation</div><div class="vgHang"></div>
+  <h2>Listen twice and fill the gap 🎧</h2>
+<div class="vi">Nghe rồi điền từng ô. Không phân biệt chữ hoa, chữ thường.</div>
+  <div class="dictBar"><span class="dictSo">Next: 1/5</span><span class="dictDem"></span></div>
+  <div class="dictGhi">📌 Bắt buộc ở nhà (5 câu · 1 từ) — Bấm ▶ ở từng câu để nghe lại thoải mái, không giới hạn thời gian.</div>
   <div class="grid">
-    <div class="crow" data-qn="20"><span class="qno">13</span> She thinks digital stories are better than stories in books <b>___</b> they are interesting.<span class="qopt inline" data-q="lg9" data-ok="">because</span><span class="qopt inline" data-q="lg9">the reason why is</span><span class="qopt inline" data-q="lg9">that’s why</span></div>
-    <div class="crow" data-qn="22"><span class="qno">14</span> I disagree with young children playing video games <b>___</b> all the violence.<span class="qopt inline" data-q="lg11" data-ok="">because of</span><span class="qopt inline" data-q="lg11">so</span><span class="qopt inline" data-q="lg11">that’s why</span></div>
-    <div class="crow" data-qn="23"><span class="qno">15</span> Many cultures have stories that teach an important lesson, <b>___</b> it’s important to share those stories. <i>(Choose the connector that introduces the result.)</i><span class="qopt inline" data-q="lg12">since</span><span class="qopt inline" data-q="lg12" data-ok="">so</span><span class="qopt inline" data-q="lg12">the reason why is</span></div>
-<div class="crow" data-qn="24"><span class="qno">16</span> It’s fun to read the stories of my friend who lives far away <b>___</b> I don’t get to see her very often.<span class="qopt inline" data-q="lg13">so</span><span class="qopt inline" data-q="lg13">that’s why</span><span class="qopt inline" data-q="lg13" data-ok="">since</span></div>
-    <div class="crow" data-qn="27"><span class="qno">17</span> <b>___</b> she disagrees with posting personal details on social media, she never posts anything online.<span class="qopt inline" data-q="lg16" data-ok="">Since</span><span class="qopt inline" data-q="lg16">Because of</span><span class="qopt inline" data-q="lg16">So</span></div>
+    <div class="crow dictRow" data-qn="120" data-dt-a="13.11" data-dt-b="19.02" data-tu="13.26:13.40,13.46:13.58,13.70:13.88,13.96:14.34,14.40:14.94,15.00:15.16,15.22:15.62,15.68:16.14,16.18:16.28,16.36:16.90,17.48:17.76,17.84:17.94,18.02:18.72"><span class="dictDau"><span class="qno">13</span><audio controls preload="none" src="audio/assess-test4.mp3#t=13.11,19.02"></audio></span>If you use social media and post pictures and <input class="gap" data-a="videos" placeholder="1 word">, that is storytelling.</div>
+    <div class="crow dictRow" data-qn="121" data-dt-a="35.57" data-dt-b="38.08" data-tu="35.72:35.76,35.82:36.04,36.26:36.82,36.88:37.00,37.08:37.30,37.36:37.78"><span class="dictDau"><span class="qno">14</span><audio controls preload="none" src="audio/assess-test4.mp3#t=35.57,38.08"></audio></span>You know, <input class="gap" data-a="heroes" placeholder="1 word"> and bad guys.</div>
+    <div class="crow dictRow" data-qn="122" data-dt-a="42.21" data-dt-b="48.64" data-tu="42.36:42.80,43.34:43.82,43.94:44.42,44.52:44.68,44.96:45.20,45.26:45.38,45.44:45.88,45.94:46.04,46.08:46.22,46.28:46.76,46.82:46.96,47.02:47.34,47.40:47.52,47.60:47.88,47.94:48.34"><span class="dictDau"><span class="qno">15</span><audio controls preload="none" src="audio/assess-test4.mp3#t=42.21,48.64"></audio></span>First, stories allow you go to places in your <input class="gap" data-a="mind" placeholder="1 word"> that maybe you can’t visit.</div>
+    <div class="crow dictRow" data-qn="123" data-dt-a="60.89" data-dt-b="66.88" data-tu="61.04:61.12,61.20:61.54,61.64:61.78,61.88:62.14,62.20:62.34,62.40:62.84,62.98:63.08,63.16:63.42,63.48:63.94,64.00:64.34,64.40:64.54,64.62:64.84,64.92:65.04,65.12:65.62,65.68:66.10,66.18:66.58"><span class="dictDau"><span class="qno">16</span><audio controls preload="none" src="audio/assess-test4.mp3#t=60.89,66.88"></audio></span>I follow a lot of people I don’t know because they tell a great <input class="gap" data-a="digital" placeholder="1 word"> story.</div>
+    <div class="crow dictRow" data-qn="124" data-dt-a="81.09" data-dt-b="86.48" data-tu="81.24:81.34,81.40:81.90,82.00:82.52,82.60:82.72,82.80:83.06,83.12:83.48,83.58:83.94,83.98:84.12,84.20:84.62,84.66:84.76,84.80:84.98,85.06:85.50,85.54:85.82,85.90:86.18"><span class="dictDau"><span class="qno">17</span><audio controls preload="none" src="audio/assess-test4.mp3#t=81.09,86.48"></audio></span>It <input class="gap" data-a="collects" placeholder="1 word"> images of young women around the world who are 18 years old.</div>
   </div></div>
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
-<section class="phan" data-si="20" data-p="6" id="extra">
-<div class="phead"><span class="pso">Phần 6/9 · EXTRA</span> · ✅ The rules · complete the notes · câu 23–28</div>
-<details class="hoc"><summary>📘 Học trước khi làm · 💬 Thảo luận · Rules for being online</summary><div class="kick k-green"><span class="dot"></span>💬 Discussion · a few questions · not graded</div>
-  <h2>Rules for being online 💬</h2>
-  <div class="sub">Think about the questions for two minutes. Your teacher will call 2–3 students.</div>
-  <div class="vi">Tự nghĩ 2 phút, thầy gọi 2–3 em. Không ghi chú, không thu âm, không chấm điểm.</div>
-  <div class="grid">
-    <div class="card"><div class="num">1</div><div class="big">What is the first thing you do when you go online?</div><div class="sub">The first thing I do is <b>…</b></div></div>
-    <div class="card"><div class="num">2</div><div class="big">A classmate posts a photo of you that you do not like. What do you do?</div><div class="sub">I would <b>ask them to delete it</b> / <b>talk to them</b> / <b>tell a teacher</b>.</div></div>
-    <div class="card"><div class="num">3</div><div class="big">Should schools have rules about phones? Why / Why not?</div><div class="sub">I think schools <b>should / should not</b>, because…</div></div>
-  </div></details>
+<section class="phan" data-si="22" data-p="7">
+<div class="phead"><span class="pso">Phần 7/9 · EXTRA</span> · ✅ The rules · complete the notes · câu 26–27</div>
+
 <div class="cham"><div class="rws-body">
     <div class="rws-left">
       <div class="rhead">Audio · online discussion rules</div>
@@ -331,18 +455,14 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
       </div>
     </div>
     <div class="rws-right">
-      <div class="rhead">Questions 23–28</div>
+      <div class="rhead">Questions 26–27</div>
       <div class="rqs">
         <div class="qgroup">
-          <div class="qhead">Questions 23–28 · Complete the notes</div>
-          <span class="qrule">Write <b>ONE WORD ONLY</b> for each answer</span>
+          <div class="qhead">Questions 26–27 · Complete the notes</div>
+          <div class="sub"><b>Write the exact word you hear.</b></div><span class="qrule">Write <b>ONE WORD ONLY</b> for each answer</span>
           <div class="qvi-vi">👉 Điền MỘT từ vào mỗi chỗ trống. Chú ý chính tả.</div>
-          <div class="qitem" data-qn="2" id="rq34" data-loi="85,86" data-loi-tay="1" data-cum="85:“I agree!”|86:take up space and don’t mean anything." data-cum-t="69.57-76.20"><div class="qline"><span class="qno">23</span>Posts like “I agree!” take up <input class="gap" data-a="space" placeholder="noun"> and don’t mean anything.</div></div>
-          <div class="qitem" data-qn="3" id="rq35" data-loi="88,89" data-loi-tay="1" data-cum="88:read the whole discussion|89:Then you won’t repeat a question that was asked and answered earlier." data-cum-t="80.65-93.06"><div class="qline"><span class="qno">24</span>Read the whole discussion first. Then you won’t <input class="gap" data-a="repeat|ask" placeholder="verb"> a question that was asked earlier.</div></div>
-          <div class="qitem" data-qn="4" id="rq36" data-loi="91" data-loi-tay="1" data-cum="91:Never post pictures of people without asking them first." data-cum-t="123.51-133.40"><div class="qline"><span class="qno">25</span>Never post pictures of people without <input class="gap" data-a="asking" placeholder="verb (-ing)"> them first.</div></div>
-          <div class="qitem" data-qn="5" id="rq37" data-loi="93" data-loi-tay="1" data-cum="93:Don’t just copy and paste things you find online." data-cum-t="149.75-153.52"><div class="qline"><span class="qno">26</span>Don’t just copy and <input class="gap" data-a="paste" placeholder="verb"> things you find online.</div></div>
-          <div class="qitem" data-qn="6" id="rq38" data-loi="94,95" data-loi-tay="1" data-cum="94:you can participate too much!|95:Keep your comments short." data-cum-t="157.99-168.80"><div class="qline"><span class="qno">27</span>Participating is good, but keep your comments <input class="gap" data-a="short" placeholder="adjective">.</div></div>
-          <div class="qitem" data-qn="7" id="rq39" data-loi="97" data-loi-tay="1" data-cum="97:It shows that you care about what you write" data-cum-t="174.07-183.76"><div class="qline"><span class="qno">28</span>Checking your spelling and grammar shows that you <input class="gap" data-a="care" placeholder="verb"> about what you write.</div></div>
+          <div class="qitem" data-qn="3" id="rq35" data-loi="88,89" data-loi-tay="1" data-cum="88:read the whole discussion|89:Then you won’t repeat a question that was asked and answered earlier." data-cum-t="80.65-93.06"><div class="qline"><span class="qno">26</span>Read the whole discussion first. Then you won’t <input class="gap" data-a="repeat" placeholder="verb"> a question that was asked earlier.</div></div>
+          <div class="qitem" data-qn="7" id="rq39" data-loi="97" data-loi-tay="1" data-cum="97:It shows that you care about what you write" data-cum-t="174.07-183.76"><div class="qline"><span class="qno">27</span>Checking your spelling and grammar shows that you <input class="gap" data-a="care" placeholder="verb"> about what you write.</div></div>
         </div>
       </div>
     </div>
@@ -350,40 +470,22 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
-<section class="phan" data-si="21" data-p="7">
-<div class="phead"><span class="pso">Phần 7/9 · EXTRA</span> · ✍ What did you learn? · câu 29–31</div>
+<section class="phan" data-si="23" data-p="8">
+<div class="phead"><span class="pso">Phần 8/9 · EXTRA</span> · ✍ What did you learn? · câu 28–30</div>
 
 <div class="cham"><div class="kick k-green"><span class="dot"></span>Game 4 · the soft skill</div>
   <h2>Check what you have learned ✍</h2>
   <div class="vi">Điền MỘT từ, rồi chọn đáp án đúng. 🔑 chấm điểm.</div>
   <div class="grid">
-    <div class="qitem card" data-qn="8" data-loi="82" data-cum="82:This is called “lurking”"><div class="qline"><span class="qno">29</span>Reading a discussion without ever replying is called <input class="gap" data-a="lurking" placeholder="verb (-ing)">.</div></div>
-    <div class="crow tight" data-qn="10"><span class="qno">30</span> You disagree with something in the discussion. What should you do?<span class="qopt inline" data-q="w1">Tell the person they are wrong.</span><span class="qopt inline" data-q="w1" data-ok="">Respond to the idea, not the person.</span><span class="qopt inline" data-q="w1">Say nothing at all.</span></div>
-    <div class="crow tight" data-qn="11"><span class="qno">31</span> You found a great quote online and want to share it. What must you do?<span class="qopt inline" data-q="w2">Copy and paste it.</span><span class="qopt inline" data-q="w2">Change a few words first.</span><span class="qopt inline" data-q="w2" data-ok="">Write where it came from.</span></div>
+    <div class="qitem card" data-qn="8" data-loi="82" data-cum="82:This is called “lurking”"><div class="qline"><span class="qno">28</span>Reading a discussion without ever replying is called <input class="gap" data-a="lurking" placeholder="verb (-ing)">.</div></div>
+    <div class="crow tight" data-qn="10"><span class="qno">29</span> You disagree with something in the discussion. What should you do?<span class="qopt inline" data-q="w1">Tell the person they are wrong.</span><span class="qopt inline" data-q="w1" data-ok="">Respond to the idea, not the person.</span><span class="qopt inline" data-q="w1">Say nothing at all.</span></div>
+    <div class="crow tight" data-qn="11"><span class="qno">30</span> You found a great quote online and want to share it. What must you do?<span class="qopt inline" data-q="w2">Post it without a name.</span><span class="qopt inline" data-q="w2">Change a few words first.</span><span class="qopt inline" data-q="w2" data-ok="">Write where it came from.</span></div>
   </div></div>
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
-<section class="phan" data-si="22" data-p="8">
-<div class="phead"><span class="pso">Phần 8/9 · EXTRA</span> · 🎧 Dictation · Round 1 · câu 18–22</div>
-
-<div class="cham"><div class="kick k-sky"><span class="dot"></span>🎮 End-of-lesson game · Dictation</div><div class="vgHang"></div>
-  <h2>Listen twice and fill the gap 🎧</h2>
-<div class="vi">Nghe câu 2 lần, rồi điền 1 từ còn thiếu trước khi hết giờ ⏱. Không phân biệt chữ hoa, chữ thường.</div>
-  <div class="dictBar"><span class="dictSo">Next: 1/5</span><span class="dictDem"></span></div>
-  <div class="dictGhi">📌 Bắt buộc ở nhà (5 câu · 1 từ) — Bấm ▶ ×2 để nghe lại thoải mái, không giới hạn thời gian.</div>
-  <div class="grid">
-    <div class="crow dictRow" data-qn="120" data-dt-a="13.11" data-dt-b="19.02" data-tu="13.26:13.40,13.46:13.58,13.70:13.88,13.96:14.34,14.40:14.94,15.00:15.16,15.22:15.62,15.68:16.14,16.18:16.28,16.36:16.90,17.48:17.76,17.84:17.94,18.02:18.72"><span class="dictDau"><span class="qno">18</span></span>If you use social media and post pictures and <input class="gap" data-a="videos" placeholder="1 word">, that is storytelling.</div>
-    <div class="crow dictRow" data-qn="121" data-dt-a="35.57" data-dt-b="38.08" data-tu="35.72:35.76,35.82:36.04,36.26:36.82,36.88:37.00,37.08:37.30,37.36:37.78"><span class="dictDau"><span class="qno">19</span></span>You know, <input class="gap" data-a="heroes" placeholder="1 word"> and bad guys.</div>
-    <div class="crow dictRow" data-qn="122" data-dt-a="42.21" data-dt-b="48.64" data-tu="42.36:42.80,43.34:43.82,43.94:44.42,44.52:44.68,44.96:45.20,45.26:45.38,45.44:45.88,45.94:46.04,46.08:46.22,46.28:46.76,46.82:46.96,47.02:47.34,47.40:47.52,47.60:47.88,47.94:48.34"><span class="dictDau"><span class="qno">20</span></span>First, stories allow you go to places in your <input class="gap" data-a="mind" placeholder="1 word"> that maybe you can’t visit.</div>
-    <div class="crow dictRow" data-qn="123" data-dt-a="60.89" data-dt-b="66.88" data-tu="61.04:61.12,61.20:61.54,61.64:61.78,61.88:62.14,62.20:62.34,62.40:62.84,62.98:63.08,63.16:63.42,63.48:63.94,64.00:64.34,64.40:64.54,64.62:64.84,64.92:65.04,65.12:65.62,65.68:66.10,66.18:66.58"><span class="dictDau"><span class="qno">21</span></span>I follow a lot of people I don’t know because they tell a great <input class="gap" data-a="digital" placeholder="1 word"> story.</div>
-    <div class="crow dictRow" data-qn="124" data-dt-a="81.09" data-dt-b="86.48" data-tu="81.24:81.34,81.40:81.90,82.00:82.52,82.60:82.72,82.80:83.06,83.12:83.48,83.58:83.94,83.98:84.12,84.20:84.62,84.66:84.76,84.80:84.98,85.06:85.50,85.54:85.82,85.90:86.18"><span class="dictDau"><span class="qno">22</span></span>It <input class="gap" data-a="collects" placeholder="1 word"> images of young women around the world who are 18 years old.</div>
-  </div></div>
-<div class="ket"></div>
-<div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
-</section>
-<section class="phan" data-si="23" data-p="9">
-<div class="phead"><span class="pso">Phần 9/9 · EXTRA</span> · 🎧 Dictation · Round 2 · câu 32–36</div>
+<section class="phan" data-si="24" data-p="9">
+<div class="phead"><span class="pso">Phần 9/9 · EXTRA</span> · 🎧 Dictation · Round 2 · câu 31–35</div>
 
 <div class="cham"><div class="kick k-sky"><span class="dot"></span>🎮 End-of-lesson game · Dictation</div><div class="vgHang"></div>
   <h2>Listen twice and fill the gap 🎧</h2>
@@ -391,18 +493,18 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
   <div class="dictBar"><span class="dictSo">Next: 1/5</span><span class="dictDem"></span></div>
   <div class="dictGhi">⭐ Tự chọn ở nhà (5 câu) — Thử thách thêm để luyện nghe, không giới hạn thời gian.</div>
   <div class="grid">
-    <div class="crow dictRow" data-qn="125" data-dt-a="52.11" data-dt-b="60.42" data-tu="52.26:52.74,53.32:53.74,53.82:54.46,54.54:54.96,55.06:55.72,55.78:56.20,57.08:57.28,57.36:57.50,57.54:57.62,57.68:59.04,59.10:59.36,59.42:60.12"><span class="dictDau"><span class="qno">32</span></span>Next, stories online follow <input class="gap" data-a="interesting" placeholder="1 word"> people; they are the characters—real life characters.</div>
-    <div class="crow dictRow" data-qn="126" data-dt-a="67.49" data-dt-b="71.90" data-tu="67.64:67.78,67.84:67.98,68.10:68.50,68.56:68.96,69.04:69.46,69.56:69.90,70.02:70.74,70.78:70.92,71.00:71.60"><span class="dictDau"><span class="qno">33</span></span>There are also <input class="gap" data-a="digital" placeholder="1 word"> stories about animals and companies.</div>
-    <div class="crow dictRow" data-qn="127" data-dt-a="107.53" data-dt-b="109.56" data-tu="107.68:107.86,107.92:108.18,108.28:108.38,108.42:108.50,108.56:109.26"><span class="dictDau"><span class="qno">34</span></span>She works at an <input class="gap" data-a="aquarium" placeholder="1 word">.</div>
-    <div class="crow dictRow" data-qn="128" data-dt-a="119.41" data-dt-b="122.88" data-tu="119.56:119.70,119.76:119.88,119.94:120.30,120.40:120.46,120.54:121.12,121.18:121.42,121.52:121.90,122.04:122.22,122.28:122.58"><span class="dictDau"><span class="qno">35</span></span>Do you mean a restaurant that <input class="gap" data-a="sells" placeholder="1 word"> ice cream?</div>
-    <div class="crow dictRow" data-qn="129" data-dt-a="155.09" data-dt-b="157.64" data-tu="155.24:155.48,155.58:155.64,155.70:155.92,155.98:156.08,156.14:156.44,156.48:156.68,156.74:157.34"><span class="dictDau"><span class="qno">36</span></span>Now I want to visit these <input class="gap" data-a="countries" placeholder="1 word">.</div>
+    <div class="crow dictRow" data-qn="125" data-dt-a="52.11" data-dt-b="60.42" data-tu="52.26:52.74,53.32:53.74,53.82:54.46,54.54:54.96,55.06:55.72,55.78:56.20,57.08:57.28,57.36:57.50,57.54:57.62,57.68:59.04,59.10:59.36,59.42:60.12"><span class="dictDau"><span class="qno">31</span><audio controls preload="none" src="audio/assess-test4.mp3#t=52.11,60.42"></audio></span>Next, stories online follow <input class="gap" data-a="interesting" placeholder="1 word"> people; they are the characters—real life characters.</div>
+    <div class="crow dictRow" data-qn="126" data-dt-a="67.49" data-dt-b="71.90" data-tu="67.64:67.78,67.84:67.98,68.10:68.50,68.56:68.96,69.04:69.46,69.56:69.90,70.02:70.74,70.78:70.92,71.00:71.60"><span class="dictDau"><span class="qno">32</span><audio controls preload="none" src="audio/assess-test4.mp3#t=67.49,71.90"></audio></span>There are also digital stories about <input class="gap" data-a="animals" placeholder="1 word"> and companies.</div>
+    <div class="crow dictRow" data-qn="127" data-dt-a="107.53" data-dt-b="109.56" data-tu="107.68:107.86,107.92:108.18,108.28:108.38,108.42:108.50,108.56:109.26"><span class="dictDau"><span class="qno">33</span><audio controls preload="none" src="audio/assess-test4.mp3#t=107.53,109.56"></audio></span>She works at an <input class="gap" data-a="aquarium" placeholder="1 word">.</div>
+    <div class="crow dictRow" data-qn="128" data-dt-a="119.41" data-dt-b="122.88" data-tu="119.56:119.70,119.76:119.88,119.94:120.30,120.40:120.46,120.54:121.12,121.18:121.42,121.52:121.90,122.04:122.22,122.28:122.58"><span class="dictDau"><span class="qno">34</span><audio controls preload="none" src="audio/assess-test4.mp3#t=119.41,122.88"></audio></span>Do you mean a restaurant that <input class="gap" data-a="sells" placeholder="1 word"> ice cream?</div>
+    <div class="crow dictRow" data-qn="129" data-dt-a="155.09" data-dt-b="157.64" data-tu="155.24:155.48,155.58:155.64,155.70:155.92,155.98:156.08,156.14:156.44,156.48:156.68,156.74:157.34"><span class="dictDau"><span class="qno">35</span><audio controls preload="none" src="audio/assess-test4.mp3#t=155.09,157.64"></audio></span>Now I want to visit these <input class="gap" data-a="countries" placeholder="1 word">.</div>
   </div></div>
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
 <section class="phan" id="btvn"><div class="phead">✍️ Bài về nhà</div><div class="kick k-green"><span class="dot"></span>📚 Bài tập về nhà · Lesson 4</div>
   <h2>Bài tập về nhà 📚</h2>
-<div class="btvnDs"><div class="btvnTieu">📚 Bắt buộc · Required</div><div class="btvnDong">🔁 Làm lại các câu em làm sai</div><div class="btvnDong">⭐ Làm phần Extra</div><div class="btvnDong">🎯 Bài riêng của em: 5 câu</div><div class="btvnTieu">Tự chọn · Optional</div><div class="btvnDong">📒 Ghi vào vở: từ vựng + ngữ pháp (chép tay)</div><div class="btvnDong">🃏 Học từ vựng bài mới</div></div>
+<div class="btvnDs"><div class="btvnTieu">📚 Bắt buộc · Required</div><div class="btvnDong">🔁 Làm lại các câu em làm sai</div><div class="btvnNut">🎧 1 · Test 4B listening (làm trước)</div><div class="btvnDong">🎧 2 · Dictation · Round 1</div><div class="btvnNut">🗣 Đọc to hai bài của Lan</div><div class="btvnDong">🎯 Bài riêng của em: 5 câu</div><div class="btvnDong">⭐ The rules · more (2) + What did you learn (3)</div><div class="btvnTieu">Tự chọn · Optional</div><div class="btvnNut">🎧 Dictation · Round 2</div><div class="btvnDong">📒 Ghi vào vở: từ vựng + ngữ pháp (chép tay)</div><div class="btvnDong">🃏 Học từ vựng bài mới</div></div>
 </section>
 </main>
 <div id="tong">Chưa nộp phần nào</div>

@@ -1,5 +1,150 @@
 <!DOCTYPE html>
 <html lang="en"><head><script>/* ==VA-DUPHONGGH-05-12== ban du phong GitHub: tieng -> kho tieng-1/tieng-2 */(function(){var T1="https://xuancongspk4d-cmd.github.io/tieng-1/",T2="https://xuancongspk4d-cmd.github.io/tieng-2/";function map(u){try{if(!u||typeof u!=="string")return u;var x=new URL(u,location.href),k=null;if(x.hostname==="audio.thaycong.com")k=x.pathname.slice(1);else if(x.origin===location.origin&&/^\/audio\//i.test(x.pathname))k=x.pathname.slice(7);if(k===null)return u;var d=decodeURIComponent(k);if(/^(USA1|USA2|USOC|assess)/i.test(d.split("/").pop()))return u;if(d.indexOf("/")<0)return T1+k+x.search;if(d.indexOf("luyen-noi/")===0)return "https://audio.thaycong.com/"+k;return T2+k+x.search;}catch(e){return u;}}window.__duPhongTieng=map;function boc(P){var d=Object.getOwnPropertyDescriptor(P,"src");if(d&&d.set)Object.defineProperty(P,"src",{get:d.get,set:function(v){d.set.call(this,map(v));},configurable:true});}boc(HTMLMediaElement.prototype);boc(HTMLSourceElement.prototype);var sa=Element.prototype.setAttribute;Element.prototype.setAttribute=function(n,v){if((this instanceof HTMLMediaElement||this instanceof HTMLSourceElement)&&String(n).toLowerCase()==="src")v=map(v);return sa.call(this,n,v);};var A=window.Audio;if(A){var N=function(s){return arguments.length?new A(map(s)):new A();};N.prototype=A.prototype;window.Audio=N;}var f=window.fetch;if(f)window.fetch=function(i,o){try{if(typeof i==="string")i=map(i);else if(i instanceof URL)i=map(String(i));else if(typeof Request!=="undefined"&&i instanceof Request){var m=map(i.url);if(m!==i.url)i=new Request(m,i);}}catch(_){}return f.call(this,i,o);};var xo=XMLHttpRequest.prototype.open;XMLHttpRequest.prototype.open=function(m,u){arguments[1]=map(u);return xo.apply(this,arguments);};function quet(){try{var e=document.querySelectorAll("audio[src],source[src],video[src]");for(var i=0;i<e.length;i++){var s=e[i].getAttribute("src"),m=map(s);if(m!==s)sa.call(e[i],"src",m);}}catch(_){}}var n=0,t=setInterval(function(){quet();if(++n>40)clearInterval(t);},500);document.addEventListener("DOMContentLoaded",quet);})();</script><meta name="robots" content="noindex,nofollow"><meta charset="utf-8"><!--VA-LAMNHE-25-09 · trang làm bài nhẹ — SINH TỪ trang học bằng sinh_lam_nhe.py, đừng sửa tay-->
+<script id="VA-HANGCHONOP-09-12">
+/* ==VA-HANGCHONOP-09-12== · HÀNG CHỜ NỘP BÀI KHI SUPABASE / MẠNG HỎNG (thầy 09/12: «làm thêm lớp đó cho khi supabase hỏng»).
+   Bọc window.fetch, CHỈ nhìn POST tới /rest/v1/submissions (bài làm). Gửi hỏng vì MẠNG (fetch ném lỗi) hoặc MÁY CHỦ 5xx / 408 / 429
+   → cất nguyên yêu cầu vào localStorage['hangChoNop'] + báo em «bài đã giữ trên máy, sẽ tự gửi lại».
+   KHÔNG đổi kết quả trả về: mã nộp vẫn nhận đúng lỗi như cũ (vẫn hiện nút nộp lại, sổ lỗi VA-SOLOI vẫn ghi).
+   Tự gửi lại: 4 giây sau khi mở trang · khi có mạng lại (online) · khi quay lại tab · mỗi 60 giây khi còn bài chờ.
+   2xx → xoá khỏi hàng · 4xx (409 trùng, 400 hồ sơ không còn…) → bỏ (gửi lại cũng vô ích) · mạng/5xx → giữ, thử sau. Quá 7 ngày → bỏ.
+   Chống trùng: cùng nội dung (body) chỉ giữ một bản; em bấm nộp lại mà lần ấy vào được → xoá bản đang chờ trùng nội dung.
+   Không giữ: BOARD-… (tín hiệu trên lớp), GAME-…, phiếu bình chọn (poll) — gửi muộn vô nghĩa.
+   Chèn ở VÙNG NGOÀI gói, ngay sau <head>, TRƯỚC mọi lớp bọc fetch khác → thấy body cuối cùng; gửi lại bằng fetch gốc. Nguồn: va_hangchonop.py */
+(function () {
+  var W = window;
+  if (W.__hangChoNop) return; W.__hangChoNop = 1;
+  var goc = W.fetch;
+  if (typeof goc !== 'function') return;
+  var KHOA = 'hangChoNop', TOI_DA = 40, HAN = 7 * 864e5, CO_BAN = 300000;
+  function doc() {
+    try { var a = JSON.parse(W.localStorage.getItem(KHOA) || '[]'); return Array.isArray(a) ? a : []; } catch (_) { return []; }
+  }
+  function luu(a) {
+    try {
+      if (!a.length) W.localStorage.removeItem(KHOA);
+      else W.localStorage.setItem(KHOA, JSON.stringify(a));
+      return true;
+    } catch (_) { return false; }
+  }
+  function laNop(u, o) {
+    try {
+      if (typeof u !== 'string' || !o || typeof o.body !== 'string') return false;
+      if (String(o.method || '').toUpperCase() !== 'POST') return false;
+      return /\/rest\/v1\/submissions(\?|$)/.test(u);
+    } catch (_) { return false; }
+  }
+  function nenGiu(body) {
+    try {
+      var g = JSON.parse(body); if (!g || typeof g !== 'object' || Array.isArray(g)) return false;
+      var ls = String(g.lesson || '');
+      if (/^(BOARD|GAME)-/.test(ls)) return false;
+      var it = g.items;
+      if (Array.isArray(it) && it[0] && (it[0].q === 'poll' || it[0].q === 'here')) return false;
+      return true;
+    } catch (_) { return false; }
+  }
+  function layDau(o) {
+    var h = {}, src = o.headers;
+    try {
+      if (src && typeof src.forEach === 'function' && !Array.isArray(src)) src.forEach(function (v, k) { h[k] = v; });
+      else if (Array.isArray(src)) src.forEach(function (p) { h[p[0]] = p[1]; });
+      else if (src) for (var k in src) if (Object.prototype.hasOwnProperty.call(src, k)) h[k] = src[k];
+    } catch (_) {}
+    return h;
+  }
+  function loiTam(st) { return st >= 500 || st === 408 || st === 429; }
+  var hop = null, hen = 0;
+  function bao(chu, mau) {
+    try {
+      var D = W.document; if (!D || !D.body) return;
+      if (!hop) {
+        hop = D.createElement('div'); hop.id = 'hangChoNopBao';
+        hop.style.cssText = 'position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:2147482000;max-width:92vw;'
+          + 'box-sizing:border-box;padding:12px 16px;border-radius:12px;font:600 15px/1.4 system-ui,sans-serif;'
+          + 'box-shadow:0 6px 24px rgba(0,0,0,.35);text-align:center;';
+        D.body.appendChild(hop);
+      }
+      hop.style.background = mau || '#7a4b00'; hop.style.color = '#fff'; hop.textContent = chu; hop.style.display = 'block';
+      clearTimeout(hen); hen = setTimeout(function () { if (hop) hop.style.display = 'none'; }, 9000);
+    } catch (_) {}
+  }
+  function giu(u, o) {
+    var a = doc(), b = o.body;
+    if (b.length > CO_BAN) return false;
+    for (var i = 0; i < a.length; i++) if (a[i].b === b) return true;
+    a.push({ luc: Date.now(), u: u, h: layDau(o), b: b, n: 0 });
+    while (a.length > TOI_DA) a.shift();
+    return luu(a);
+  }
+  function boTrung(b) {
+    var a = doc(), c = a.filter(function (x) { return x.b !== b; });
+    if (c.length !== a.length) luu(c);
+  }
+  var dangGui = false;
+  function guiLai() {
+    if (dangGui) return;
+    var a = doc(); if (!a.length) return;
+    var bay = Date.now();
+    a = a.filter(function (x) { return x && x.u && typeof x.b === 'string' && bay - (x.luc || 0) < HAN; });
+    luu(a);
+    var x = null;
+    for (var i = 0; i < a.length; i++) if (!a[i].dang || bay - a[i].dang > 30000) { x = a[i]; break; }
+    if (!x) return;
+    x.dang = bay; luu(a);
+    dangGui = true;
+    var xong = function (bo) {
+      dangGui = false;
+      var c = doc(), con = [];
+      for (var j = 0; j < c.length; j++) {
+        if (c[j].b === x.b) { if (!bo) { c[j].dang = 0; c[j].n = (c[j].n || 0) + 1; con.push(c[j]); } }
+        else con.push(c[j]);
+      }
+      luu(con);
+      if (bo === 'ok') {
+        if (!con.length) bao('✅ Đã gửi xong bài đang chờ lên máy chủ.', '#1f6b3a');
+        setTimeout(guiLai, 300);
+      }
+    };
+    try {
+      goc.call(W, x.u, { method: 'POST', headers: x.h, body: x.b }).then(function (r) {
+        var st = (r && r.status) || 0;
+        if (r && r.ok) xong('ok');
+        else if (st && !loiTam(st)) xong('bo');
+        else xong(false);
+      }, function () { xong(false); });
+    } catch (_) { xong(false); }
+  }
+  W.fetch = function (u, o) {
+    var nop = laNop(u, o);
+    var p = goc.apply(this, arguments);
+    if (!nop) return p;
+    var b = o.body;
+    return p.then(function (r) {
+      try {
+        if (r && r.ok) boTrung(b);
+        else if (r && loiTam(r.status) && nenGiu(b) && giu(u, o))
+          bao('📶 Máy chủ đang trục trặc — bài của em đã được GIỮ TRÊN MÁY và sẽ tự gửi lại. Đừng xoá dữ liệu trình duyệt nhé.');
+      } catch (_) {}
+      return r;
+    }, function (e) {
+      try {
+        if (nenGiu(b) && giu(u, o))
+          bao('📶 Mạng đang trục trặc — bài của em đã được GIỮ TRÊN MÁY và sẽ tự gửi lại khi có mạng.');
+      } catch (_) {}
+      throw e;
+    });
+  };
+  W.fetch.__daBocHangCho = 1;
+  W.__hangChoNopXem = function () { return doc(); };
+  W.__hangChoNopGui = guiLai;
+  try {
+    setTimeout(guiLai, 4000);
+    setInterval(function () { if (doc().length) guiLai(); }, 60000);
+    W.addEventListener('online', function () { setTimeout(guiLai, 1500); });
+    W.document.addEventListener('visibilitychange', function () { if (!W.document.hidden) setTimeout(guiLai, 1000); });
+  } catch (_) {}
+})();
+</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>A2 LS Ch1 L4 · New Ways to Do Business · làm bài</title>
 <style>
@@ -73,15 +218,15 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
   <h2>Buying online <span class="glow">safely</span> 🛒</h2>
   <div class="sub"><b>Read these tips. Choose one to remember.</b></div>
   <div class="vi">Đọc các lời khuyên. Chọn một điều em muốn ghi nhớ.</div>
-  <div class="card"><div>🔎 <b>Read reviews.</b> Check the price, including delivery.<br>↩️ <b>Check</b> how to pay and how to return the item.<br>👪 <b>Ask a parent</b> before you buy.<br>🔒 <b>Never share</b> your password or a payment code.<br>🧾 <b>Keep your receipt.</b> If something seems wrong, ask an adult for help.</div></div>
-  <div class="card">🎧 <b>Next:</b> Listen. How does Linh choose a shop? How does she pay?</div></details>
+  <div class="card"><div>🔎 <b>Read reviews.</b> Check the price, including delivery.<br>↩️ <b>Check</b> how to pay and how to return the item.<br>👪 <b>Ask a parent</b> before you buy.<br>🔒 <b>Never share</b> your password or a code you use to log in or pay.<br>🧾 <b>Keep your receipt.</b> If something seems wrong, ask an adult for help.</div></div>
+  <div class="card">✅ <b>Next:</b> Quick check. Then listen: how does Linh choose a shop and pay?</div></details>
 <div class="cham"><div class="kick k-green"><span class="dot"></span>Game 1 · buying online</div>
   <h2>Quick check ✅</h2>
   <div class="vi">Dựa vào slide trước (kiểm gì trước khi mua · giữ tiền an toàn): câu 1 chọn T/F, câu 2 chọn một đáp án. Khi chữa, nói lại câu sai. 🔑 chấm điểm.</div>
   <div class="grid">
     <div class="grid">
       <div class="qitem card" data-qn="2"><div class="tfrow tfcheck" data-qn="23"><div class="qt"><span class="qno">1</span>A man calls Lan. He says he is from a delivery company and asks for the <b>code</b> used to log in to her shopping account. It is safe to tell him.</div><div class="tfwrap"><div class="qopt" data-q="tf23">True</div><div class="qopt" data-q="tf23" data-ok="">False</div></div><span class="fix">never tell anyone a code used to log in or pay</span></div></div>
-      <div class="qitem card" data-qn="4"><div class="qline"><span class="qno">2</span>Mai wants to buy a pair of shoes online. Which of these should she <b>check</b> before she buys?<span class="qopt inline" data-q="tf25">the color of the website</span><span class="qopt inline" data-q="tf25" data-ok="">what other buyers say in the reviews</span><span class="qopt inline" data-q="tf25">how many photos the shop has</span></div></div>
+      <div class="qitem card" data-qn="4"><div class="qline"><span class="qno">2</span>Mai wants to buy a pair of shoes online. Which of these should she <b>check</b> before she buys?<span class="qopt inline" data-q="tf25">the color of the website</span><span class="qopt inline" data-q="tf25" data-ok="">comments from people who already bought them</span><span class="qopt inline" data-q="tf25">how many photos the shop has</span></div></div>
     </div>
   </div></div>
 <div class="ket"></div>
@@ -148,7 +293,7 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
   <h2>Check what you have learned ✍</h2>
   <div class="vi">Chọn một đáp án.  🔑 chấm điểm.</div>
   <div class="grid">
-    <div class="qitem card" data-qn="10"><div class="qline"><span class="qno">7</span>You pay the delivery person when the package arrives. This is called ______.<span class="qopt inline" data-q="tn10" data-ok="">cash on delivery</span><span class="qopt inline" data-q="tn10">a shipping fee</span><span class="qopt inline" data-q="tn10">a receipt</span></div></div>
+    <div class="qitem card" data-qn="10"><div class="qline"><span class="qno">7</span>Minh orders a book but does not pay online. He gives the money to the driver at his door. He chose ______.<span class="qopt inline" data-q="tn10" data-ok="">cash on delivery</span><span class="qopt inline" data-q="tn10">a shipping fee</span><span class="qopt inline" data-q="tn10">a receipt</span></div></div>
   </div></div>
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
@@ -161,10 +306,10 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
   <div class="vi">Chọn từ để câu đúng ngữ pháp VÀ hợp lý về nghĩa. 🔑 chấm điểm.</div>
   <div class="grid">
     <div class="crow" data-qn="21"><span class="qno">8</span> He spent all his money at the mall, <b>___</b> he won’t be able to go to the movies tonight.<span class="qopt inline" data-q="lg9">because</span><span class="qopt inline" data-q="lg9" data-ok="">so</span></div>
-    <div class="crow" data-qn="37"><span class="qno">9</span> Many people have stopped carrying cash, so in the future, we probably <b>___</b> use cash.<span class="qopt inline" data-q="lg10">will</span><span class="qopt inline" data-q="lg10" data-ok="">won’t</span></div>
+    <div class="crow" data-qn="37"><span class="qno">9</span> People will pay only by card or app in the future, so they <b>___</b> use cash.<span class="qopt inline" data-q="lg10">will</span><span class="qopt inline" data-q="lg10" data-ok="">won’t</span></div>
     <div class="crow" data-qn="38"><span class="qno">10</span> Because our homework will take all evening, we <b>___</b> have time to play video games tonight.<span class="qopt inline" data-q="lg11">will</span><span class="qopt inline" data-q="lg11" data-ok="">won’t</span></div>
-    <div class="crow" data-qn="40"><span class="qno">11</span> The test is not very difficult, so I <b>___</b> get a good grade.<span class="qopt inline" data-q="lg13" data-ok="">will</span><span class="qopt inline" data-q="lg13">won’t</span></div>
-    <div class="crow" data-qn="26"><span class="qno">12</span> <b>___</b> she always misses the bus, she will be late for class.<span class="qopt inline" data-q="lg14" data-ok="">Because</span><span class="qopt inline" data-q="lg14">So</span></div>
+    <div class="crow" data-qn="40"><span class="qno">11</span> I got every answer right, so I <b>___</b> get a good grade.<span class="qopt inline" data-q="lg13" data-ok="">will</span><span class="qopt inline" data-q="lg13">won’t</span></div>
+    <div class="crow" data-qn="26"><span class="qno">12</span> <b>___</b> she missed the bus this morning, she will be late for class.<span class="qopt inline" data-q="lg14" data-ok="">Because</span><span class="qopt inline" data-q="lg14">So</span></div>
     </div></div>
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
@@ -176,26 +321,26 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
   <div class="spStep"><span class="st on"><b>1</b><i>Learn</i></span><span class="ar">→</span><span class="st"><b>2</b><i>Practice</i></span><span class="ar">→</span><span class="st"><b>3</b><i>Try</i></span></div><div class="spStepTen">Learn</div>
   <div class="sub"><b>Listen and repeat.</b></div>
   <div class="vi">Nghe thầy đọc rồi nhắc theo.</div>
-  <div class="s12the" onclick="var r=event.target.closest('.s12r');if(!r)return;var c=this,s=c.closest('section');if(!c.__s12){if(s){c.__s12=new MutationObserver(function(){if(!s.classList.contains('on')){c.classList.remove('s12chon');[].forEach.call(c.querySelectorAll('.s12on'),function(x){x.classList.remove('s12on')})}});c.__s12.observe(s,{attributes:true,attributeFilter:['class']})}}var on=r.classList.contains('s12on');[].forEach.call(c.querySelectorAll('.s12r'),function(x){x.classList.remove('s12on')});if(!on){r.classList.add('s12on')}c.classList.toggle('s12chon',!on);"><div class="card s12r" data-s12="1">I’m looking for <mark class="s12hl">headphones</mark>.</div><div class="card s12r" data-s12="2">How much are <mark class="s12hl">these</mark>?</div><div class="card s12r" data-s12="3">Do you have them in <mark class="s12hl">blue</mark>?</div><div class="card s12r" data-s12="4">How can I pay?</div><div class="card s12r" data-s12="5">Can I return them if they don’t work?</div></div></details><details class="hoc"><summary>📘 Học trước khi làm · 🗣 Speak 2/3 · in a shop</summary><h2>In a shop 🛍</h2>
-  <div class="spStep"><span class="st xong"><b>✓</b><i>Learn</i></span><span class="ar">→</span><span class="st on"><b>2</b><i>Practice</i></span><span class="ar">→</span><span class="st"><b>3</b><i>Try</i></span></div><div class="spStepTen">Practice</div><div class="sub"><b>Choose three Customer lines. Practice them quietly.</b><br><b>When I call your name: be the Customer. Use your three lines.</b></div><div class="vi">Chọn ba câu Customer, luyện nhỏ. Thầy gọi tên thì em làm Customer, nói ba câu ấy — thầy đáp vai Shop assistant.</div>
+  <div class="s12the" onclick="var r=event.target.closest('.s12r');if(!r)return;var c=this,s=c.closest('section');if(!c.__s12){if(s){c.__s12=new MutationObserver(function(){if(!s.classList.contains('on')){c.classList.remove('s12chon');[].forEach.call(c.querySelectorAll('.s12on'),function(x){x.classList.remove('s12on')})}});c.__s12.observe(s,{attributes:true,attributeFilter:['class']})}}var on=r.classList.contains('s12on');[].forEach.call(c.querySelectorAll('.s12r'),function(x){x.classList.remove('s12on')});if(!on){r.classList.add('s12on')}c.classList.toggle('s12chon',!on);"><div class="card s12r" data-s12="1">I’m looking for <mark class="s12hl">headphones</mark>.<audio controls preload="none" src="audio/A2_LS_C1L4_shop1_v4.mp3"></audio></div><div class="card s12r" data-s12="2">How much are <mark class="s12hl">these</mark>?<audio controls preload="none" src="audio/A2_LS_C1L4_shop2_v4.mp3"></audio></div><div class="card s12r" data-s12="3">Do you have them in <mark class="s12hl">blue</mark>?<audio controls preload="none" src="audio/A2_LS_C1L4_shop3_v4.mp3"></audio></div><div class="card s12r" data-s12="4">How can I pay?<audio controls preload="none" src="audio/A2_LS_C1L4_shop4_v4.mp3"></audio></div><div class="card s12r" data-s12="5">Can I return them if they don’t work?<audio controls preload="none" src="audio/A2_LS_C1L4_shop5_v4.mp3"></audio></div></div></details><details class="hoc"><summary>📘 Học trước khi làm · 🗣 Speak 2/3 · in a shop</summary><h2>In a shop 🛍</h2>
+  <div class="spStep"><span class="st xong"><b>✓</b><i>Learn</i></span><span class="ar">→</span><span class="st on"><b>2</b><i>Practice</i></span><span class="ar">→</span><span class="st"><b>3</b><i>Try</i></span></div><div class="spStepTen">Practice</div><div class="sub"><b>Choose three Customer lines. Practice them in order, quietly.</b><br><b>When I call your name: be the Customer. Use your three lines.</b></div><div class="vi">Chọn ba câu Customer, luyện nhỏ theo thứ tự. Thầy gọi tên thì em làm Customer, nói ba câu ấy — thầy đáp vai Shop assistant.</div>
   <div class="dvDau"><span class="dvCap"></span><div class="dvPlay"><span class="dvVach"><span class="dvO" data-dv-toi="01" data-dv-vai="A"></span><span class="dvO" data-dv-toi="02" data-dv-vai="B"></span><span class="dvO" data-dv-toi="03" data-dv-vai="A"></span><span class="dvO" data-dv-toi="04" data-dv-vai="B"></span><span class="dvO" data-dv-toi="05" data-dv-vai="A"></span><span class="dvO" data-dv-toi="06" data-dv-vai="B"></span><span class="dvO" data-dv-toi="07" data-dv-vai="A"></span><span class="dvO" data-dv-toi="08" data-dv-vai="B"></span><span class="dvO" data-dv-toi="09" data-dv-vai="A"></span><span class="dvO" data-dv-toi="10" data-dv-vai="B"></span><span class="dvO" data-dv-toi="11" data-dv-vai="A"></span><span class="dvO" data-dv-toi="12" data-dv-vai="B"></span><span class="dvO" data-dv-toi="13" data-dv-vai="A"></span></span><span class="dvDem">0 / 13</span></div></div>
   <div class="dvKhung dvDay" data-dv-mode="day"><div class="dvDong" data-dv-so="01" data-dv-vai="A"><span class="dvAi">Shop assistant</span><span class="dvChu"><span class="dvW">Hello.</span> <span class="dvW">Can</span> <span class="dvW">I</span> <span class="dvW">help</span> <span class="dvW">you?</span></span><span class="dvGoi">Hello … help you?</span></div><div class="dvDong" data-dv-so="02" data-dv-vai="B"><span class="dvAi">Customer</span><span class="dvChu"><span class="dvW">Yes,</span> <span class="dvW">please.</span> <span class="dvW">I’m</span> <span class="dvW">looking</span> <span class="dvW">for</span> <span class="dvW">some</span> <span class="dvW">headphones.</span></span><span class="dvGoi">Yes … looking for … headphones.</span></div><div class="dvDong" data-dv-so="03" data-dv-vai="A"><span class="dvAi">Shop assistant</span><span class="dvChu"><span class="dvW">Sure.</span> <span class="dvW">Do</span> <span class="dvW">you</span> <span class="dvW">want</span> <span class="dvW">wireless</span> <span class="dvW">headphones</span> <span class="dvW">or</span> <span class="dvW">ones</span> <span class="dvW">with</span> <span class="dvW">a</span> <span class="dvW">cable?</span></span><span class="dvGoi">… wireless … or … cable?</span></div><div class="dvDong" data-dv-so="04" data-dv-vai="B"><span class="dvAi">Customer</span><span class="dvChu"><span class="dvW">Wireless,</span> <span class="dvW">please.</span> <span class="dvW">How</span> <span class="dvW">much</span> <span class="dvW">are</span> <span class="dvW">these?</span></span><span class="dvGoi">Wireless … How much …?</span></div><div class="dvDong" data-dv-so="05" data-dv-vai="A"><span class="dvAi">Shop assistant</span><span class="dvChu"><span class="dvW">They’re</span> <span class="dvW">three</span> <span class="dvW">hundred</span> <span class="dvW">thousand</span> <span class="dvW">dong.</span></span><span class="dvGoi">… three hundred thousand dong.</span></div><div class="dvDong" data-dv-so="06" data-dv-vai="B"><span class="dvAi">Customer</span><span class="dvChu"><span class="dvW">Do</span> <span class="dvW">you</span> <span class="dvW">have</span> <span class="dvW">them</span> <span class="dvW">in</span> <span class="dvW">blue?</span></span><span class="dvGoi">Do you have … blue?</span></div><div class="dvDong" data-dv-so="07" data-dv-vai="A"><span class="dvAi">Shop assistant</span><span class="dvChu"><span class="dvW">Yes,</span> <span class="dvW">we</span> <span class="dvW">do.</span> <span class="dvW">Here</span> <span class="dvW">you</span> <span class="dvW">are.</span></span><span class="dvGoi">Yes … Here you are.</span></div><div class="dvDong" data-dv-so="08" data-dv-vai="B"><span class="dvAi">Customer</span><span class="dvChu"><span class="dvW">Great.</span> <span class="dvW">How</span> <span class="dvW">can</span> <span class="dvW">I</span> <span class="dvW">pay?</span></span><span class="dvGoi">Great. How … pay?</span></div><div class="dvDong" data-dv-so="09" data-dv-vai="A"><span class="dvAi">Shop assistant</span><span class="dvChu"><span class="dvW">You</span> <span class="dvW">can</span> <span class="dvW">pay</span> <span class="dvW">with</span> <span class="dvW">an</span> <span class="dvW">app</span> <span class="dvW">or</span> <span class="dvW">with</span> <span class="dvW">cash.</span></span><span class="dvGoi">… an app or … cash.</span></div><div class="dvDong" data-dv-so="10" data-dv-vai="B"><span class="dvAi">Customer</span><span class="dvChu"><span class="dvW">I’ll</span> <span class="dvW">pay</span> <span class="dvW">with</span> <span class="dvW">cash.</span> <span class="dvW">Here</span> <span class="dvW">you</span> <span class="dvW">are.</span></span><span class="dvGoi">I’ll pay … cash. Here …</span></div><div class="dvDong" data-dv-so="11" data-dv-vai="A"><span class="dvAi">Shop assistant</span><span class="dvChu"><span class="dvW">Thank</span> <span class="dvW">you.</span> <span class="dvW">Here’s</span> <span class="dvW">your</span> <span class="dvW">receipt.</span></span><span class="dvGoi">… Here’s your receipt.</span></div><div class="dvDong" data-dv-so="12" data-dv-vai="B"><span class="dvAi">Customer</span><span class="dvChu"><span class="dvW">Can</span> <span class="dvW">I</span> <span class="dvW">return</span> <span class="dvW">them</span> <span class="dvW">if</span> <span class="dvW">they</span> <span class="dvW">don’t</span> <span class="dvW">work?</span></span><span class="dvGoi">Can I return … if … don’t work?</span></div><div class="dvDong" data-dv-so="13" data-dv-vai="A"><span class="dvAi">Shop assistant</span><span class="dvChu"><span class="dvW">Yes,</span> <span class="dvW">within</span> <span class="dvW">seven</span> <span class="dvW">days.</span> <span class="dvW">Just</span> <span class="dvW">bring</span> <span class="dvW">the</span> <span class="dvW">receipt.</span></span><span class="dvGoi">… within seven days … receipt.</span></div></div></details><details class="hoc"><summary>📘 Học trước khi làm · 🗣 Speak 3/3 · try without the frame</summary><div class="kick k-amber"><span class="dot"></span>Speaking practice</div>
   <h2>Ask the shop assistant 🗣</h2>
   <div class="spStep"><span class="st xong"><b>✓</b><i>Learn</i></span><span class="ar">→</span><span class="st xong"><b>✓</b><i>Practice</i></span><span class="ar">→</span><span class="st on"><b>3</b><i>Try</i></span></div><div class="spStepTen">Try</div>
   <div class="sub">Your teacher will choose one situation.</div>
   <div class="vi">Thầy chọn một tình huống và đóng vai người bán. Bí thì bấm 💡 Hint trong thẻ ấy để xem gợi ý.</div>
-  <div class="s14grid" onclick="var c=event.target.closest('.s14c');if(!c)return;var g=this,s=g.closest('section'),ds=g.querySelectorAll('.s14c'),moi=function(f){[].forEach.call(ds,f)};if(!g.__s14){if(s){g.__s14=new MutationObserver(function(){if(!s.classList.contains('on')){g.classList.remove('s14chon');moi(function(x){x.classList.remove('s14on');x.classList.toggle('s14mo',document.body.classList.contains('goiYBat'))})}});g.__s14.observe(s,{attributes:true,attributeFilter:['class']})}}if(event.target.closest('.s14b')){c.classList.toggle('s14mo');return}var on=c.classList.contains('s14on');moi(function(x){x.classList.remove('s14on')});if(!on){c.classList.add('s14on')}g.classList.toggle('s14chon',!on);"><div class="card s14c" data-s14="1"><div class="s14h"><span class="s14so">1</span><div class="s14t">You want a phone case. Ask about the <mark class="s14hl">price and color</mark>.</div></div><div class="s14g">💡 How much is it? Do you have it in blue?</div></div><div class="card s14c" data-s14="2"><div class="s14h"><span class="s14so">2</span><div class="s14t">You want a T-shirt. Ask <mark class="s14hl">how to pay</mark>. Then choose <mark class="s14hl">cash or an app</mark>.</div></div><div class="s14g">💡 How can I pay? I’ll pay with cash.</div></div><div class="card s14c" data-s14="3"><div class="s14h"><span class="s14so">3</span><div class="s14t">Your headphones don’t work. Ask to <mark class="s14hl">return them</mark>.</div></div><div class="s14g">💡 Can I return these? Here’s my receipt.</div></div></div></details>
+  <div class="s14grid" onclick="if(event.target.closest('.v4Thang'))return;var c=event.target.closest('.s14c');if(!c)return;var g=this,s=g.closest('section'),ds=g.querySelectorAll('.s14c'),moi=function(f){[].forEach.call(ds,f)};if(!g.__s14){if(s){g.__s14=new MutationObserver(function(){if(!s.classList.contains('on')){g.classList.remove('s14chon');moi(function(x){x.classList.remove('s14on');x.classList.toggle('s14mo',document.body.classList.contains('goiYBat'))})}});g.__s14.observe(s,{attributes:true,attributeFilter:['class']})}}if(event.target.closest('.s14b')){c.classList.toggle('s14mo');return}var on=c.classList.contains('s14on');moi(function(x){x.classList.remove('s14on')});if(!on){c.classList.add('s14on')}g.classList.toggle('s14chon',!on);"><div class="card s14c" data-s14="1"><div class="s14h"><span class="s14so">1</span><div class="s14t">You want a phone case. Ask about the <mark class="s14hl">price and color</mark>.</div></div><details class="v4Thang"><summary><b>🪜 Model answers</b> <span class="v4Mo">· tap to open</span></summary><div class="v4Hang"><audio controls preload="none" src="audio/A2_LS_C1L4_thang0_v4.mp3"></audio><audio controls preload="none" src="audio/A2_LS_C1L4_thang1_v4.mp3"></audio><audio controls preload="none" src="audio/A2_LS_C1L4_thang2_v4.mp3"></audio><audio controls preload="none" src="audio/A2_LS_C1L4_thang3_v4.mp3"></audio></div></details><div class="s14g">💡 I’m looking for a phone case. How much is it? Do you have it in blue?</div></div><div class="card s14c" data-s14="2"><div class="s14h"><span class="s14so">2</span><div class="s14t">You want a T-shirt. Ask <mark class="s14hl">how to pay</mark>. Then choose <mark class="s14hl">cash or an app</mark>.</div></div><div class="s14g">💡 How can I pay? I’ll pay with cash.</div></div><div class="card s14c" data-s14="3"><div class="s14h"><span class="s14so">3</span><div class="s14t">Your headphones don’t work. Ask to <mark class="s14hl">return them</mark>.</div></div><div class="s14g">💡 Can I return these? They don’t work. Here’s my receipt.</div></div></div></details>
 <div class="cham"><div class="kick k-sky"><span class="dot"></span>🎮 End-of-lesson game · Dictation</div><div class="vgHang"></div>
   <h2>Listen twice and fill the gap 🎧</h2>
 <div class="vi">Nghe câu 2 lần, rồi điền 1 từ còn thiếu trước khi hết giờ ⏱. Không phân biệt chữ hoa, chữ thường.</div>
   <div class="dictBar"><span class="dictSo">Next: 1/5</span><span class="dictDem"></span></div>
-  <div class="dictGhi">📌 Bắt buộc ở nhà (5 câu · 1 từ) — Bấm ▶ ×2 để nghe lại thoải mái, không giới hạn thời gian.</div>
+  <div class="dictGhi">📌 Bắt buộc ở nhà (5 câu · 1 từ) — Bấm ▶ ở từng câu để nghe lại thoải mái, không giới hạn thời gian.</div>
   <div class="grid">
-    <div class="crow dictRow" data-qn="120" data-dt-a="8.25" data-dt-b="11.64" data-tu="8.40:8.58,8.66:9.00,9.08:9.56,9.62:9.96,10.04:10.26,10.34:10.48,10.66:10.96,11.04:11.12,11.18:11.34"><span class="dictDau"><span class="qno">13</span></span>My checking <input class="gap" data-a="account" placeholder="1 word"> doesn’t have any money in it.</div>
-    <div class="crow dictRow" data-qn="121" data-dt-a="12.11" data-dt-b="16.86" data-tu="12.26:12.56,13.02:13.16,13.22:13.28,13.40:13.52,13.56:13.68,13.76:14.32,14.38:14.48,14.56:14.80,14.82:14.94,14.98:15.12,15.20:15.56,15.68:15.90,15.96:16.18,16.24:16.56"><span class="dictDau"><span class="qno">14</span></span>Well, look at all the payments you made with your mobile <input class="gap" data-a="apps" placeholder="1 word"> this month.</div>
-    <div class="crow dictRow" data-qn="122" data-dt-a="37.99" data-dt-b="42.34" data-tu="38.14:38.28,38.34:38.56,38.66:38.92,38.98:39.14,39.30:39.64,40.04:40.14,40.24:40.30,40.36:40.58,40.64:40.82,40.86:40.96,41.02:41.34,41.44:42.04"><span class="dictDau"><span class="qno">15</span></span>It’s so easy to use, and I don’t have to <input class="gap" data-a="carry" placeholder="1 word"> cash.</div>
-    <div class="crow dictRow" data-qn="123" data-dt-a="45.45" data-dt-b="48.72" data-tu="45.60:45.82,45.92:45.98,46.04:46.26,46.30:46.42,46.48:46.80,46.86:47.16,47.22:47.34,47.42:47.60,47.64:47.84,47.98:48.42"><span class="dictDau"><span class="qno">16</span></span>Now I don’t have enough money to pay my <input class="gap" data-a="rent" placeholder="1 word">.</div>
-    <div class="crow dictRow" data-qn="124" data-dt-a="78.13" data-dt-b="81.72" data-tu="78.28:78.64,79.06:79.14,79.20:79.42,79.50:79.60,79.70:79.92,79.96:80.06,80.12:80.26,80.32:80.50,80.54:81.42"><span class="dictDau"><span class="qno">17</span></span>Emma, I think you need to be more <input class="gap" data-a="responsible" placeholder="1 word">.</div>
+    <div class="crow dictRow" data-qn="120" data-dt-a="8.25" data-dt-b="11.64" data-tu="8.40:8.58,8.66:9.00,9.08:9.56,9.62:9.96,10.04:10.26,10.34:10.48,10.66:10.96,11.04:11.12,11.18:11.34"><span class="dictDau"><span class="qno">13</span><audio controls preload="none" src="audio/assess-test1.mp3#t=8.25,11.64"></audio></span>My <input class="gap" data-a="checking" placeholder="1 word"> account doesn’t have any money in it.</div>
+    <div class="crow dictRow" data-qn="121" data-dt-a="89.49" data-dt-b="97.20" data-tu="89.64:89.76,89.80:90.06,90.10:90.20,90.26:90.44,90.52:90.90,90.96:91.04,91.10:91.24,91.36:91.94,92.00:92.18,92.28:92.62,92.68:92.92,92.98:93.28,93.36:93.66,93.70:93.80,93.88:94.10,94.14:94.22,94.26:94.36,94.42:95.00,95.06:95.58,95.64:95.78,95.90:96.20,96.24:96.44,96.52:96.90"><span class="dictDau"><span class="qno">14</span><audio controls preload="none" src="audio/assess-test1.mp3#t=89.49,97.20"></audio></span>You need to keep <input class="gap" data-a="track" placeholder="1 word"> of your spending and check how much money you have in your account before you spend any more.</div>
+    <div class="crow dictRow" data-qn="122" data-dt-a="37.99" data-dt-b="42.34" data-tu="38.14:38.28,38.34:38.56,38.66:38.92,38.98:39.14,39.30:39.64,40.04:40.14,40.24:40.30,40.36:40.58,40.64:40.82,40.86:40.96,41.02:41.34,41.44:42.04"><span class="dictDau"><span class="qno">15</span><audio controls preload="none" src="audio/assess-test1.mp3#t=37.99,42.34"></audio></span>It’s so easy to use, and I don’t have to <input class="gap" data-a="carry" placeholder="1 word"> cash.</div>
+    <div class="crow dictRow" data-qn="123" data-dt-a="45.45" data-dt-b="48.72" data-tu="45.60:45.82,45.92:45.98,46.04:46.26,46.30:46.42,46.48:46.80,46.86:47.16,47.22:47.34,47.42:47.60,47.64:47.84,47.98:48.42"><span class="dictDau"><span class="qno">16</span><audio controls preload="none" src="audio/assess-test1.mp3#t=45.45,48.72"></audio></span>Now I don’t have enough money to pay my <input class="gap" data-a="rent" placeholder="1 word">.</div>
+    <div class="crow dictRow" data-qn="124" data-dt-a="78.13" data-dt-b="81.72" data-tu="78.28:78.64,79.06:79.14,79.20:79.42,79.50:79.60,79.70:79.92,79.96:80.06,80.12:80.26,80.32:80.50,80.54:81.42"><span class="dictDau"><span class="qno">17</span><audio controls preload="none" src="audio/assess-test1.mp3#t=78.13,81.72"></audio></span>Emma, I think you need to be more <input class="gap" data-a="responsible" placeholder="1 word">.</div>
   </div></div>
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
@@ -203,14 +348,14 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <section class="phan" data-si="19" data-p="6">
 <div class="phead"><span class="pso">Phần 6/7 · EXTRA</span> · ✍ Luyện thêm · review · câu 18–21</div>
 
-<div class="cham"><div class="kick k-sky" data-moc="VA-L34SOI-27-09"><span class="dot"></span>✍ Luyện thêm · grammar</div>
+<div class="cham"><div class="kick k-sky" data-moc="VA-L34SOI-27-09"><span class="dot"></span>✍ Luyện thêm · review</div>
   <h2>Review: receipt · because, so, will or won’t? ⛓</h2>
   <div class="vi">Chọn từ để câu đúng ngữ pháp VÀ hợp lý về nghĩa. 🔑 chấm điểm.</div>
   <div class="grid">
     <div class="crow" data-qn="12"><span class="qno">18</span> Keep the ______. You need it if you want to return the headphones.<span class="qopt inline" data-q="w2">password</span><span class="qopt inline" data-q="w2" data-ok="">receipt</span><span class="qopt inline" data-q="w2">delivery</span></div>
     <div class="crow" data-qn="39"><span class="qno">19</span> The tablet I want to buy is very expensive, <b>___</b> I will have to wait a few months to buy it.<span class="qopt inline" data-q="lg12">because</span><span class="qopt inline" data-q="lg12" data-ok="">so</span></div>
     <div class="crow" data-qn="27"><span class="qno">20</span> You like shopping, <b>___</b> you will love this new mall.<span class="qopt inline" data-q="lg15">because</span><span class="qopt inline" data-q="lg15" data-ok="">so</span></div>
-    <div class="crow" data-qn="41"><span class="qno">21</span> Because he is sick, he <b>___</b> be able to go to the party tonight.<span class="qopt inline" data-q="lg16">will</span><span class="qopt inline" data-q="lg16" data-ok="">won’t</span></div>
+    <div class="crow" data-qn="41"><span class="qno">21</span> Because the doctor told him to stay home tonight, he <b>___</b> be able to go to the party.<span class="qopt inline" data-q="lg16">will</span><span class="qopt inline" data-q="lg16" data-ok="">won’t</span></div>
   </div></div>
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
@@ -224,19 +369,19 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
   <div class="dictBar"><span class="dictSo">Next: 1/5</span><span class="dictDem"></span></div>
   <div class="dictGhi">⭐ Tự chọn ở nhà (5 câu) — Thử thách thêm để luyện nghe, không giới hạn thời gian.</div>
   <div class="grid">
-    <div class="crow dictRow" data-qn="125" data-dt-a="42.59" data-dt-b="45.06" data-tu="42.74:42.80,42.86:43.36,43.44:43.50,43.56:43.76,43.80:44.06,44.14:44.76"><span class="dictDau"><span class="qno">22</span></span>I forgot I made these <input class="gap" data-a="payments" placeholder="1 word">.</div>
-    <div class="crow dictRow" data-qn="126" data-dt-a="74.39" data-dt-b="77.78" data-tu="74.54:74.68,74.74:74.96,75.02:75.22,75.38:75.72,75.78:75.90,75.98:76.24,76.36:76.68,76.74:76.82,76.88:77.04,77.12:77.48"><span class="dictDau"><span class="qno">23</span></span>You want the app to take <input class="gap" data-a="care" placeholder="1 word"> of your money?</div>
-    <div class="crow dictRow" data-qn="127" data-dt-a="107.61" data-dt-b="116.46" data-tu="107.76:108.38,108.46:108.84,109.44:109.66,109.70:109.84,109.90:110.46,110.52:110.80,110.86:111.26,112.12:112.18,112.24:112.70,112.74:112.90,112.96:113.30,113.34:113.54,113.70:114.06,114.14:114.60,114.68:115.08,115.14:115.26,115.34:115.64,115.72:116.16"><span class="dictDau"><span class="qno">24</span></span>Because mobile apps are popular these days, I believe that people will stop <input class="gap" data-a="carrying" placeholder="1 word"> cash in five years.</div>
-    <div class="crow dictRow" data-qn="128" data-dt-a="126.87" data-dt-b="134.90" data-tu="127.02:127.32,127.40:127.86,127.96:128.18,128.26:128.60,128.74:129.04,129.08:129.18,129.30:129.52,130.02:130.22,130.42:130.50,130.58:130.84,130.88:131.00,131.02:131.14,131.18:131.34,131.44:131.74,131.80:132.20,132.28:132.38,132.42:132.58,133.08:133.58,133.62:133.74,133.86:134.04,134.12:134.60"><span class="dictDau"><span class="qno">25</span></span>Some people may like using an app, but I think there will be many people who will <input class="gap" data-a="prefer" placeholder="1 word"> to use cash.</div>
-    <div class="crow dictRow" data-qn="129" data-dt-a="137.63" data-dt-b="141.64" data-tu="137.78:137.98,138.06:138.16,138.22:138.56,139.06:139.14,139.18:139.28,139.34:139.50,139.54:139.66,139.72:140.06,140.12:140.28,140.34:140.70,140.76:140.88,140.92:141.00,141.04:141.34"><span class="dictDau"><span class="qno">26</span></span>But for now, do you want to <input class="gap" data-a="borrow" placeholder="1 word"> some money for the rent?</div>
+    <div class="crow dictRow" data-qn="125" data-dt-a="42.59" data-dt-b="45.06" data-tu="42.74:42.80,42.86:43.36,43.44:43.50,43.56:43.76,43.80:44.06,44.14:44.76"><span class="dictDau"><span class="qno">22</span><audio controls preload="none" src="audio/assess-test1.mp3#t=42.59,45.06"></audio></span>I forgot I made these <input class="gap" data-a="payments" placeholder="1 word">.</div>
+    <div class="crow dictRow" data-qn="126" data-dt-a="74.39" data-dt-b="77.78" data-tu="74.54:74.68,74.74:74.96,75.02:75.22,75.38:75.72,75.78:75.90,75.98:76.24,76.36:76.68,76.74:76.82,76.88:77.04,77.12:77.48"><span class="dictDau"><span class="qno">23</span><audio controls preload="none" src="audio/assess-test1.mp3#t=74.39,77.78"></audio></span>You want the app to take <input class="gap" data-a="care" placeholder="1 word"> of your money?</div>
+    <div class="crow dictRow" data-qn="127" data-dt-a="107.61" data-dt-b="116.46" data-tu="107.76:108.38,108.46:108.84,109.44:109.66,109.70:109.84,109.90:110.46,110.52:110.80,110.86:111.26,112.12:112.18,112.24:112.70,112.74:112.90,112.96:113.30,113.34:113.54,113.70:114.06,114.14:114.60,114.68:115.08,115.14:115.26,115.34:115.64,115.72:116.16"><span class="dictDau"><span class="qno">24</span><audio controls preload="none" src="audio/assess-test1.mp3#t=107.61,116.46"></audio></span>Because mobile apps are popular these days, I believe that people will stop <input class="gap" data-a="carrying" placeholder="1 word"> cash in five years.</div>
+    <div class="crow dictRow" data-qn="128" data-dt-a="126.87" data-dt-b="134.90" data-tu="127.02:127.32,127.40:127.86,127.96:128.18,128.26:128.60,128.74:129.04,129.08:129.18,129.30:129.52,130.02:130.22,130.42:130.50,130.58:130.84,130.88:131.00,131.02:131.14,131.18:131.34,131.44:131.74,131.80:132.20,132.28:132.38,132.42:132.58,133.08:133.58,133.62:133.74,133.86:134.04,134.12:134.60"><span class="dictDau"><span class="qno">25</span><audio controls preload="none" src="audio/assess-test1.mp3#t=126.87,134.90"></audio></span>Some people may like using an app, but I think there will be many people who will <input class="gap" data-a="prefer" placeholder="1 word"> to use cash.</div>
+    <div class="crow dictRow" data-qn="129" data-dt-a="137.63" data-dt-b="141.64" data-tu="137.78:137.98,138.06:138.16,138.22:138.56,139.06:139.14,139.18:139.28,139.34:139.50,139.54:139.66,139.72:140.06,140.12:140.28,140.34:140.70,140.76:140.88,140.92:141.00,141.04:141.34"><span class="dictDau"><span class="qno">26</span><audio controls preload="none" src="audio/assess-test1.mp3#t=137.63,141.64"></audio></span>But for now, do you want to <input class="gap" data-a="borrow" placeholder="1 word"> some money for the rent?</div>
   </div></div>
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
 <section class="phan" id="btvn"><div class="phead">✍️ Bài về nhà</div><div class="kick k-amber"><span class="dot"></span>📚 Bài tập về nhà · Lesson 4</div>
   <h2>Bài tập về nhà 📚</h2>
-<div class="vi">Trước buổi sau: sửa câu sai rồi làm Dictation Round 1. Correct your wrong answers. Then, complete Dictation Round 1. Nộp sau giờ hạn ⏰ ghi trên slide này thì chỉ được một nửa điểm (điểm đội và điểm học bổng).</div>
-<div class="btvnDs"><div class="btvnTieu">📚 Bắt buộc · Required</div><div class="btvnTieu">Bắt buộc · Required</div><div class="btvnDong">🔁 Làm lại câu sai rồi nộp lại</div><div class="btvnNut">🎧 Dictation · Round 1</div><div class="btvnDong">🎯 Bài riêng của em: 5 câu</div><div class="btvnTieu">Tự chọn · Optional</div><div class="btvnNut">🗣 Đọc to ba câu Customer của em</div><div class="btvnDong">⭐ Review: receipt · Extra grammar (3)</div><div class="btvnNut">🎧 Dictation · Round 2</div><div class="btvnDong">📒 Ghi vào vở: từ vựng (chép tay)</div><div class="btvnDong">🃏 Học từ vựng bài mới</div></div>
+<div class="vi">Trước buổi sau: sửa câu sai, làm nốt Dictation Round 1 (em đã nộp đủ 5 câu trên lớp thì thôi) và bài riêng 5 câu. Correct your wrong answers. Then, finish Dictation Round 1 and your own 5 questions. Nộp sau giờ hạn ⏰ ghi trên slide này thì chỉ được một nửa điểm (điểm đội và điểm học bổng).</div>
+<div class="btvnDs"><div class="btvnTieu">📚 Bắt buộc · Required</div><div class="btvnDong">🔁 Làm lại câu sai rồi nộp lại</div><div class="btvnNut">🎧 Dictation · Round 1</div><div class="btvnDong">🎯 Bài riêng của em: 5 câu</div><div class="btvnDong">⭐ Review: receipt + grammar (4 câu)</div><div class="btvnTieu">Tự chọn · Optional</div><div class="btvnNut">🗣 Đọc to ba câu Customer của em</div><div class="btvnNut">🎧 Dictation · Round 2</div><div class="btvnDong">📒 Ghi vào vở: từ vựng (chép tay)</div><div class="btvnDong">🃏 Học từ vựng bài mới</div></div>
 </section>
 </main>
 <div id="tong">Chưa nộp phần nào</div>
@@ -250,7 +395,7 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
   var MA = 'A2LSC1L4', PRE = 'A2-';
   var NHA = /[?&]nha=1\b/.test(location.search);
   var LESSON = MA + (NHA ? '-NHA' : '');
-  var LG = {"lg10": {"cau": "Many people have stopped carrying cash, so in the future, we probably ___ use cash.", "dung": "won’t", "nhieu": "will", "buoc": ["Vế sau so = kết quả → cần will / won’t. Còn lại là chọn KHẲNG ĐỊNH hay PHỦ ĐỊNH.", "Người ta đã ngừng mang tiền mặt → tương lai KHÔNG dùng tiền mặt.", "Phủ định → <b>won’t</b>."], "vi_sao_sai": "<b>will</b> cho ra \"ngừng mang tiền mặt, nên tương lai sẽ dùng tiền mặt\" — tạo ra một ý nghĩa mâu thuẫn. Đọc cả hai vế rồi mới chọn dấu, đừng chỉ nhìn chỗ trống."}, "lg11": {"cau": "Because our homework will take all evening, we ___ have time to play video games tonight.", "dung": "won’t", "nhieu": "will", "buoc": ["Vế Because = lý do: bài tập chiếm CẢ buổi tối.", "Vế sau = kết quả: còn thời gian chơi game không? Hết cả tối → KHÔNG.", "Phủ định → <b>won’t</b>."], "vi_sao_sai": "<b>will</b> cho ra «vì bài tập chiếm cả tối nên sẽ có thời gian chơi game» — lý do và kết quả mâu thuẫn. Dấu hiệu: «all evening» lấy hết thời gian, nên kết quả phải phủ định."}, "lg12": {"cau": "The tablet I want to buy is very expensive, ___ I will have to wait a few months to buy it.", "dung": "so", "nhieu": "because", "buoc": ["Vế trước: máy đắt. Vế sau: phải đợi vài tháng.", "Đắt → phải đợi: vế sau là KẾT QUẢ.", "Kết quả → <b>so</b> (vế sau có will — dấu hiệu kết quả)."], "vi_sao_sai": "<b>because</b> làm câu thành \"máy đắt VÌ tôi phải đợi\" — đợi không làm máy đắt lên. Chiều nhân quả bị lật."}, "lg13": {"cau": "The test is not very difficult, so I ___ get a good grade.", "dung": "will", "nhieu": "won’t", "buoc": ["Vế trước: bài thi KHÔNG khó (lưu ý chữ not).", "Không khó → điểm tốt: kết quả tích cực.", "Khẳng định → <b>will</b>."], "vi_sao_sai": "Chọn <b>won’t</b> là dễ bị từ <b>not</b> ở vế trước đánh lừa. Not ở đó phủ định \"difficult\", tức bài dễ — nên kết quả phải là điểm tốt, không phải điểm kém."}, "lg14": {"cau": "___ she always misses the bus, she will be late for class.", "dung": "Because", "nhieu": "So", "buoc": ["Chỗ trống ở ĐẦU câu, mở vế đầu.", "Vế đầu (lỡ xe) là LÝ DO; vế sau (đi trễ, có will) là KẾT QUẢ.", "Mở vế lý do → <b>Because</b>."], "vi_sao_sai": "<b>So</b> không mở vế lý do ở đầu câu. So luôn đứng GIỮA, sau dấu phẩy, dẫn vào kết quả. \"So she misses the bus, she will…\" không phải câu tiếng Anh."}, "lg15": {"cau": "You like shopping, ___ you will love this new mall.", "dung": "so", "nhieu": "because", "buoc": ["Vế trước: em thích mua sắm. Vế sau: em sẽ mê cái mall này.", "Thích mua sắm → sẽ mê mall: kết quả (có will).", "Kết quả → <b>so</b>."], "vi_sao_sai": "<b>because</b> cho ra \"thích mua sắm VÌ sẽ mê mall\" — một sự việc chưa xảy ra (will love) — một sự việc chưa xảy ra khó có thể là lý do cho một sự việc đang được nói đến (like shopping)."}, "lg16": {"cau": "Because he is sick, he ___ be able to go the party tonight.", "dung": "won’t", "nhieu": "will", "buoc": ["Lý do: ốm.", "Ốm → đi tiệc được không? Không.", "Phủ định → <b>won’t</b>."], "vi_sao_sai": "<b>will</b> cho ra \"vì ốm nên sẽ đi tiệc được\" — đảo ngược quan hệ nguyên nhân – kết quả. Khi lý do là một trở ngại (sick, homework, no money) thì kết quả gần như luôn phủ định."}, "lg9": {"cau": "He spent all his money at the mall, ___ he won’t be able to go to the movies tonight.", "dung": "so", "nhieu": "because", "buoc": ["Vế trước: tiêu hết tiền. Vế sau: không đi xem phim được.", "Hỏi: vế sau là KẾT QUẢ hay LÝ DO? Hết tiền → không đi được: kết quả.", "Kết quả → <b>so</b>. (Vế sau lại có won’t — dấu hiệu kết quả.)"], "vi_sao_sai": "Chọn <b>because</b> thì câu thành \"tiêu hết tiền VÌ không đi xem phim được\" — ngược chiều. Because phải đứng trước LÝ DO, mà lý do ở đây là vế đầu."}};
+  var LG = {"lg10": {"cau": "People will pay only by card or app in the future, so they ___ use cash.", "dung": "won’t", "nhieu": "will", "buoc": ["Vế sau so = kết quả → cần will / won’t. Còn lại là chọn KHẲNG ĐỊNH hay PHỦ ĐỊNH.", "Tương lai người ta CHỈ trả bằng thẻ hoặc app.", "→ KHÔNG dùng tiền mặt → <b>won’t</b>."], "vi_sao_sai": "<b>will</b> cho ra \"chỉ trả bằng thẻ hoặc app, nên sẽ dùng tiền mặt\" — mâu thuẫn với chữ only. Đọc cả hai vế rồi mới chọn."}, "lg11": {"cau": "Because our homework will take all evening, we ___ have time to play video games tonight.", "dung": "won’t", "nhieu": "will", "buoc": ["Vế Because = lý do: bài tập chiếm CẢ buổi tối.", "Vế sau = kết quả: còn thời gian chơi game không? Hết cả tối → KHÔNG.", "Phủ định → <b>won’t</b>."], "vi_sao_sai": "<b>will</b> cho ra «vì bài tập chiếm cả tối nên sẽ có thời gian chơi game» — lý do và kết quả mâu thuẫn. Dấu hiệu: «all evening» lấy hết thời gian, nên kết quả phải phủ định."}, "lg12": {"cau": "The tablet I want to buy is very expensive, ___ I will have to wait a few months to buy it.", "dung": "so", "nhieu": "because", "buoc": ["Vế trước: máy đắt. Vế sau: phải đợi vài tháng.", "Đắt → phải đợi: vế sau là KẾT QUẢ.", "Kết quả → <b>so</b> (vế sau có will — dấu hiệu kết quả)."], "vi_sao_sai": "<b>because</b> làm câu thành \"máy đắt VÌ tôi phải đợi\" — đợi không làm máy đắt lên. Chiều nhân quả bị lật."}, "lg13": {"cau": "The test is easy for me, and I got every answer right, so I ___ get a good grade.", "dung": "will", "nhieu": "won’t", "buoc": ["Vế trước: bài dễ với mình VÀ mình làm đúng hết.", "Làm đúng hết → điểm tốt: kết quả tích cực.", "Khẳng định → <b>will</b>."], "vi_sao_sai": "<b>won’t</b> cho ra \"làm đúng hết nên sẽ không được điểm tốt\" — ngược quan hệ nguyên nhân – kết quả."}, "lg14": {"cau": "___ she always misses the bus, she will be late for class.", "dung": "Because", "nhieu": "So", "buoc": ["Chỗ trống ở ĐẦU câu, mở vế đầu.", "Vế đầu (lỡ xe) là LÝ DO; vế sau (đi trễ, có will) là KẾT QUẢ.", "Mở vế lý do → <b>Because</b>."], "vi_sao_sai": "<b>So</b> không mở vế lý do ở đầu câu. So luôn đứng GIỮA, sau dấu phẩy, dẫn vào kết quả. \"So she misses the bus, she will…\" không phải câu tiếng Anh."}, "lg15": {"cau": "You like shopping, ___ you will love this new mall.", "dung": "so", "nhieu": "because", "buoc": ["Vế trước: em thích mua sắm. Vế sau: em sẽ mê cái mall này.", "Thích mua sắm → sẽ mê mall: kết quả (có will).", "Kết quả → <b>so</b>."], "vi_sao_sai": "<b>because</b> cho ra \"thích mua sắm VÌ sẽ mê mall\" — một sự việc chưa xảy ra (will love) — một sự việc chưa xảy ra khó có thể là lý do cho một sự việc đang được nói đến (like shopping)."}, "lg16": {"cau": "Because the doctor told him to stay home tonight, he ___ be able to go to the party.", "dung": "won’t", "nhieu": "will", "buoc": ["Lý do: bác sĩ bảo tối nay ở nhà.", "Phải ở nhà → đi tiệc được không? Không.", "Phủ định → <b>won’t</b>."], "vi_sao_sai": "<b>will</b> cho ra \"bác sĩ bảo ở nhà nên sẽ đi tiệc được\" — đảo ngược quan hệ nguyên nhân – kết quả. Khi lý do là một trở ngại thì kết quả gần như luôn phủ định."}, "lg9": {"cau": "He spent all his money at the mall, ___ he won’t be able to go to the movies tonight.", "dung": "so", "nhieu": "because", "buoc": ["Vế trước: tiêu hết tiền. Vế sau: không đi xem phim được.", "Hỏi: vế sau là KẾT QUẢ hay LÝ DO? Hết tiền → không đi được: kết quả.", "Kết quả → <b>so</b>. (Vế sau lại có won’t — dấu hiệu kết quả.)"], "vi_sao_sai": "Chọn <b>because</b> thì câu thành \"tiêu hết tiền VÌ không đi xem phim được\" — ngược chiều. Because phải đứng trước LÝ DO, mà lý do ở đây là vế đầu."}};
   function sbHead(){ return { apikey: SB_KEY, Authorization: 'Bearer ' + SB_KEY, 'Content-Type': 'application/json' }; }
   function lay(k){ try{ return localStorage.getItem(k) || ''; }catch(_){ return ''; } }
   function ghi(k, v){ try{ if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); }catch(_){} }

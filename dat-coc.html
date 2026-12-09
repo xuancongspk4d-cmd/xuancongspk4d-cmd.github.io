@@ -112,7 +112,7 @@ ul{padding-left:20px}li{margin:3px 0}
   var LOI={THIEU_THONG_TIN:'Thiếu hoặc sai thông tin — kiểm lại số điện thoại (10–11 số) và số tài khoản (chỉ chữ số).',HET_CHO:'Lớp đã đủ 12 chỗ. Gia đình nhắn Zalo thầy để vào danh sách chờ nhé.',
     QUA_NHIEU:'Đang có nhiều lượt tạo cùng lúc hoặc số này đã tạo nhiều lượt hôm nay — thử lại sau hoặc nhắn Zalo thầy.',KHOA_SAI:'Lớp không đúng.',LOP_KHONG_CO:'Không tìm thấy lớp trong link — gia đình kiểm lại link hoặc nhắn Zalo thầy.',LOP_KHONG_NHAN:'Lớp này hiện chưa nhận giữ chỗ — gia đình nhắn Zalo thầy nhé.',LOP_CHUA_CO_NGAY:'Lớp chưa có ngày học — gia đình nhắn Zalo thầy nhé.'};
   var THU_VN=['','Thứ Hai','Thứ Ba','Thứ Tư','Thứ Năm','Thứ Sáu','Thứ Bảy','Chủ Nhật'];
-  var DU_KIEN={'A1-26121':1};
+  var DU_KIEN={'A1-26121':1}; var QUAN_TAM={'A1-26121':'cuối tháng 12/2026 hoặc đầu tháng 1/2027'};   /* ==VA-A1QUANTAM-06-12== thầy 06/12: A1 đang nhận quan tâm, chưa chốt ngày → không in ngày khai giảng máy chủ (16/12) */
   var TAI_LOI='⚠ Chưa tải được thông tin lớp. Gia đình tải lại trang, hoặc nhắn Zalo thầy — chưa chuyển cọc ở bước này.';   /* VA-COCA1SOI */
   function apMoc(){ var m=P.moc; if(!m) return; [].forEach.call(document.querySelectorAll('.ngXin'),function(e){ e.textContent=ngay(m.moc_xin_hoan); });
     [].forEach.call(document.querySelectorAll('.ngTu'),function(e){ e.textContent=ngay(m.moc_tu_hoan); });
@@ -145,6 +145,10 @@ ul{padding-left:20px}li{margin:3px 0}
         l0.parentNode.insertBefore(li, l0); }
       return; }
     if(j.chinh_sach==='vao_giua'){ $('lichLop').innerHTML=(j.ngay_vao?'📅 Con vào học từ buổi: <b>'+thuCua(j.ngay_vao)+', '+ngay(j.ngay_vao)+'</b><br>':'')+lichHoc; anTat('.chiChoMo'); }
+    else if(QUAN_TAM[j.lop]){ $('lichLop').innerHTML='📝 Lớp đang nhận đăng ký quan tâm · dự kiến khai giảng <b>'+QUAN_TAM[j.lop]+'</b>, đủ bạn thầy báo ngày cụ thể cho từng gia đình.<br>'+lichHoc;   /* ==VA-A1QUANTAM-06-12== */
+      var x=document.querySelector('.ngXin'), y=document.querySelector('.ngTu');
+      if(x&&x.closest('li')) x.closest('li').innerHTML='Lớp chưa khai giảng: gia đình xin hoàn <b>100%</b> cọc bất cứ lúc nào, thầy chuyển trả trong 3 ngày làm việc.';   /* như quy-dinh (VA-QUYDINHCOC-04-12) */
+      if(y&&y.closest('li')) y.closest('li').hidden=true; }
     else if(j.khai_giang){ $('lichLop').innerHTML='📅 Dự kiến khai giảng: <b>'+thuCua(j.khai_giang)+', '+ngay(j.khai_giang)+'</b><br>'+lichHoc+'<br><span class="mute">Nếu cần đổi ngày khai giảng, thầy sẽ trao đổi riêng với từng gia đình. Các mốc thời gian xét hoàn cọc vẫn tính theo ngày khai giảng dự kiến '+ngay(j.khai_giang)+'.</span>';
       [].forEach.call(document.querySelectorAll('.ngXin'),function(e){ e.textContent=ngay(congNgay(j.khai_giang,1)); });
       [].forEach.call(document.querySelectorAll('.ngTu'),function(e){ e.textContent=ngay(congNgay(j.khai_giang,30)); }); apMoc(); } }   /* VA-COCA1SOI: lượt đã có → mốc của lượt thắng */

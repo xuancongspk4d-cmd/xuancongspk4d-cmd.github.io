@@ -1,5 +1,150 @@
 <!DOCTYPE html>
 <html lang="en"><head><script>/* ==VA-DUPHONGGH-05-12== ban du phong GitHub: tieng -> kho tieng-1/tieng-2 */(function(){var T1="https://xuancongspk4d-cmd.github.io/tieng-1/",T2="https://xuancongspk4d-cmd.github.io/tieng-2/";function map(u){try{if(!u||typeof u!=="string")return u;var x=new URL(u,location.href),k=null;if(x.hostname==="audio.thaycong.com")k=x.pathname.slice(1);else if(x.origin===location.origin&&/^\/audio\//i.test(x.pathname))k=x.pathname.slice(7);if(k===null)return u;var d=decodeURIComponent(k);if(/^(USA1|USA2|USOC|assess)/i.test(d.split("/").pop()))return u;if(d.indexOf("/")<0)return T1+k+x.search;if(d.indexOf("luyen-noi/")===0)return "https://audio.thaycong.com/"+k;return T2+k+x.search;}catch(e){return u;}}window.__duPhongTieng=map;function boc(P){var d=Object.getOwnPropertyDescriptor(P,"src");if(d&&d.set)Object.defineProperty(P,"src",{get:d.get,set:function(v){d.set.call(this,map(v));},configurable:true});}boc(HTMLMediaElement.prototype);boc(HTMLSourceElement.prototype);var sa=Element.prototype.setAttribute;Element.prototype.setAttribute=function(n,v){if((this instanceof HTMLMediaElement||this instanceof HTMLSourceElement)&&String(n).toLowerCase()==="src")v=map(v);return sa.call(this,n,v);};var A=window.Audio;if(A){var N=function(s){return arguments.length?new A(map(s)):new A();};N.prototype=A.prototype;window.Audio=N;}var f=window.fetch;if(f)window.fetch=function(i,o){try{if(typeof i==="string")i=map(i);else if(i instanceof URL)i=map(String(i));else if(typeof Request!=="undefined"&&i instanceof Request){var m=map(i.url);if(m!==i.url)i=new Request(m,i);}}catch(_){}return f.call(this,i,o);};var xo=XMLHttpRequest.prototype.open;XMLHttpRequest.prototype.open=function(m,u){arguments[1]=map(u);return xo.apply(this,arguments);};function quet(){try{var e=document.querySelectorAll("audio[src],source[src],video[src]");for(var i=0;i<e.length;i++){var s=e[i].getAttribute("src"),m=map(s);if(m!==s)sa.call(e[i],"src",m);}}catch(_){}}var n=0,t=setInterval(function(){quet();if(++n>40)clearInterval(t);},500);document.addEventListener("DOMContentLoaded",quet);})();</script><meta name="robots" content="noindex,nofollow"><meta charset="utf-8"><!--VA-LAMNHE-25-09 · trang làm bài nhẹ — SINH TỪ trang học bằng sinh_lam_nhe.py, đừng sửa tay-->
+<script id="VA-HANGCHONOP-09-12">
+/* ==VA-HANGCHONOP-09-12== · HÀNG CHỜ NỘP BÀI KHI SUPABASE / MẠNG HỎNG (thầy 09/12: «làm thêm lớp đó cho khi supabase hỏng»).
+   Bọc window.fetch, CHỈ nhìn POST tới /rest/v1/submissions (bài làm). Gửi hỏng vì MẠNG (fetch ném lỗi) hoặc MÁY CHỦ 5xx / 408 / 429
+   → cất nguyên yêu cầu vào localStorage['hangChoNop'] + báo em «bài đã giữ trên máy, sẽ tự gửi lại».
+   KHÔNG đổi kết quả trả về: mã nộp vẫn nhận đúng lỗi như cũ (vẫn hiện nút nộp lại, sổ lỗi VA-SOLOI vẫn ghi).
+   Tự gửi lại: 4 giây sau khi mở trang · khi có mạng lại (online) · khi quay lại tab · mỗi 60 giây khi còn bài chờ.
+   2xx → xoá khỏi hàng · 4xx (409 trùng, 400 hồ sơ không còn…) → bỏ (gửi lại cũng vô ích) · mạng/5xx → giữ, thử sau. Quá 7 ngày → bỏ.
+   Chống trùng: cùng nội dung (body) chỉ giữ một bản; em bấm nộp lại mà lần ấy vào được → xoá bản đang chờ trùng nội dung.
+   Không giữ: BOARD-… (tín hiệu trên lớp), GAME-…, phiếu bình chọn (poll) — gửi muộn vô nghĩa.
+   Chèn ở VÙNG NGOÀI gói, ngay sau <head>, TRƯỚC mọi lớp bọc fetch khác → thấy body cuối cùng; gửi lại bằng fetch gốc. Nguồn: va_hangchonop.py */
+(function () {
+  var W = window;
+  if (W.__hangChoNop) return; W.__hangChoNop = 1;
+  var goc = W.fetch;
+  if (typeof goc !== 'function') return;
+  var KHOA = 'hangChoNop', TOI_DA = 40, HAN = 7 * 864e5, CO_BAN = 300000;
+  function doc() {
+    try { var a = JSON.parse(W.localStorage.getItem(KHOA) || '[]'); return Array.isArray(a) ? a : []; } catch (_) { return []; }
+  }
+  function luu(a) {
+    try {
+      if (!a.length) W.localStorage.removeItem(KHOA);
+      else W.localStorage.setItem(KHOA, JSON.stringify(a));
+      return true;
+    } catch (_) { return false; }
+  }
+  function laNop(u, o) {
+    try {
+      if (typeof u !== 'string' || !o || typeof o.body !== 'string') return false;
+      if (String(o.method || '').toUpperCase() !== 'POST') return false;
+      return /\/rest\/v1\/submissions(\?|$)/.test(u);
+    } catch (_) { return false; }
+  }
+  function nenGiu(body) {
+    try {
+      var g = JSON.parse(body); if (!g || typeof g !== 'object' || Array.isArray(g)) return false;
+      var ls = String(g.lesson || '');
+      if (/^(BOARD|GAME)-/.test(ls)) return false;
+      var it = g.items;
+      if (Array.isArray(it) && it[0] && (it[0].q === 'poll' || it[0].q === 'here')) return false;
+      return true;
+    } catch (_) { return false; }
+  }
+  function layDau(o) {
+    var h = {}, src = o.headers;
+    try {
+      if (src && typeof src.forEach === 'function' && !Array.isArray(src)) src.forEach(function (v, k) { h[k] = v; });
+      else if (Array.isArray(src)) src.forEach(function (p) { h[p[0]] = p[1]; });
+      else if (src) for (var k in src) if (Object.prototype.hasOwnProperty.call(src, k)) h[k] = src[k];
+    } catch (_) {}
+    return h;
+  }
+  function loiTam(st) { return st >= 500 || st === 408 || st === 429; }
+  var hop = null, hen = 0;
+  function bao(chu, mau) {
+    try {
+      var D = W.document; if (!D || !D.body) return;
+      if (!hop) {
+        hop = D.createElement('div'); hop.id = 'hangChoNopBao';
+        hop.style.cssText = 'position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:2147482000;max-width:92vw;'
+          + 'box-sizing:border-box;padding:12px 16px;border-radius:12px;font:600 15px/1.4 system-ui,sans-serif;'
+          + 'box-shadow:0 6px 24px rgba(0,0,0,.35);text-align:center;';
+        D.body.appendChild(hop);
+      }
+      hop.style.background = mau || '#7a4b00'; hop.style.color = '#fff'; hop.textContent = chu; hop.style.display = 'block';
+      clearTimeout(hen); hen = setTimeout(function () { if (hop) hop.style.display = 'none'; }, 9000);
+    } catch (_) {}
+  }
+  function giu(u, o) {
+    var a = doc(), b = o.body;
+    if (b.length > CO_BAN) return false;
+    for (var i = 0; i < a.length; i++) if (a[i].b === b) return true;
+    a.push({ luc: Date.now(), u: u, h: layDau(o), b: b, n: 0 });
+    while (a.length > TOI_DA) a.shift();
+    return luu(a);
+  }
+  function boTrung(b) {
+    var a = doc(), c = a.filter(function (x) { return x.b !== b; });
+    if (c.length !== a.length) luu(c);
+  }
+  var dangGui = false;
+  function guiLai() {
+    if (dangGui) return;
+    var a = doc(); if (!a.length) return;
+    var bay = Date.now();
+    a = a.filter(function (x) { return x && x.u && typeof x.b === 'string' && bay - (x.luc || 0) < HAN; });
+    luu(a);
+    var x = null;
+    for (var i = 0; i < a.length; i++) if (!a[i].dang || bay - a[i].dang > 30000) { x = a[i]; break; }
+    if (!x) return;
+    x.dang = bay; luu(a);
+    dangGui = true;
+    var xong = function (bo) {
+      dangGui = false;
+      var c = doc(), con = [];
+      for (var j = 0; j < c.length; j++) {
+        if (c[j].b === x.b) { if (!bo) { c[j].dang = 0; c[j].n = (c[j].n || 0) + 1; con.push(c[j]); } }
+        else con.push(c[j]);
+      }
+      luu(con);
+      if (bo === 'ok') {
+        if (!con.length) bao('✅ Đã gửi xong bài đang chờ lên máy chủ.', '#1f6b3a');
+        setTimeout(guiLai, 300);
+      }
+    };
+    try {
+      goc.call(W, x.u, { method: 'POST', headers: x.h, body: x.b }).then(function (r) {
+        var st = (r && r.status) || 0;
+        if (r && r.ok) xong('ok');
+        else if (st && !loiTam(st)) xong('bo');
+        else xong(false);
+      }, function () { xong(false); });
+    } catch (_) { xong(false); }
+  }
+  W.fetch = function (u, o) {
+    var nop = laNop(u, o);
+    var p = goc.apply(this, arguments);
+    if (!nop) return p;
+    var b = o.body;
+    return p.then(function (r) {
+      try {
+        if (r && r.ok) boTrung(b);
+        else if (r && loiTam(r.status) && nenGiu(b) && giu(u, o))
+          bao('📶 Máy chủ đang trục trặc — bài của em đã được GIỮ TRÊN MÁY và sẽ tự gửi lại. Đừng xoá dữ liệu trình duyệt nhé.');
+      } catch (_) {}
+      return r;
+    }, function (e) {
+      try {
+        if (nenGiu(b) && giu(u, o))
+          bao('📶 Mạng đang trục trặc — bài của em đã được GIỮ TRÊN MÁY và sẽ tự gửi lại khi có mạng.');
+      } catch (_) {}
+      throw e;
+    });
+  };
+  W.fetch.__daBocHangCho = 1;
+  W.__hangChoNopXem = function () { return doc(); };
+  W.__hangChoNopGui = guiLai;
+  try {
+    setTimeout(guiLai, 4000);
+    setInterval(function () { if (doc().length) guiLai(); }, 60000);
+    W.addEventListener('online', function () { setTimeout(guiLai, 1500); });
+    W.document.addEventListener('visibilitychange', function () { if (!W.document.hidden) setTimeout(guiLai, 1000); });
+  } catch (_) {}
+})();
+</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>A1-RW-C1L4 · Soft Skills &amp; Chapter Test Review 💪🎯 · làm bài</title>
 <style>
@@ -64,7 +209,7 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <div class="vi">Trang này dùng khi trang học trên máy không mở được. Số câu giống hệt trang học. Làm xong phần nào bấm «📤 Nộp phần này» — biết điểm ngay.</div>
 <div id="vao"></div>
 <section class="phan" data-si="7" data-p="1">
-<div class="phead"><span class="pso">Phần 1/8</span> · ✔ Study space · true or false · câu 1–6</div>
+<div class="phead"><span class="pso">Phần 1/6</span> · ✔ Study space · true or false · câu 1–3</div>
 <details class="hoc"><summary>📘 Học trước khi làm · 💪 Soft skill · creating a study space</summary><div class="kick k-coral"><span class="dot"></span>💪 Soft skill · creating a study space</div>
   <h2>The Perfect Study Space 📚</h2>
   <div class="vi">Chỗ học tốt giúp em học nhanh hơn và nhớ lâu hơn — kể cả trong phòng nhỏ.</div>
@@ -86,47 +231,19 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
     </div>
   </div></details>
 <div class="cham"><div class="kick k-green"><span class="dot"></span>✔ Read again · TRUE / FALSE</div>
-  <h2>Six statements about study spaces 📚</h2>
+  <h2>Three statements about study spaces 📚</h2>
   <div class="vi">TRUE = bài nói vậy · FALSE = bài nói ngược lại. Câu FALSE thì sửa lại cho đúng. 🔑 hiện đáp án.</div>
   <div class="grid">
     <div class="tfrow tfcheck" data-qn="1"><div class="qt"><span class="qno">1</span>It is important to have a big study space.</div><div class="tfwrap"><div class="qopt" data-q="tf1">True</div><div class="qopt" data-q="tf1" data-ok="">False</div></div><span class="fix">✓ You need a <b>quiet</b> place — a small dorm room or bedroom works too.</span></div>
     <div class="tfrow tfcheck" data-qn="41"><div class="qt"><span class="qno">2</span>A space with a window is a good choice.</div><div class="tfwrap"><div class="qopt" data-q="tf41" data-ok="">True</div><div class="qopt" data-q="tf41">False</div></div><span class="fix"></span></div>
-    <div class="tfrow tfcheck" data-qn="42"><div class="qt"><span class="qno">3</span>You should choose a chair that is easy to sleep in.</div><div class="tfwrap"><div class="qopt" data-q="tf42">True</div><div class="qopt" data-q="tf42" data-ok="">False</div></div><span class="fix">✓ Pick a comfortable chair — but <b>not</b> one that’s easy to sleep in.</span></div>
-    <div class="tfrow tfcheck" data-qn="4"><div class="qt"><span class="qno">4</span>Stay at your desk when you take a break.</div><div class="tfwrap"><div class="qopt" data-q="tf4">True</div><div class="qopt" data-q="tf4" data-ok="">False</div></div><span class="fix">✓ <b>Get up</b> out of your chair and walk around.</span></div>
-    <div class="tfrow tfcheck" data-qn="43"><div class="qt"><span class="qno">5</span>It is hard to study at a messy desk.</div><div class="tfwrap"><div class="qopt" data-q="tf43" data-ok="">True</div><div class="qopt" data-q="tf43">False</div></div><span class="fix"></span></div>
-    <div class="tfrow tfcheck" data-qn="84"><div class="qt"><span class="qno">6</span>A table is also OK for a study space.</div><div class="tfwrap"><div class="qopt" data-q="tf84" data-ok="">True</div><div class="qopt" data-q="tf84">False</div></div><span class="fix">✓ A desk with shelves and drawers is best — but a <b>table</b> will work, too.</span></div>
+    <div class="tfrow tfcheck" data-qn="4"><div class="qt"><span class="qno">3</span>Stay at your desk when you take a break.</div><div class="tfwrap"><div class="qopt" data-q="tf4">True</div><div class="qopt" data-q="tf4" data-ok="">False</div></div><span class="fix">✓ <b>Get up</b> out of your chair and walk around.</span></div>
   </div></div>
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
-<section class="phan" data-si="9" data-p="2">
-<div class="phead"><span class="pso">Phần 2/8</span> · 📖 Test · Part 1A · câu 7–10</div>
-<details class="hoc"><summary>📘 Học trước khi làm · 🃏 My study space</summary><div class="kick k-lav"><span class="dot"></span>🃏 Your turn · design your study space</div>
-  <h2>What do you want in it? ☑</h2>
-  <div class="vi">Bấm để tích ☑ những thứ em muốn, rồi viết 5 câu về góc học tập của em.</div>
-  <div class="grid twocol">
-    <div>
-      <div class="sub">☑ Check the things you like</div>
-      <div class="grid">
-        <div class="crow chk">a big room</div>
-        <div class="crow chk">a quiet space</div>
-        <div class="crow chk">a big desk or table</div>
-        <div class="crow chk">a comfortable chair</div>
-        <div class="crow chk">a window</div>
-        <div class="crow chk">a bulletin board</div>
-        <div class="crow chk">shelves for books</div>
-        <div class="crow chk">a TV</div>
-      </div>
-      <div class="sub">✏️ Two more things you like:</div>
-      <input class="win" placeholder="…">
-      <input class="win" placeholder="…">
-    </div>
-    <div class="card">
-      <div class="big">✍ Describe your study space</div>
-      <div class="sub">Write sentences about <b>five things</b> in your study space.</div>
-      <div class="vi">Đọc soát lại — thầy gọi 2–3 em đọc bài của mình.</div>
-    </div>
-  </div></details>
+<section class="phan" data-si="8" data-p="2">
+<div class="phead"><span class="pso">Phần 2/6</span> · 📖 Test · Part 1A · câu 4–6</div>
+
 <div class="cham"><div class="rws-body">
     <div class="rws-left">
       <div class="rhead">A Big Building in New York</div>
@@ -136,21 +253,18 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
       </div>
     </div>
     <div class="rws-right">
-      <div class="rhead">Questions 7–10</div>
+      <div class="rhead">Questions 4–6</div>
       <div class="rqs">
         <div class="qgroup">
-          <div class="qhead">Questions 7–10 · choose the best answer</div>
+          <div class="qhead">Questions 4–6 · choose the best answer</div>
           <div class="qvi-vi">👉 Đọc bài bên trái rồi chọn. Bấm số ở dưới để nhảy tới câu.</div>
-            <div class="qitem" data-qn="7" id="rq7"><div class="qt"><span class="qno">7</span>One WTC is a _____ building.</div>
-              <div class="qopt" data-q="r7" data-ok="">A · tall</div><div class="qopt" data-q="r7">B · small</div><div class="qopt" data-q="r7">C · old</div>
-            </div>
-            <div class="qitem" data-qn="8" id="rq8"><div class="qt"><span class="qno">8</span>One WTC is _____ meters tall.</div>
+            <div class="qitem" data-qn="8" id="rq8"><div class="qt"><span class="qno">4</span>One WTC is _____ meters tall.</div>
               <div class="qopt" data-q="r8">A · 104</div><div class="qopt" data-q="r8" data-ok="">B · 540</div><div class="qopt" data-q="r8">C · 1,776</div>
             </div>
-            <div class="qitem" data-qn="9" id="rq9"><div class="qt"><span class="qno">9</span>One WTC is _____ New York City.</div>
+            <div class="qitem" data-qn="9" id="rq9"><div class="qt"><span class="qno">5</span>One WTC is _____ New York City.</div>
               <div class="qopt" data-q="r9">A · near</div><div class="qopt" data-q="r9">B · outside of</div><div class="qopt" data-q="r9" data-ok="">C · in the Financial District of</div>
             </div>
-            <div class="qitem" data-qn="10" id="rq10"><div class="qt"><span class="qno">10</span>You can visit the _____ floor and see New York City from there.</div>
+            <div class="qitem" data-qn="10" id="rq10"><div class="qt"><span class="qno">6</span>You can visit the _____ floor and see New York City from there.</div>
               <div class="qopt" data-q="r10" data-ok="">A · 100th</div><div class="qopt" data-q="r10">B · 104th</div><div class="qopt" data-q="r10">C · 540th</div>
             </div>
         </div>
@@ -160,8 +274,8 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
-<section class="phan" data-si="10" data-p="3">
-<div class="phead"><span class="pso">Phần 3/8</span> · 📖 Test · Part 1B · câu 11–14</div>
+<section class="phan" data-si="9" data-p="3">
+<div class="phead"><span class="pso">Phần 3/6</span> · 📖 Test · Part 1B · câu 7–9</div>
 
 <div class="cham"><div class="rws-body">
     <div class="rws-left">
@@ -173,22 +287,19 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
       </div>
     </div>
     <div class="rws-right">
-      <div class="rhead">Questions 11–14</div>
+      <div class="rhead">Questions 7–9</div>
       <div class="rqs">
         <div class="qgroup">
-          <div class="qhead">Questions 11–14 · choose the best answer</div>
+          <div class="qhead">Questions 7–9 · choose the best answer</div>
           <div class="qvi-vi">👉 Đọc bài bên trái rồi chọn. Bấm số ở dưới để nhảy tới câu.</div>
-            <div class="qitem" data-qn="11" id="rq11"><div class="qt"><span class="qno">11</span>What is the main topic of the text?</div>
+            <div class="qitem" data-qn="11" id="rq11"><div class="qt"><span class="qno">7</span>What is the main topic of the text?</div>
               <div class="qopt" data-q="r11">A · the land and bridges near San Francisco</div><div class="qopt" data-q="r11" data-ok="">B · the Golden Gate Bridge</div><div class="qopt" data-q="r11">C · people’s pictures of the Golden Gate Bridge</div>
             </div>
-            <div class="qitem" data-qn="12" id="rq12"><div class="qt"><span class="qno">12</span>The Golden Gate Bridge is between _____.</div>
+            <div class="qitem" data-qn="12" id="rq12"><div class="qt"><span class="qno">8</span>The Golden Gate Bridge is between _____.</div>
               <div class="qopt" data-q="r12">A · San Francisco Bay and Marin County</div><div class="qopt" data-q="r12">B · the Pacific Ocean and San Francisco</div><div class="qopt" data-q="r12" data-ok="">C · San Francisco and Marin County</div>
             </div>
-            <div class="qitem" data-qn="13" id="rq13"><div class="qt"><span class="qno">13</span>Which is true?</div>
+            <div class="qitem" data-qn="13" id="rq13"><div class="qt"><span class="qno">9</span>Which is true?</div>
               <div class="qopt" data-q="r13" data-ok="">A · The road on the bridge is 220 feet above the water.</div><div class="qopt" data-q="r13">B · The bridge is about 90 feet high.</div><div class="qopt" data-q="r13">C · Fewer than 22,000 people visit the bridge every day.</div>
-            </div>
-            <div class="qitem" data-qn="14" id="rq14"><div class="qt"><span class="qno">14</span>Which U.S. state is the Golden Gate Bridge in?</div>
-              <div class="qopt" data-q="r14" data-ok="">A · California</div><div class="qopt" data-q="r14">B · New York</div><div class="qopt" data-q="r14">C · Texas</div>
             </div>
         </div>
       </div>
@@ -197,95 +308,38 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
-<section class="phan" data-si="11" data-p="4">
-<div class="phead"><span class="pso">Phần 4/8</span> · Ⓖ Test · Part 2 · there is / it is · câu 15–18</div>
+<section class="phan" data-si="10" data-p="4">
+<div class="phead"><span class="pso">Phần 4/6</span> · Ⓖ Test · Part 2 · there is / it is · câu 10–12</div>
 
 <div class="cham"><div class="kick k-amber"><span class="dot"></span>Ⓖ Test · Part 2 · grammar</div>
     <h2>Complete the conversation 🧩</h2>
     <div class="sub">Choose the best answer. 🔑 checks your answers.</div>
     <div class="grid">
-      <div class="qitem" data-qn="15"><div class="qt"><span class="qno">15</span><b>Julio:</b> Where’s my phone? _____ isn’t in my bag.<br><b>Aisha:</b> I don’t know. Check your pockets.</div>
+      <div class="qitem" data-qn="15"><div class="qt"><span class="qno">10</span><b>Julio:</b> Where’s my phone? _____ isn’t in my bag.<br><b>Aisha:</b> I don’t know. Check your pockets.</div>
         <div class="qopt" data-q="s15">A · They</div><div class="qopt" data-q="s15">B · There</div><div class="qopt" data-q="s15" data-ok="">C · It</div>
       </div>
-      <div class="qitem" data-qn="16"><div class="qt"><span class="qno">16</span><b>Josh:</b> I’m really hungry. Where can I get some food?<br><b>Helen:</b> _____ a café on the second floor. You can get a sandwich there.</div>
+      <div class="qitem" data-qn="16"><div class="qt"><span class="qno">11</span><b>Josh:</b> I’m really hungry. Where can I get some food?<br><b>Helen:</b> _____ a café on the second floor. You can get a sandwich there.</div>
         <div class="qopt" data-q="s16" data-ok="">A · There’s</div><div class="qopt" data-q="s16">B · It’s</div><div class="qopt" data-q="s16">C · There are</div>
       </div>
-      <div class="qitem" data-qn="17"><div class="qt"><span class="qno">17</span><b>Jen:</b> What’s in your room?<br><b>Kevin:</b> I have a bed, a TV, and many other things. Also, _____ two big windows.</div>
+      <div class="qitem" data-qn="17"><div class="qt"><span class="qno">12</span><b>Jen:</b> What’s in your room?<br><b>Kevin:</b> I have a bed, a TV, and many other things. Also, _____ two big windows.</div>
         <div class="qopt" data-q="s17">A · there is</div><div class="qopt" data-q="s17" data-ok="">B · there are</div><div class="qopt" data-q="s17">C · they are</div>
       </div>
-      <div class="qitem" data-qn="18"><div class="qt"><span class="qno">18</span><b>Austin:</b> Is there a coffee shop nearby?<br><b>Eleanor:</b> No, there _____ any coffee shops in this neighborhood.</div>
-        <div class="qopt" data-q="s18">A · not</div><div class="qopt" data-q="s18">B · isn’t</div><div class="qopt" data-q="s18" data-ok="">C · aren’t</div>
-      </div>
-    </div>
-    <div class="pill amber">📌 <b>There is / There are</b> = giới thiệu cái gì có ở đâu &nbsp;·&nbsp; <b>It / They</b> = nhắc lại cái đã nói<div class="vi">📌 Số nhiều thì dùng <i>there are</i> · <i>they</i>.</div></div></div>
-<div class="ket"></div>
-<div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
-</section>
-<section class="phan" data-si="12" data-p="5">
-<div class="phead"><span class="pso">Phần 5/8</span> · Ⓖ Test · Part 2 · four more · câu 19–22</div>
-
-<div class="cham"><div class="kick k-amber"><span class="dot"></span>Ⓖ Test · Part 2 · grammar</div>
-    <h2>Four more conversations 🧩</h2>
-    <div class="sub">Choose the best answer. 🔑 checks your answers.</div>
-    <div class="grid">
-      <div class="qitem" data-qn="19"><div class="qt"><span class="qno">19</span><b>John:</b> Do you see a computer in this room?<br><b>Mira:</b> Yes. There _____ a computer on the desk.</div>
-        <div class="qopt" data-q="s19" data-ok="">A · ’s</div><div class="qopt" data-q="s19">B · ’re</div><div class="qopt" data-q="s19">C · isn’t</div>
-      </div>
-      <div class="qitem" data-qn="20"><div class="qt"><span class="qno">20</span>Meghan lives in a big apartment. _____ is on 64th Street.</div>
-        <div class="qopt" data-q="s20">A · They</div><div class="qopt" data-q="s20" data-ok="">B · It</div><div class="qopt" data-q="s20">C · There</div>
-      </div>
-      <div class="qitem" data-qn="21"><div class="qt"><span class="qno">21</span><b>Mike:</b> Can I stay at a hotel near the office?<br><b>Debbie:</b> Yes, _____ a nice hotel only two blocks away.</div>
-        <div class="qopt" data-q="s21">A · it’s</div><div class="qopt" data-q="s21">B · they’re</div><div class="qopt" data-q="s21" data-ok="">C · there’s</div>
-      </div>
-      <div class="qitem" data-qn="22"><div class="qt"><span class="qno">22</span><b>Karen:</b> Wow, those buildings are so tall!<br><b>Todd:</b> Yeah, _____ are really big.</div>
-        <div class="qopt" data-q="s22" data-ok="">A · they</div><div class="qopt" data-q="s22">B · it</div><div class="qopt" data-q="s22">C · there</div>
-      </div>
     </div></div>
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
-<section class="phan" data-si="13" data-p="6">
-<div class="phead"><span class="pso">Phần 6/8</span> · ✍ Test · Part 3 · where is it? · câu 23–26</div>
-
-<div class="cham"><div class="kick k-green"><span class="dot"></span>✍ Test · Part 3 · vocabulary</div>
-    <h2>Prepositions of place 🖥</h2>
-    <div class="sub">Look at the picture. Choose the correct words.</div>
-    <div class="grid twocol">
-      <div class="grid">
-      <div class="qitem" data-qn="23"><span class="qno">23</span>The computer is <span class="qopt inline" data-q="t23">above</span><span class="qopt inline" data-q="t23">beside</span><span class="qopt inline" data-q="t23" data-ok="">on top of</span> the desk.</div>
-      <div class="qitem" data-qn="24"><span class="qno">24</span>A big picture is <span class="qopt inline" data-q="t24">on top</span><span class="qopt inline" data-q="t24">to the left</span><span class="qopt inline" data-q="t24" data-ok="">to the right</span> of the window.</div>
-      <div class="qitem" data-qn="25"><span class="qno">25</span>A lamp is <span class="qopt inline" data-q="t25">above</span><span class="qopt inline" data-q="t25" data-ok="">to the left of</span><span class="qopt inline" data-q="t25">to the right of</span> the computer.</div>
-      <div class="qitem" data-qn="26"><span class="qno">26</span>The chair is <span class="qopt inline" data-q="t26">above</span><span class="qopt inline" data-q="t26" data-ok="">in front of</span><span class="qopt inline" data-q="t26">beside</span> the desk.</div>
-    </div>
-      <div class="card"></div>
-    </div></div>
-<div class="ket"></div>
-<div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
-</section>
-<section class="phan" data-si="14" data-p="7">
-<div class="phead"><span class="pso">Phần 7/8</span> · ✍ Test · Part 3 · Tina in Seattle · câu 27–30</div>
-
-<div class="cham"><div class="kick k-green"><span class="dot"></span>✍ Test · Part 3 · vocabulary</div>
-    <h2>Complete the paragraph 🏢</h2>
-    <div class="sub">Tap a chip, then tap the gap. Two chips are extra. 🔑 checks your answers.</div>
-    <div id="chips">
-      <span class="tuchip">scientist</span><span class="tuchip">apartment</span><span class="tuchip">modern</span><span class="tuchip">outside</span><span class="tuchip">connect</span><span class="tuchip">shape</span>
-    </div>
-    <div class="grid">
-      <div class="crow"><span class="qno">27</span>My sister, Tina, is a <span data-qn="27" class="blank" data-w="scientist">______</span>. She works for a big company in Seattle, Washington.</div>
-      <div class="crow"><span class="qno">28</span>She lives in an <span data-qn="28" class="blank" data-w="apartment">______</span> near her work.</div>
-      <div class="crow"><span class="qno">29</span>The building is <span data-qn="29" class="blank" data-w="modern">______</span>. It has fast elevators and really big windows.</div>
-      <div class="crow"><span class="qno">30</span>There is a park <span data-qn="30" class="blank" data-w="outside">______</span> of her building. She goes for a walk there every day.</div>
-    </div></div>
-<div class="ket"></div>
-<div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
-</section>
-<section class="phan" data-si="19" data-p="8" id="extra">
-<div class="phead"><span class="pso">Phần 8/8 · EXTRA</span> · ⭐ Extra · study space words · câu 31–36</div>
-<details class="hoc"><summary>📘 Học trước khi làm · ㉚ Bài tập về nhà</summary><div class="kick k-amber"><span class="dot"></span>📚 Bài tập về nhà · Lesson 4</div>
+<section class="phan" data-si="16" data-p="5" id="extra">
+<div class="phead"><span class="pso">Phần 5/6 · EXTRA</span> · ⭐ Extra · study space words · câu 13–18</div>
+<details class="hoc"><summary>📘 Học trước khi làm · 💬 Your ideas</summary><div class="kick k-amber"><span class="dot"></span>💬 Your ideas · not graded</div>
+  <h2>Where do you study at home? 📚</h2>
+  <div class="vi">Tự nghĩ 30 giây rồi nói 2 câu — thầy gọi tên, mỗi em sửa MỘT lỗi rồi nói lại.</div>
+  <div class="note"><div class="big">My study space is in / at ___.</div><div class="big">I like it because ___.</div></div>
+  <div class="sub">💡 in my bedroom · at my desk · at the library</div>
+  <div class="sub">💡 it is clean · I have a lamp · I have room for my books</div>
+  <div class="sub">⭐ Round 2: Which place do you want to visit — One WTC or the Golden Gate Bridge? Why?</div></details><details class="hoc"><summary>📘 Học trước khi làm · ㉚ Bài tập về nhà</summary><div class="kick k-amber"><span class="dot"></span>📚 Bài tập về nhà · Lesson 4</div>
   <h2>Bài tập về nhà 📚</h2>
   <div class="vi">Trước buổi sau: làm lại các câu sai, hoàn thành Extra. Em có thể xem trước từ vựng bài mới ở phần Tùy chọn. Việc hoàn thành sau hạn ⏰ chỉ được tính một nửa số điểm tương ứng; nếu thầy đã duyệt gia hạn, em làm theo hạn mới.</div>
-  <div class="btvnDs"><div class="btvnTieu">📚 Bắt buộc · Required</div><a class="btvnNut" data-btvn="lai" href="#">🔁 Làm lại các câu em làm sai →</a><a class="btvnNut" data-btvn="extra" href="#">⭐ Làm phần Extra →</a><a class="btvnNut" data-va="VA-KDA1-24-11" href="https://xuancongspk4d-cmd.github.io/khoi-dong-a1.html?nha=1&bai=A1RWC1L4" target="_blank" rel="noopener">🎯 Bài riêng của em: 5 câu →</a><div class="btvnBao" aria-live="polite"></div><div class="btvnTieu">Tự chọn · Optional</div><a class="btvnNut" href="https://xuancongspk4d-cmd.github.io/ghi-vo-a1.html?bai=A1RWC1L4" target="_blank" rel="noopener">📒 Ghi vào vở: từ vựng (chép tay) →</a><a class="btvnNut" data-btvn="tu" href="https://xuancongspk4d-cmd.github.io/hoc-a1-c2l1.html?nha=1#10" target="_blank" rel="noopener">🃏 Xem trước từ vựng bài mới →</a></div>
+  <div class="btvnDs"><div class="btvnTieu">📚 Bắt buộc · Required</div><div class="btvnDong">💬 Say your «Your ideas» sentences again.</div><a class="btvnNut" data-btvn="lai" href="#">🔁 Làm lại các câu em làm sai →</a><a class="btvnNut" data-btvn="extra" href="#">⭐ Làm phần Extra →</a><a class="btvnNut" data-va="VA-KDA1-24-11" href="https://xuancongspk4d-cmd.github.io/khoi-dong-a1.html?nha=1&bai=A1RWC1L4" target="_blank" rel="noopener">🎯 Bài riêng của em: 5 câu →</a><div class="btvnBao" aria-live="polite"></div><div class="btvnTieu">Tự chọn · Optional</div><a class="btvnNut" href="https://xuancongspk4d-cmd.github.io/ghi-vo-a1.html?bai=A1RWC1L4" target="_blank" rel="noopener">📒 Ghi vào vở: từ vựng (chép tay) →</a><a class="btvnNut" data-btvn="tu" href="https://xuancongspk4d-cmd.github.io/hoc-a1-c2l1.html?nha=1#10" target="_blank" rel="noopener">🃏 Xem trước từ vựng bài mới →</a></div>
   <div class="sub">👋 Next: <span class="glow">Listening &amp; Speaking · Chapter 2 · Lesson 1 · Interesting Places and Spaces</span></div></details>
 <div class="cham"><div class="kick k-amber"><span class="dot"></span>⭐ Extra · study space words · 6 questions</div>
   <h2>Complete the sentences 🔤</h2>
@@ -294,13 +348,31 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
     <span class="tuchip">drawer</span><span class="tuchip">dictionary</span><span class="tuchip">messy</span><span class="tuchip">break</span><span class="tuchip">quiet</span><span class="tuchip">window</span><span class="tuchip">round</span><span class="tuchip">light</span>
   </div>
   <div class="grid">
-    <div class="crow" data-qn="31"><span class="qno">31</span> My desk has a small <select class="blank" data-w="drawer"><option value="">— chọn —</option><option>drawer</option><option>dictionary</option><option>messy</option><option>break</option><option>quiet</option><option>window</option><option>round</option><option>light</option></select> for pens and pencils.</div>
-    <div class="crow" data-qn="32"><span class="qno">32</span> I don’t know this word, so I look it up in my <select class="blank" data-w="dictionary"><option value="">— chọn —</option><option>drawer</option><option>dictionary</option><option>messy</option><option>break</option><option>quiet</option><option>window</option><option>round</option><option>light</option></select>.</div>
-    <div class="crow" data-qn="33"><span class="qno">33</span> I can’t find my pen. My desk is very <select class="blank" data-w="messy"><option value="">— chọn —</option><option>drawer</option><option>dictionary</option><option>messy</option><option>break</option><option>quiet</option><option>window</option><option>round</option><option>light</option></select>.</div>
-    <div class="crow" data-qn="34"><span class="qno">34</span> After 45 minutes of study, take a <select class="blank" data-w="break"><option value="">— chọn —</option><option>drawer</option><option>dictionary</option><option>messy</option><option>break</option><option>quiet</option><option>window</option><option>round</option><option>light</option></select> and walk around.</div>
-    <div class="crow" data-qn="35"><span class="qno">35</span> The kitchen is very noisy. It isn’t <select class="blank" data-w="quiet"><option value="">— chọn —</option><option>drawer</option><option>dictionary</option><option>messy</option><option>break</option><option>quiet</option><option>window</option><option>round</option><option>light</option></select>, so I study in my bedroom.</div>
-    <div class="crow" data-qn="36"><span class="qno">36</span> Open the <select class="blank" data-w="window"><option value="">— chọn —</option><option>drawer</option><option>dictionary</option><option>messy</option><option>break</option><option>quiet</option><option>window</option><option>round</option><option>light</option></select> to get some fresh air.</div>
+    <div class="crow" data-qn="31"><span class="qno">13</span> My desk has a small <select class="blank" data-w="drawer"><option value="">— chọn —</option><option>drawer</option><option>dictionary</option><option>messy</option><option>break</option><option>quiet</option><option>window</option><option>round</option><option>light</option></select> for pens and pencils.</div>
+    <div class="crow" data-qn="32"><span class="qno">14</span> I don’t know this word, so I look it up in my <select class="blank" data-w="dictionary"><option value="">— chọn —</option><option>drawer</option><option>dictionary</option><option>messy</option><option>break</option><option>quiet</option><option>window</option><option>round</option><option>light</option></select>.</div>
+    <div class="crow" data-qn="33"><span class="qno">15</span> I can’t find my pen. My desk is very <select class="blank" data-w="messy"><option value="">— chọn —</option><option>drawer</option><option>dictionary</option><option>messy</option><option>break</option><option>quiet</option><option>window</option><option>round</option><option>light</option></select>.</div>
+    <div class="crow" data-qn="34"><span class="qno">16</span> After 45 minutes of study, take a <select class="blank" data-w="break"><option value="">— chọn —</option><option>drawer</option><option>dictionary</option><option>messy</option><option>break</option><option>quiet</option><option>window</option><option>round</option><option>light</option></select> and walk around.</div>
+    <div class="crow" data-qn="35"><span class="qno">17</span> The kitchen is very noisy. It isn’t <select class="blank" data-w="quiet"><option value="">— chọn —</option><option>drawer</option><option>dictionary</option><option>messy</option><option>break</option><option>quiet</option><option>window</option><option>round</option><option>light</option></select>, so I study in my bedroom.</div>
+    <div class="crow" data-qn="36"><span class="qno">18</span> Open the <select class="blank" data-w="window"><option value="">— chọn —</option><option>drawer</option><option>dictionary</option><option>messy</option><option>break</option><option>quiet</option><option>window</option><option>round</option><option>light</option></select> to get some fresh air.</div>
   </div></div>
+<div class="ket"></div>
+<div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
+</section>
+<section class="phan" data-si="17" data-p="6">
+<div class="phead"><span class="pso">Phần 6/6 · EXTRA</span> · ✍ Test · Part 3 · Tina in Seattle · câu 19–22</div>
+
+<div class="cham"><div class="kick k-green"><span class="dot"></span>✍ Test · Part 3 · vocabulary</div>
+    <h2>Complete the paragraph 🏢</h2>
+    <div class="sub">Tap a chip, then tap the gap. Two chips are extra. 🔑 checks your answers.</div>
+    <div id="chips">
+      <span class="tuchip">scientist</span><span class="tuchip">apartment</span><span class="tuchip">modern</span><span class="tuchip">outside</span><span class="tuchip">connect</span><span class="tuchip">shape</span>
+    </div>
+    <div class="grid">
+      <div class="crow"><span class="qno">19</span>My sister, Tina, is a <span data-qn="27" class="blank" data-w="scientist">______</span>. She works for a big company in Seattle, Washington.</div>
+      <div class="crow"><span class="qno">20</span>She lives in an <span data-qn="28" class="blank" data-w="apartment">______</span> near her work.</div>
+      <div class="crow"><span class="qno">21</span>The building is <span data-qn="29" class="blank" data-w="modern">______</span>. It has fast elevators and really big windows.</div>
+      <div class="crow"><span class="qno">22</span>There is a park <span data-qn="30" class="blank" data-w="outside">______</span> of her building. She goes for a walk there every day.</div>
+    </div></div>
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>

@@ -1,5 +1,150 @@
 <!DOCTYPE html>
 <html lang="en"><head><script>/* ==VA-DUPHONGGH-05-12== ban du phong GitHub: tieng -> kho tieng-1/tieng-2 */(function(){var T1="https://xuancongspk4d-cmd.github.io/tieng-1/",T2="https://xuancongspk4d-cmd.github.io/tieng-2/";function map(u){try{if(!u||typeof u!=="string")return u;var x=new URL(u,location.href),k=null;if(x.hostname==="audio.thaycong.com")k=x.pathname.slice(1);else if(x.origin===location.origin&&/^\/audio\//i.test(x.pathname))k=x.pathname.slice(7);if(k===null)return u;var d=decodeURIComponent(k);if(/^(USA1|USA2|USOC|assess)/i.test(d.split("/").pop()))return u;if(d.indexOf("/")<0)return T1+k+x.search;if(d.indexOf("luyen-noi/")===0)return "https://audio.thaycong.com/"+k;return T2+k+x.search;}catch(e){return u;}}window.__duPhongTieng=map;function boc(P){var d=Object.getOwnPropertyDescriptor(P,"src");if(d&&d.set)Object.defineProperty(P,"src",{get:d.get,set:function(v){d.set.call(this,map(v));},configurable:true});}boc(HTMLMediaElement.prototype);boc(HTMLSourceElement.prototype);var sa=Element.prototype.setAttribute;Element.prototype.setAttribute=function(n,v){if((this instanceof HTMLMediaElement||this instanceof HTMLSourceElement)&&String(n).toLowerCase()==="src")v=map(v);return sa.call(this,n,v);};var A=window.Audio;if(A){var N=function(s){return arguments.length?new A(map(s)):new A();};N.prototype=A.prototype;window.Audio=N;}var f=window.fetch;if(f)window.fetch=function(i,o){try{if(typeof i==="string")i=map(i);else if(i instanceof URL)i=map(String(i));else if(typeof Request!=="undefined"&&i instanceof Request){var m=map(i.url);if(m!==i.url)i=new Request(m,i);}}catch(_){}return f.call(this,i,o);};var xo=XMLHttpRequest.prototype.open;XMLHttpRequest.prototype.open=function(m,u){arguments[1]=map(u);return xo.apply(this,arguments);};function quet(){try{var e=document.querySelectorAll("audio[src],source[src],video[src]");for(var i=0;i<e.length;i++){var s=e[i].getAttribute("src"),m=map(s);if(m!==s)sa.call(e[i],"src",m);}}catch(_){}}var n=0,t=setInterval(function(){quet();if(++n>40)clearInterval(t);},500);document.addEventListener("DOMContentLoaded",quet);})();</script><meta name="robots" content="noindex,nofollow"><meta charset="utf-8"><!--VA-LAMNHE-25-09 · trang làm bài nhẹ — SINH TỪ trang học bằng sinh_lam_nhe.py, đừng sửa tay-->
+<script id="VA-HANGCHONOP-09-12">
+/* ==VA-HANGCHONOP-09-12== · HÀNG CHỜ NỘP BÀI KHI SUPABASE / MẠNG HỎNG (thầy 09/12: «làm thêm lớp đó cho khi supabase hỏng»).
+   Bọc window.fetch, CHỈ nhìn POST tới /rest/v1/submissions (bài làm). Gửi hỏng vì MẠNG (fetch ném lỗi) hoặc MÁY CHỦ 5xx / 408 / 429
+   → cất nguyên yêu cầu vào localStorage['hangChoNop'] + báo em «bài đã giữ trên máy, sẽ tự gửi lại».
+   KHÔNG đổi kết quả trả về: mã nộp vẫn nhận đúng lỗi như cũ (vẫn hiện nút nộp lại, sổ lỗi VA-SOLOI vẫn ghi).
+   Tự gửi lại: 4 giây sau khi mở trang · khi có mạng lại (online) · khi quay lại tab · mỗi 60 giây khi còn bài chờ.
+   2xx → xoá khỏi hàng · 4xx (409 trùng, 400 hồ sơ không còn…) → bỏ (gửi lại cũng vô ích) · mạng/5xx → giữ, thử sau. Quá 7 ngày → bỏ.
+   Chống trùng: cùng nội dung (body) chỉ giữ một bản; em bấm nộp lại mà lần ấy vào được → xoá bản đang chờ trùng nội dung.
+   Không giữ: BOARD-… (tín hiệu trên lớp), GAME-…, phiếu bình chọn (poll) — gửi muộn vô nghĩa.
+   Chèn ở VÙNG NGOÀI gói, ngay sau <head>, TRƯỚC mọi lớp bọc fetch khác → thấy body cuối cùng; gửi lại bằng fetch gốc. Nguồn: va_hangchonop.py */
+(function () {
+  var W = window;
+  if (W.__hangChoNop) return; W.__hangChoNop = 1;
+  var goc = W.fetch;
+  if (typeof goc !== 'function') return;
+  var KHOA = 'hangChoNop', TOI_DA = 40, HAN = 7 * 864e5, CO_BAN = 300000;
+  function doc() {
+    try { var a = JSON.parse(W.localStorage.getItem(KHOA) || '[]'); return Array.isArray(a) ? a : []; } catch (_) { return []; }
+  }
+  function luu(a) {
+    try {
+      if (!a.length) W.localStorage.removeItem(KHOA);
+      else W.localStorage.setItem(KHOA, JSON.stringify(a));
+      return true;
+    } catch (_) { return false; }
+  }
+  function laNop(u, o) {
+    try {
+      if (typeof u !== 'string' || !o || typeof o.body !== 'string') return false;
+      if (String(o.method || '').toUpperCase() !== 'POST') return false;
+      return /\/rest\/v1\/submissions(\?|$)/.test(u);
+    } catch (_) { return false; }
+  }
+  function nenGiu(body) {
+    try {
+      var g = JSON.parse(body); if (!g || typeof g !== 'object' || Array.isArray(g)) return false;
+      var ls = String(g.lesson || '');
+      if (/^(BOARD|GAME)-/.test(ls)) return false;
+      var it = g.items;
+      if (Array.isArray(it) && it[0] && (it[0].q === 'poll' || it[0].q === 'here')) return false;
+      return true;
+    } catch (_) { return false; }
+  }
+  function layDau(o) {
+    var h = {}, src = o.headers;
+    try {
+      if (src && typeof src.forEach === 'function' && !Array.isArray(src)) src.forEach(function (v, k) { h[k] = v; });
+      else if (Array.isArray(src)) src.forEach(function (p) { h[p[0]] = p[1]; });
+      else if (src) for (var k in src) if (Object.prototype.hasOwnProperty.call(src, k)) h[k] = src[k];
+    } catch (_) {}
+    return h;
+  }
+  function loiTam(st) { return st >= 500 || st === 408 || st === 429; }
+  var hop = null, hen = 0;
+  function bao(chu, mau) {
+    try {
+      var D = W.document; if (!D || !D.body) return;
+      if (!hop) {
+        hop = D.createElement('div'); hop.id = 'hangChoNopBao';
+        hop.style.cssText = 'position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:2147482000;max-width:92vw;'
+          + 'box-sizing:border-box;padding:12px 16px;border-radius:12px;font:600 15px/1.4 system-ui,sans-serif;'
+          + 'box-shadow:0 6px 24px rgba(0,0,0,.35);text-align:center;';
+        D.body.appendChild(hop);
+      }
+      hop.style.background = mau || '#7a4b00'; hop.style.color = '#fff'; hop.textContent = chu; hop.style.display = 'block';
+      clearTimeout(hen); hen = setTimeout(function () { if (hop) hop.style.display = 'none'; }, 9000);
+    } catch (_) {}
+  }
+  function giu(u, o) {
+    var a = doc(), b = o.body;
+    if (b.length > CO_BAN) return false;
+    for (var i = 0; i < a.length; i++) if (a[i].b === b) return true;
+    a.push({ luc: Date.now(), u: u, h: layDau(o), b: b, n: 0 });
+    while (a.length > TOI_DA) a.shift();
+    return luu(a);
+  }
+  function boTrung(b) {
+    var a = doc(), c = a.filter(function (x) { return x.b !== b; });
+    if (c.length !== a.length) luu(c);
+  }
+  var dangGui = false;
+  function guiLai() {
+    if (dangGui) return;
+    var a = doc(); if (!a.length) return;
+    var bay = Date.now();
+    a = a.filter(function (x) { return x && x.u && typeof x.b === 'string' && bay - (x.luc || 0) < HAN; });
+    luu(a);
+    var x = null;
+    for (var i = 0; i < a.length; i++) if (!a[i].dang || bay - a[i].dang > 30000) { x = a[i]; break; }
+    if (!x) return;
+    x.dang = bay; luu(a);
+    dangGui = true;
+    var xong = function (bo) {
+      dangGui = false;
+      var c = doc(), con = [];
+      for (var j = 0; j < c.length; j++) {
+        if (c[j].b === x.b) { if (!bo) { c[j].dang = 0; c[j].n = (c[j].n || 0) + 1; con.push(c[j]); } }
+        else con.push(c[j]);
+      }
+      luu(con);
+      if (bo === 'ok') {
+        if (!con.length) bao('✅ Đã gửi xong bài đang chờ lên máy chủ.', '#1f6b3a');
+        setTimeout(guiLai, 300);
+      }
+    };
+    try {
+      goc.call(W, x.u, { method: 'POST', headers: x.h, body: x.b }).then(function (r) {
+        var st = (r && r.status) || 0;
+        if (r && r.ok) xong('ok');
+        else if (st && !loiTam(st)) xong('bo');
+        else xong(false);
+      }, function () { xong(false); });
+    } catch (_) { xong(false); }
+  }
+  W.fetch = function (u, o) {
+    var nop = laNop(u, o);
+    var p = goc.apply(this, arguments);
+    if (!nop) return p;
+    var b = o.body;
+    return p.then(function (r) {
+      try {
+        if (r && r.ok) boTrung(b);
+        else if (r && loiTam(r.status) && nenGiu(b) && giu(u, o))
+          bao('📶 Máy chủ đang trục trặc — bài của em đã được GIỮ TRÊN MÁY và sẽ tự gửi lại. Đừng xoá dữ liệu trình duyệt nhé.');
+      } catch (_) {}
+      return r;
+    }, function (e) {
+      try {
+        if (nenGiu(b) && giu(u, o))
+          bao('📶 Mạng đang trục trặc — bài của em đã được GIỮ TRÊN MÁY và sẽ tự gửi lại khi có mạng.');
+      } catch (_) {}
+      throw e;
+    });
+  };
+  W.fetch.__daBocHangCho = 1;
+  W.__hangChoNopXem = function () { return doc(); };
+  W.__hangChoNopGui = guiLai;
+  try {
+    setTimeout(guiLai, 4000);
+    setInterval(function () { if (doc().length) guiLai(); }, 60000);
+    W.addEventListener('online', function () { setTimeout(guiLai, 1500); });
+    W.document.addEventListener('visibilitychange', function () { if (!W.document.hidden) setTimeout(guiLai, 1000); });
+  } catch (_) {}
+})();
+</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>A2 LS Ch6 L3 · Engineering Wonders of the Present · làm bài</title>
 <style>
@@ -64,49 +209,49 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <div class="vi">Trang này dùng khi trang học trên máy không mở được. Số câu giống hệt trang học. Làm xong phần nào bấm «📤 Nộp phần này» — biết điểm ngay.</div>
 <div id="vao"></div>
 <section class="phan" data-si="7" data-p="1">
-<div class="phead"><span class="pso">Phần 1/6</span> · 🎧 Listen · what are they? · câu 1–4</div>
+<div class="phead"><span class="pso">Phần 1/6</span> · ✍ Skill check · stop and start · câu 1–3</div>
 <details class="hoc"><summary>📘 Học trước khi làm · Today&#x27;s plan</summary><div class="kick k-sky"><span class="dot"></span>Lesson 3 · Apply</div>
   <h2>Today’s plan · 60 minutes</h2>
   <div class="vi">Năm chặng của buổi hôm nay.</div>
   <div class="road">
-    <div class="stop here">
-      <div class="ic">🏝</div>
-      <div class="lb">Warm-up</div>
-      <div class="n">The islands · 5&nbsp;min</div>
-    </div>
-    <div class="stop">
-      <div class="ic">🗂</div>
-      <div class="lb">Vocab</div>
-      <div class="n">Key words · 7&nbsp;min</div>
-    </div>
-    <div class="stop">
-      <div class="ic">🎧</div>
-      <div class="lb">Listen</div>
-      <div class="n">World Islands · 18&nbsp;min</div>
-    </div>
-    <div class="stop">
-      <div class="ic">📝</div>
-      <div class="lb">Notes</div>
-      <div class="n">A small Europe · 7&nbsp;min</div>
-    </div>
-    <div class="stop">
-      <div class="ic">🗣</div>
-      <div class="lb">Speak</div>
-      <div class="n">How they built it · 15&nbsp;min</div>
-    </div>
+    <div class="stop here"><div class="ic">📊</div><div class="lb">Start</div><div class="n">Poll · 5 min</div></div>
+    <div class="stop"><div class="ic">🗂</div><div class="lb">Words</div><div class="n">6 min</div></div>
+    <div class="stop"><div class="ic">🔁</div><div class="lb">Skill</div><div class="n">Stop &amp; start · 6 min</div></div>
+    <div class="stop"><div class="ic">🎧</div><div class="lb">Listen</div><div class="n">World Islands · 25 min</div></div>
+    <div class="stop"><div class="ic">✍</div><div class="lb">Use it</div><div class="n">Retell · 8 min</div></div>
+    <div class="stop"><div class="ic">🏁</div><div class="lb">Wrap-up</div><div class="n">5 min</div></div>
   </div>
-  <div class="sub vBuffer">⏳ Buffer: 8&nbsp;min</div></details><details class="hoc"><summary>📘 Học trước khi làm · 🏝 Warm-up · the islands</summary><div class="kick k-coral"><span class="dot"></span>Before you listen · 🏝 think and share</div>
-  <h2>Look at these islands 🏝</h2>
-  <div class="vi">Look at the photo. Think for one minute. Your teacher will call 2–3 students. (Tự nghĩ 1 phút, thầy gọi 2–3 em. Nghe xong sẽ quay lại kiểm đoán của em.)</div>
-  <div class="note">📝 Notes for discussion · not graded</div>
-  <div class="grid">
-    <div class="grid">
-      <div class="card"><div class="sub">1 · How would you <b>describe</b> these islands?</div></div>
-      <div class="card"><div class="sub">2 · Where are they? Why are so many of them <b>empty</b>?</div></div>
-      <div class="card"><div class="sub">3 · Can people build on them? <b>What would you build?</b></div></div>
-    </div>
-    <div class="card"></div>
-  </div></details>
+  <div class="sub vBuffer">⏳ Buffer: 8&nbsp;min</div></details><details class="hoc"><summary>📘 Học trước khi làm · Skill · Stop and start again</summary><div class="kick"><span class="dot"></span>Listening skill · apply your skills</div>
+  <h2>When a process stops and starts again 🔁</h2>
+  <div class="vi">Có quy trình bị DỪNG rồi LÀM LẠI. Nghe các từ báo hiệu kế hoạch đã đổi, rồi ghi các bước mới vào sequence map.</div>
+  <div class="card"><div class="sub">Some processes stop and start again. Listen for: <i>However · at one point · But then</i>. They tell you the plan changed. Write the new steps in your sequence map.</div></div></details>
+<div class="cham"><div class="kick k-sky"><span class="dot"></span>Skill check · 3 questions</div>
+  <h2>Follow the process ✍</h2>
+  <div class="vi">Ví dụ ngoài bài nghe. Chọn đáp án rồi nộp. 🔑 chấm điểm.</div>
+  <div class="rqs">
+        <div class="qgroup">
+          <div class="qhead">Questions 1–3 · Multiple choice</div>
+          <span class="qrule">Choose the correct letter, <b>A</b>, <b>B</b> or <b>C</b></span>
+          <div class="qitem" data-qn="150" id="rq301"><div class="qt"><span class="qno">1</span>“First, workers dug a hole. Then they poured concrete. Finally, they built the walls.” What was step 2?</div>
+            <div class="qopt" data-q="k1">A · they dug a hole</div>
+            <div class="qopt" data-q="k1" data-ok="">B · they poured concrete</div>
+            <div class="qopt" data-q="k1">C · they built the walls</div></div>
+          <div class="qitem" data-qn="151" id="rq302"><div class="qt"><span class="qno">2</span>“The work started in May. However, at one point it stopped.” What does <i>at one point</i> tell you?</div>
+            <div class="qopt" data-q="k2" data-ok="">A · the process changed</div>
+            <div class="qopt" data-q="k2">B · the process stayed the same</div>
+            <div class="qopt" data-q="k2">C · the process was easy</div></div>
+          <div class="qitem" data-qn="152" id="rq303"><div class="qt"><span class="qno">3</span>In a sequence map, you write…</div>
+            <div class="qopt" data-q="k3">A · every word you hear</div>
+            <div class="qopt" data-q="k3" data-ok="">B · only the main steps</div>
+            <div class="qopt" data-q="k3">C · only the numbers</div></div>
+        </div>
+  </div></div>
+<div class="ket"></div>
+<div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
+</section>
+<section class="phan" data-si="8" data-p="2">
+<div class="phead"><span class="pso">Phần 2/6</span> · 🎧 Listen · what are they? · câu 4–6</div>
+
 <div class="cham"><div class="rws-body">
     <div class="rws-left">
       <div class="rhead">Audio · Mr Khan’s lesson</div>
@@ -116,7 +261,7 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
       </div>
       <div class="lws-player">
         <audio controls preload="none" src="audio/USA2_OC_SB_aud_CIV_CH6_03a_cham.mp3#t=0,43.11"></audio>
-        <div><div>Questions 1–4 · the part you need</div><div class="lbl">0:00 – 0:43 · not the whole recording</div></div>
+        <div><div>Questions 4–6 · the part you need</div><div class="lbl">0:00 – 0:43 · not the whole recording</div></div>
       </div>
       <div class="lws-player">
       </div>
@@ -126,25 +271,21 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
       </div>
     </div>
     <div class="rws-right">
-      <div class="rhead">Questions 1–4</div>
+      <div class="rhead">Questions 4–6</div>
       <div class="rqs">
         <div class="qgroup">
-          <div class="qhead">Questions 1–4 · Multiple choice</div>
+          <div class="qhead">Questions 4–6 · Multiple choice</div>
           <span class="qrule">Choose the correct letter, <b>A</b>, <b>B</b> or <b>C</b></span>
           <div class="qvi-vi">👉 Bốn câu đầu thuộc Section 1 của bài giảng.</div>
-          <div class="qitem" data-qn="7" id="rq1" data-loi="3" data-cum="3:a group of 300 islands" data-cum-t="10.43-17.87"><div class="qt"><span class="qno">1</span>What are the World Islands?</div>
+          <div class="qitem" data-qn="7" id="rq1" data-loi="3" data-cum="3:a group of 300 islands" data-cum-t="10.43-17.87"><div class="qt"><span class="qno">4</span>What are the World Islands?</div>
             <div class="qopt" data-q="w1">A · a group of 30 natural islands</div>
             <div class="qopt" data-q="w1">B · one very large island</div>
             <div class="qopt" data-q="w1" data-ok="">C · a group of 300 islands</div></div>
-          <div class="qitem" data-qn="8" id="rq2" data-loi="6" data-loi-may="1" data-cum="6:in the persian gulf" data-cum-t="27.83-37.58"><div class="qt"><span class="qno">2</span>Where are they?</div>
-            <div class="qopt" data-q="w2" data-ok="">A · in the Persian Gulf</div>
-            <div class="qopt" data-q="w2">B · in the Indian Ocean</div>
-            <div class="qopt" data-q="w2">C · off the coast of Sweden</div></div>
-          <div class="qitem" data-qn="9" id="rq3" data-loi="5" data-cum="5:these islands are manmade" data-cum-t="23.77-27.6"><div class="qt"><span class="qno">3</span>Are they natural islands or man-made?</div>
+          <div class="qitem" data-qn="9" id="rq3" data-loi="5" data-cum="5:these islands are manmade" data-cum-t="23.77-27.6"><div class="qt"><span class="qno">5</span>Are they natural islands or man-made?</div>
             <div class="qopt" data-q="w3">A · natural</div>
             <div class="qopt" data-q="w3" data-ok="">B · man-made</div>
             <div class="qopt" data-q="w3">C · half natural, half man-made</div></div>
-          <div class="qitem" data-qn="10" id="rq4" data-loi="7" data-cum="7:that wealthy investors would buy" data-cum-t="37.86-42.9"><div class="qt"><span class="qno">4</span>What were the leaders of Dubai hoping?</div>
+          <div class="qitem" data-qn="10" id="rq4" data-loi="7" data-cum="7:that wealthy investors would buy" data-cum-t="37.86-42.9"><div class="qt"><span class="qno">6</span>What were the leaders of Dubai hoping?</div>
             <div class="qopt" data-q="w4" data-ok="">A · that wealthy investors would buy them</div>
             <div class="qopt" data-q="w4">B · that other countries would pay for them</div>
             <div class="qopt" data-q="w4">C · that no one would live there</div></div>
@@ -155,94 +296,53 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
-<section class="phan" data-si="8" data-p="2">
-<div class="phead"><span class="pso">Phần 2/6</span> · 🎧 Building and rebuilding · câu 5–9</div>
+<section class="phan" data-si="9" data-p="3">
+<div class="phead"><span class="pso">Phần 3/6</span> · 🎧 Listen 2 · Building and rebuilding · câu 7–12</div>
 
 <div class="cham"><div class="rws-body">
     <div class="rws-left">
-      <div class="rhead">Audio · Mr Khan’s lesson</div>
+      <div class="rhead">Audio · the World Islands</div>
       <div class="lws-player" data-anca="VA-ANCABAI-26-11">
         <audio controls preload="none" src="audio/USA2_OC_SB_aud_CIV_CH6_03a_cham.mp3"></audio>
-        <div><div>Play the whole lecture</div><div class="lbl">the World Islands, Dubai</div></div>
+        <div><div>Play the whole lecture</div><div class="lbl">Mr Khan</div></div>
       </div>
       <div class="lws-player">
-        <audio controls preload="none" src="audio/USA2_OC_SB_aud_CIV_CH6_03a_cham.mp3#t=49.38,177.98"></audio>
-        <div><div>Questions 5–9 · the part you need</div><div class="lbl">0:49 – 2:58 · not the whole recording</div></div>
+        <audio controls preload="none" src="audio/USA2_OC_SB_aud_CIV_CH6_03a_cham.mp3#t=45,150"></audio>
+        <div><div>Listen 2 · the part you need</div><div class="lbl">0:45 – 2:30</div></div>
       </div>
       <div class="lws-player">
       </div>
       <div class="rtext">
-        <p class="rp" data-p="1"><span class="pn">💡</span><span><span class="rs">Section 2: how they built the islands, and why the work stopped.</span> <span class="rs">Section 3: the rebuilding plan. Listen for the sequence words: <i>first, then, next, after that, finally</i>.</span></span></p>
+        <p class="rp" data-p="1"><span class="pn">💡</span><span><span class="rs">Building → stopping → rebuilding.</span> <span class="rs">Listen for However · at one point · But then.</span></span></p>
       </div>
     </div>
     <div class="rws-right">
-      <div class="rhead">Questions 5–9</div>
+      <div class="rhead">Listen 2</div>
       <div class="rqs">
         <div class="qgroup">
-          <div class="qhead">Questions 5–9 · Multiple choice</div>
-          <span class="qrule">Choose the correct letter, <b>A</b>, <b>B</b> or <b>C</b></span>
-          <div class="qvi-vi">👉 Chú ý các từ chỉ thứ tự: first · then · next · after that · finally.</div>
-          <div class="qitem" data-qn="11" id="rq5" data-loi="10" data-cum="10:large boats to move sand" data-cum-t="49.54-59.07"><div class="qt"><span class="qno">5</span>What did the engineers do <b>first</b>?</div>
+          <div class="qhead">Questions · Choose A, B or C</div>
+          <span class="qrule">Building, stopping, rebuilding — follow the steps.</span>
+<div class="qitem" data-qn="11" id="rq5" data-loi="10" data-cum="10:large boats to move sand" data-cum-t="49.54-59.07"><div class="qt"><span class="qno">7</span>What did the engineers do <b>first</b>?</div>
             <div class="qopt" data-q="w5" data-ok="">A · moved sand with large boats</div>
             <div class="qopt" data-q="w5">B · built hotels and restaurants</div>
             <div class="qopt" data-q="w5">C · asked investors to visit the area</div></div>
-          <div class="qitem" data-qn="12" id="rq6" data-loi="11" data-cum="11:stone and other materials to better support the new land" data-cum-t="59.23-65.93"><div class="qt"><span class="qno">6</span>What did they move <b>next</b>?</div>
+<div class="qitem" data-qn="12" id="rq6" data-loi="11" data-cum="11:stone and other materials to better support the new land" data-cum-t="59.23-65.93"><div class="qt"><span class="qno">8</span>What did they move <b>next</b>?</div>
             <div class="qopt" data-q="w6">A · more sand from the desert</div>
             <div class="qopt" data-q="w6" data-ok="">B · stone and other materials</div>
             <div class="qopt" data-q="w6">C · trees, plants and flowers</div></div>
-          <div class="qitem" data-qn="13" id="rq7" data-loi="13,14,15" data-loi-may="1" data-cum="13:the economy was not good|14:the building completely stopped|15:didn't have the money they needed to continue" data-cum-t="72.06-93.58"><div class="qt"><span class="qno">7</span>Why did the building stop for a while?</div>
+<div class="qitem" data-qn="13" id="rq7" data-loi="13,14,15" data-loi-may="1" data-cum="13:the economy was not good|14:the building completely stopped|15:didn't have the money they needed to continue" data-cum-t="72.06-93.58"><div class="qt"><span class="qno">9</span>Why did the building stop for a while?</div>
             <div class="qopt" data-q="w7">A · A big storm damaged the islands.</div>
             <div class="qopt" data-q="w7">B · The workers went on a long holiday.</div>
             <div class="qopt" data-q="w7" data-ok="">C · There was not enough money.</div></div>
-          <div class="qitem" data-qn="14" id="rq8" data-loi="18" data-cum="18:part of the islands into a small europe" data-cum-t="104.74-110.79"><div class="qt"><span class="qno">8</span>What did they do when the economy got better?</div>
+<div class="qitem" data-qn="14" id="rq8" data-loi="18" data-cum="18:part of the islands into a small europe" data-cum-t="104.74-110.79"><div class="qt"><span class="qno">10</span>What did they do when the economy got better?</div>
             <div class="qopt" data-q="w8" data-ok="">A · created a small Europe</div>
             <div class="qopt" data-q="w8">B · sold all the islands to one investor</div>
             <div class="qopt" data-q="w8">C · removed the sand and started again</div></div>
-          <div class="qitem" data-qn="15" id="rq9" data-loi="27" data-cum="27:by the year 2020" data-cum-t="170.68-177.98"><div class="qt"><span class="qno">9</span>When did Dubai say the islands would be finished?</div>
-            <div class="qopt" data-q="w9">A · by 2010</div>
-            <div class="qopt" data-q="w9" data-ok="">B · by 2020</div>
-            <div class="qopt" data-q="w9">C · by 2030</div></div>
         </div>
-      </div>
-    </div>
-  </div></div>
-<div class="ket"></div>
-<div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
-</section>
-<section class="phan" data-si="9" data-p="3">
-<div class="phead"><span class="pso">Phần 3/6</span> · 📝 Complete the notes · câu 10–14</div>
-
-<div class="cham"><div class="rws-body">
-    <div class="rws-left">
-      <div class="rhead">Audio · Mr Khan’s lesson</div>
-      <div class="lws-player" data-anca="VA-ANCABAI-26-11">
-        <audio controls preload="none" src="audio/USA2_OC_SB_aud_CIV_CH6_03a_cham.mp3"></audio>
-        <div><div>Play the whole lecture</div><div class="lbl">the World Islands, Dubai</div></div>
-      </div>
-      <div class="lws-player">
-        <audio controls preload="none" src="audio/USA2_OC_SB_aud_CIV_CH6_03a_cham.mp3#t=27.67,164.44"></audio>
-        <div><div>Questions 10–14 · the part you need</div><div class="lbl">0:28 – 2:44 · not the whole recording</div></div>
-      </div>
-      <div class="lws-player">
-      </div>
-      <div class="rtext">
-        <p class="rp" data-p="1"><span class="pn">💡</span><span><span class="rs">Listen to the whole lecture again. Write ONE WORD AND/OR A NUMBER in each gap.</span> <span class="rs">The answers come in the same order as the lecture: the plan → a small Europe.</span></span></p>
-      </div>
-    </div>
-    <div class="rws-right">
-      <div class="rhead">Questions 10–14</div>
-      <div class="rqs">
         <div class="qgroup">
-          <div class="qhead">Questions 10–14 · Complete the notes</div>
-          <span class="qrule">Write <b>ONE WORD AND/OR A NUMBER</b> for each answer</span>
-          <div class="qvi-vi">👉 The World Islands · the plan — các chỗ trống theo đúng thứ tự bài giảng.</div>
-          <div class="qvi-vi">📅 The plan</div>
-          <div class="qitem" data-qn="22" id="rq10" data-loi="6" data-loi-tay="1" data-cum="6:In 2003" data-cum-t="27.83-37.58"><div class="qline"><span class="qno">10</span>Plans for the islands announced in: <input class="gap" data-a="2003" placeholder="year"></div></div>
-          <div class="qvi-vi">🌍 A small Europe</div>
-          <div class="qitem" data-qn="23" id="rq11" data-loi="20" data-loi-tay="1" data-cum="20:shops typical to that European country" data-cum-t="115.74-126.4"><div class="qline"><span class="qno">11</span>Each European island: a resort, restaurants and <input class="gap" data-a="shops" placeholder="word"> typical of that country</div></div>
-          <div class="qitem" data-qn="24" id="rq12" data-loi="23" data-loi-tay="1" data-cum="23:a group of buildings with a snow theme" data-cum-t="138.1-145.31"><div class="qline"><span class="qno">12</span>Switzerland: a group of buildings with a <input class="gap" data-a="snow" placeholder="word"> theme</div></div>
-          <div class="qitem" data-qn="25" id="rq13" data-loi="24" data-loi-tay="1" data-cum="24:windows under the sea" data-cum-t="145.48-157.89"><div class="qline"><span class="qno">13</span>Some homes: windows under the <input class="gap" data-a="sea|water" placeholder="word"></div></div>
-          <div class="qitem" data-qn="26" id="rq14" data-loi="25" data-loi-tay="1" data-cum="25:castles and palaces" data-cum-t="158.06-165.09"><div class="qline"><span class="qno">14</span>Some developers: plans for castles and <input class="gap" data-a="palaces" placeholder="word"></div></div>
+          <div class="qhead">Questions · Write ONE WORD</div>
+<div class="qitem" data-qn="23" id="rq11" data-loi="20" data-loi-tay="1" data-cum="20:shops typical to that European country" data-cum-t="115.74-126.4"><div class="qline"><span class="qno">11</span>Each European island: a resort, restaurants and <input class="gap" data-a="shops" placeholder="word"> typical of that country</div></div>
+<div class="qitem" data-qn="24" id="rq12" data-loi="23" data-loi-tay="1" data-cum="23:a group of buildings with a snow theme" data-cum-t="138.1-145.31"><div class="qline"><span class="qno">12</span>Switzerland: a group of buildings with a <input class="gap" data-a="snow" placeholder="word"> theme</div></div>
         </div>
       </div>
     </div>
@@ -250,110 +350,67 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
-<section class="phan" data-si="19" data-p="4" id="extra">
-<div class="phead"><span class="pso">Phần 4/6 · EXTRA</span> · ✍ Vocabulary B · fill the gap · câu 20–25</div>
-<details class="hoc"><summary>📘 Học trước khi làm · 💬 Think critically</summary><div class="kick k-coral"><span class="dot"></span>After you listen · 💬 think and share</div>
-  <h2>Changes for the better? 💬</h2>
-  <div class="vi">Read the quote. Think for one minute. Your teacher will call 2–3 students. (Tự nghĩ 1 phút về câu trích, thầy gọi 2–3 em.)</div>
-  <div class="card"><div class="big">💬 “The changes in the economy changed the World Islands, but some people say these changes are <b>for the better</b>.”</div></div>
-  <div class="note">📝 Notes for discussion · not graded</div>
-  <div class="grid">
-    <div class="card"><div class="big">1 · Why does the professor say the changes are for the better?</div></div>
-    <div class="card"><div class="big">2 · Do you agree? Why or why not?</div></div>
-    <div class="card"><div class="big">3 · Think of a time something was done <b>again</b> and turned out better.</div></div>
-  </div></details><details class="hoc"><summary>📘 Học trước khi làm · 🗣 Speaking 1/4 · model</summary><div class="kick k-amber"><span class="dot"></span>Speaking practice</div>
-  <div id="vaNoi4" class="vaNoi4B" data-n4-slide="0" data-va-build="VA-NOI4TACH-29-09">
-    <div class="n4Tabs" role="group" aria-label="Bốn bước phần nói">
-    </div>
-    <div class="n4Buoc" data-n4-buoc="0">
-  <h2>How one process sounds 🗣</h2>
-  <div class="vi">Tưởng tượng các công trình này đã mở cửa năm ngoái. Kể bốn bước ở thì quá khứ — các bước có sẵn trong từng ô.</div> <div class="n4NgheHang">
-      <span class="n4NgheBao"></span><div class="mnThanh" id="mnThanh" hidden><input type="range" class="mnTruot" id="mnTruot" min="0" max="1000" value="0" step="1" aria-label="Vị trí trong bài nghe"><span class="mnGio" id="mnGio">0:00 / 0:00</span></div></div>
-  <div class="grid">
-    <div>
-      <div>A · asks</div>
-      <div data-n4-cau="A" data-kt="0.0" data-kd="2.4"><span class="kwT" data-kw="0.0" data-kwd="0.24">“How</span> <span class="kwT" data-kw="0.32" data-kwd="0.4">did</span> <span class="kwT" data-kw="0.52" data-kwd="0.64">they</span> <span class="kwT" data-kw="0.8" data-kwd="0.96">build</span> <span class="kwT" data-kw="1" data-kwd="1.04">the</span> <span class="kwT" data-kw="1.12" data-kwd="1.2">new</span> <span class="kwT" data-kw="1.28" data-kwd="1.68">sports</span> <span class="kwT" data-kw="1.8" data-kwd="2.4">hall?”</span></div></div>
-    <div>
-      <div>B · answers</div>
-      <div data-n4-cau="B" data-kt="2.4" data-kd="11.15"><span class="kwT" data-kw="2.4" data-kwd="3.04">“First,</span> <span class="kwT" data-kw="3.12" data-kwd="3.28">they</span> <span class="kwT" data-kw="3.32" data-kwd="3.44">drew</span> <span class="kwT" data-kw="3.52" data-kwd="3.6">a</span> <span class="kwT" data-kw="3.68" data-kwd="4.64">plan.</span> <span class="kwT" data-kw="4.8" data-kwd="4.96">Then</span> <span class="kwT" data-kw="5.12" data-kwd="5.28">they</span> <span class="kwT" data-kw="5.4" data-kwd="5.52">built</span> <span class="kwT" data-kw="5.56" data-kwd="5.6">the</span> <span class="kwT" data-kw="5.68" data-kwd="6.72">walls.</span> <span class="kwT" data-kw="6.8" data-kwd="7.36">Next,</span> <span class="kwT" data-kw="7.48" data-kwd="7.6">they</span> <span class="kwT" data-kw="7.68" data-kwd="7.76">put</span> <span class="kwT" data-kw="7.84" data-kwd="8">on</span> <span class="kwT" data-kw="8.04" data-kwd="8.08">the</span> <span class="kwT" data-kw="8.16" data-kwd="9.04">roof.</span> <span class="kwT" data-kw="9.32" data-kwd="9.84">Finally,</span> <span class="kwT" data-kw="9.92" data-kwd="10">they</span> <span class="kwT" data-kw="10.04" data-kwd="10.4">painted</span> <span class="kwT" data-kw="10.44" data-kwd="10.48">the</span> <span class="kwT" data-kw="10.56" data-kwd="11.15">hall.”</span></div></div>
-  </div>
-  <div class="pill amber">💡 First · Then · Next · Finally · draw → drew · build → built · put → put · lay → laid</div>
-  </div>
-  </div></details><details class="hoc"><summary>📘 Học trước khi làm · 🗣 Speaking 2/4 · prepare</summary><div class="kick k-amber"><span class="dot"></span>Speaking practice · ⏱ 2 min + 30 sec</div>
-  <div class="vaNoi4B" data-n4-slide="1" data-va-build="VA-NOI4TACH-29-09">
-    <div class="n4Tabs" role="group" aria-label="Bốn bước phần nói">
-    </div>
-    <div class="n4Buoc" data-n4-buoc="1">
-  <h2>Imagine these two projects opened last year. Use the notes to explain how workers built them. 🗣<span class="note gyCho"></span></h2><div class="sub n4Lenh">Write keywords for both topics. Write one full opening sentence for each.</div><div class="vi">Ghi vài TỪ KHOÁ cho CẢ HAI chủ đề.</div>
-  <div class="n4Khung"><p>First, they …</p><p>Then, they …</p><p>Next, they …</p><p>Finally, they …</p></div>
-  <div class="grid">
-    <div>
-      <div>🏫 The new school</div>
-      <div class="goiY">clear the land → build the walls → put on the roof → paint the rooms</div>
-      <div class="n4Nhan">Keywords</div></div>
-    <div>
-      <div>🌉 The new bridge</div>
-      <div class="goiY">draw a plan → build the pillars → lay the road → open it</div>
-      <div class="n4Nhan">Keywords</div></div>
-    </div>
-    <div class="n4Nhac">🤫 Say one answer quietly. Use your keywords.</div></div>
-  </div></details><details class="hoc"><summary>📘 Học trước khi làm · 🗣 Speaking 3/4 · answer</summary><div class="kick k-amber"><span class="dot"></span>Speaking practice</div>
-  <div class="vaNoi4B" data-n4-slide="2" data-va-build="VA-NOI4TACH-29-09">
-    <div class="n4Tabs" role="group" aria-label="Bốn bước phần nói">
-    </div>
-    <div class="n4Buoc" data-n4-buoc="2"> <div class="n4T3Dau"><div class="n4T3Trai"><h2>Listen, then answer 🗣</h2> <div class="vi">Em làm MỘT MÌNH: bấm 🔊 nghe câu hỏi, rồi trả lời thành tiếng.</div> </div><div class="n4T3Phai"><div class="n4Nho"> <h4>📝 Your notes from step 2</h4> <ul></ul> <div class="n4Trong">No notes yet. Go back to step 2 and add a few keywords.</div> </div></div></div> <div class="n4T3Tro">   <div class="n4KhungHop" data-n4-khung-hop="1" hidden><div class="n4Khung"><p class="n4Mau3"> <b>Sample:</b> “<span class="n4HoiChu" data-n4-mau3="1">First, they drew a plan. Then they built the walls. Next, they put on the roof. Finally, they painted the hall.</span>”</p><p>First, they …  Then, they …</p><p>Next, they …  Finally, they …</p></div></div></div> <div class="grid">
-        <div class="card"><div class="sub">🏫 The new school</div><div class="n4Hoi"><span class="n4HoiChu" data-n4-hoi="1">How did they build the new school? Tell me the steps.</span></div></div>
-        <div class="card"><div class="sub">🌉 The new bridge</div><div class="n4Hoi"><span class="n4HoiChu" data-n4-hoi="2">How did they build the new bridge? Tell me the steps.</span></div></div>
-        </div> </div>
-  </div></details><details class="hoc"><summary>📘 Học trước khi làm · 🗣 Speaking 4/4 · check</summary><div class="kick k-amber"><span class="dot"></span>Speaking practice</div>
-  <div class="vaNoi4B" data-n4-slide="3" data-va-build="VA-NOI4TACH-29-09">
-    <div class="n4Tabs" role="group" aria-label="Bốn bước phần nói">
-    </div>
-    <div class="n4Buoc" data-n4-buoc="3">
-  <h2>Check your answer ✅</h2>
-  <div class="vi">Em tự kiểm: tick những gì em ĐÃ làm, rồi trả lời lại một câu cho rõ hơn.</div>
-  <div class="grid">
-    <div class="card"><div class="big">1 · Check</div><div class="n4GyDan">✅ Tick what you did.<span class="note gyCho"></span></div><div class="n4Gy" role="group" aria-label="Speaking checklist"></div></div>
-    <div class="card"><div class="big">2 · 🎧 Listen again</div><div class="n4Thu" data-n4-thu="1"><div class="n4ThuTrong">No recording yet.<div class="vi">Chưa có bài thu — quay lại bước 3 thu âm rồi sang đây nghe lại.</div></div></div><div class="n4Noi2">Compare with step 1. What can you add?</div></div>
-    <div class="card"><div class="big">3 · Optional: Which step do you think takes the longest? Why?</div><div class="n4Tuy">Write keywords, then say your answer.</div></div>
-  </div>
-  <div class="n4NoiLai">🔁 Go back to step 3. <b>Say one answer more clearly.</b></div>
-    </div>
-  </div></details>
-<div class="cham"><div class="kick k-green"><span class="dot"></span>✍ Vocabulary · complete the sentences</div>
-  <h2>Which word fits? 🏰</h2>
-  <div class="sub">Chọn từ đúng cho mỗi câu. Bốn lựa chọn <b>cùng từ loại</b>, chỉ một từ hợp nghĩa.</div>
-  <div class="grid">
-    <div class="crow" data-qn="86"><span class="qno">20</span>The island was built by people rather than formed by nature, so it is <select class="gap" data-a="man-made"><option value="">— choose —</option><option value="natural">natural</option><option value="abandoned">abandoned</option><option value="isolated">isolated</option><option value="man-made">man-made</option></select>.</div>
-    <div class="crow" data-qn="87"><span class="qno">21</span>The mayor will <select class="gap" data-a="announce"><option value="">— choose —</option><option value="borrow">borrow</option><option value="repair">repair</option><option value="announce">announce</option><option value="support">support</option></select> the final results publicly tomorrow so everyone can hear them for the first time.</div>
-    <div class="crow" data-qn="88"><span class="qno">22</span>They spent a week at a beach <select class="gap" data-a="resort"><option value="">— choose —</option><option value="economy">economy</option><option value="theme">theme</option><option value="construction">construction</option><option value="resort">resort</option></select> with two pools.</div>
-    <div class="crow" data-qn="89"><span class="qno">23</span>A(n) <select class="gap" data-a="typical"><option value="">— choose —</option><option value="typical">typical</option><option value="separated">separated</option><option value="fast-growing">fast-growing</option><option value="empty">empty</option></select> market day starts at five in the morning.</div>
-    <div class="crow" data-qn="90"><span class="qno">24</span>The <select class="gap" data-a="theme"><option value="">— choose —</option><option value="economy">economy</option><option value="theme">theme</option><option value="resort">resort</option><option value="construction">construction</option></select> of the park is the sea — every ride is about water.</div>
-    <div class="crow" data-qn="91"><span class="qno">25</span>The old <select class="gap" data-a="castle"><option value="">— choose —</option><option value="resort">resort</option><option value="theme">theme</option><option value="castle">castle</option><option value="economy">economy</option></select> on the hill has thick stone walls.</div>
-  </div></div>
-<div class="ket"></div>
-<div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
-</section>
-<section class="phan" data-si="20" data-p="5">
-<div class="phead"><span class="pso">Phần 5/6 · EXTRA</span> · 🎧 Dictation · Round 1 · câu 15–19</div>
-
+<section class="phan" data-si="15" data-p="4" id="extra">
+<div class="phead"><span class="pso">Phần 4/6 · EXTRA</span> · 🎧 Dictation · Round 1 · câu 13–17</div>
+<details class="hoc"><summary>📘 Học trước khi làm · ✍ Use what you heard</summary><div class="kick k-amber"><span class="dot"></span>✍ Use what you heard · not graded</div>
+  <h2>Retell the World Islands 🏝</h2>
+  <div class="vi">Dùng sequence map của em. Nghĩ 1 phút rồi nói khi thầy gọi — em khá nói thêm câu ⭐.</div>
+  <div class="sub"><b>Use your sequence map. Complete the frame.</b> Think for 1 minute.</div>
+  <div class="note"><div class="big">First, they ___.</div><div class="big">Then, ___.</div><div class="big">But then ___.</div><div class="sub">⭐ I would / wouldn’t like to stay there because ___.</div></div>
+  <div class="sub goiY">💡 Use your notes from Listen 2.</div></details>
 <div class="cham"><div class="kick k-sky"><span class="dot"></span>🎮 End-of-lesson game · Dictation</div><div class="vgHang"></div>
   <h2>Listen twice and fill the gap 🎧</h2>
 <div class="vi">Nghe câu 2 lần, rồi điền 1 từ còn thiếu trước khi hết giờ ⏱. Không phân biệt chữ hoa, chữ thường.</div>
   <div class="dictBar"><span class="dictSo">Next: 1/5</span><span class="dictDem"></span></div>
-  <div class="dictGhi">📌 Bắt buộc ở nhà (5 câu · 1 từ) — Bấm ▶ ×2 để nghe lại thoải mái, không giới hạn thời gian.</div>
+  <div class="dictGhi">📌 Bắt buộc ở nhà (5 câu · 1 từ) — Bấm ▶ ở từng câu để nghe lại thoải mái, không giới hạn thời gian.</div>
   <div class="grid">
-    <div class="crow dictRow" data-qn="120" data-dt-a="27.83" data-dt-b="37.58" data-tu="28.00:28.11,28.33:29.24,29.80:30.20,30.24:30.38,30.42:31.07,31.18:31.71,31.78:32.29,32.36:32.49,32.56:32.80,32.93:33.42,33.49:33.56,33.60:33.73,33.80:34.24,34.38:34.71,35.20:35.40,35.49:36.13,36.20:36.31,36.38:36.76,36.84:37.24"><span class="dictDau"><span class="qno">15</span></span>In 2003, leaders in Dubai <input class="gap" data-a="announced" placeholder="1 word"> plans to build islands in the Persian Gulf that remade the world map.</div>
-    <div class="crow dictRow" data-qn="121" data-dt-a="37.86" data-dt-b="43.11" data-tu="38.02:38.13,38.16:38.29,38.33:38.67,38.71:38.87,38.93:39.31,39.38:40.11,40.16:40.40,40.44:40.73,40.80:40.93,41.04:41.58,41.67:41.82,41.89:42.38,42.44:42.78"><span class="dictDau"><span class="qno">16</span></span>They were hoping that wealthy <input class="gap" data-a="investors" placeholder="1 word"> would buy the islands and develop them.</div>
-    <div class="crow dictRow" data-qn="122" data-dt-a="115.74" data-dt-b="125.69" data-tu="115.91:116.07,116.13:116.27,116.31:116.98,117.09:117.38,117.49:118.16,118.29:118.96,119.04:119.22,119.29:119.47,119.53:119.60,119.64:120.24,120.82:121.53,121.93:122.13,122.22:122.98,123.07:123.62,123.69:123.78,123.84:124.09,124.18:124.71,124.84:125.36"><span class="dictDau"><span class="qno">17</span></span>Then they decided each European island should have a <input class="gap" data-a="resort" placeholder="1 word">, restaurants, and shops typical to that European country.</div>
-    <div class="crow dictRow" data-qn="123" data-dt-a="138.10" data-dt-b="144.82" data-tu="138.27:138.73,138.82:138.89,138.93:139.02,139.13:139.44,139.51:139.64,139.73:140.44,140.96:141.02,141.11:141.33,141.38:141.51,141.58:142.07,142.11:142.22,142.29:142.36,142.49:142.80,142.89:143.20,143.27:143.42,143.49:143.78,143.84:144.49"><span class="dictDau"><span class="qno">18</span></span>And on the island of Switzerland, a group of buildings with a snow <input class="gap" data-a="theme" placeholder="1 word"> is being prepared.</div>
-    <div class="crow dictRow" data-qn="124" data-dt-a="158.06" data-dt-b="164.44" data-tu="158.22:158.40,158.44:159.27,159.36:159.44,159.53:159.80,159.89:160.38,160.51:161.36,161.44:161.69,161.80:162.44,162.51:162.60,162.67:162.93,163.02:163.42,163.56:164.11"><span class="dictDau"><span class="qno">19</span></span>Some developers are even planning <input class="gap" data-a="castles" placeholder="1 word"> and palaces on these tiny islands.</div>
+    <div class="crow dictRow" data-qn="120" data-dt-a="45.34" data-dt-b="49.01"><span class="dictDau"><span class="qno">13</span><audio controls preload="none" src="audio/USA2_OC_SB_aud_CIV_CH6_03a_cham.mp3#t=45.34,49.01"></audio></span>Building the islands took a lot of <input class="gap" data-a="work" placeholder="1 word">.</div>
+    <div class="crow dictRow" data-qn="121" data-dt-a="65.97" data-dt-b="71.10"><span class="dictDau"><span class="qno">14</span><audio controls preload="none" src="audio/USA2_OC_SB_aud_CIV_CH6_03a_cham.mp3#t=65.97,71.10"></audio></span>Once the islands were created, they needed to develop <input class="gap" data-a="structures" placeholder="1 word"> on the islands.</div>
+    <div class="crow dictRow" data-qn="122" data-dt-a="110.74" data-dt-b="114.34"><span class="dictDau"><span class="qno">15</span><audio controls preload="none" src="audio/USA2_OC_SB_aud_CIV_CH6_03a_cham.mp3#t=110.74,114.34"></audio></span>Next, they thought about what was <input class="gap" data-a="important" placeholder="1 word"> to have on each island.</div>
+    <div class="crow dictRow" data-qn="123" data-dt-a="126.43" data-dt-b="132.08"><span class="dictDau"><span class="qno">16</span><audio controls preload="none" src="audio/USA2_OC_SB_aud_CIV_CH6_03a_cham.mp3#t=126.43,132.08"></audio></span>After that, countries began planning, <input class="gap" data-a="designing" placeholder="1 word">, and building.</div>
+    <div class="crow dictRow" data-qn="124" data-dt-a="0.01" data-dt-b="3.50"><span class="dictDau"><span class="qno">17</span><audio controls preload="none" src="audio/USA2_OC_SB_aud_CIV_CH6_03a_cham.mp3#t=0.01,3.50"></audio></span>Today, we are going to look at the <input class="gap" data-a="process" placeholder="1 word"> of building and re-building the World Islands.</div>
   </div></div>
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
-<section class="phan" data-si="21" data-p="6">
-<div class="phead"><span class="pso">Phần 6/6 · EXTRA</span> · 🎧 Dictation · Round 2 · câu 26–30</div>
+<section class="phan" data-si="16" data-p="5">
+<div class="phead"><span class="pso">Phần 5/6 · EXTRA</span> · 🎧 Extra · more details · câu 18–20</div>
+
+<div class="cham"><div class="rws-body">
+    <div class="rws-left">
+      <div class="rhead">Audio · the World Islands</div>
+      <div class="lws-player" data-anca="VA-ANCABAI-26-11">
+        <audio controls preload="none" src="audio/USA2_OC_SB_aud_CIV_CH6_03a_cham.mp3"></audio>
+        <div><div>Play the whole lecture</div><div class="lbl">Mr Khan</div></div>
+      </div>
+      <div class="lws-player">
+        <audio controls preload="none" src="audio/USA2_OC_SB_aud_CIV_CH6_03a_cham.mp3#t=28,165"></audio>
+        <div><div>Extra · the part you need</div><div class="lbl">0:28 – 2:45</div></div>
+      </div>
+      <div class="lws-player">
+      </div>
+      <div class="rtext">
+        <p class="rp" data-p="1"><span class="pn">💡</span><span><span class="rs">Listen to 0:28 – 2:45 again. Complete three notes.</span></span></p>
+      </div>
+    </div>
+    <div class="rws-right">
+      <div class="rhead">Extra · More details</div>
+      <div class="rqs">
+        <div class="qgroup">
+          <div class="qhead">Extra · More details</div>
+          <span class="qrule">Write <b>ONE WORD AND/OR A NUMBER</b>.</span>
+<div class="qitem" data-qn="22" id="rq10" data-loi="6" data-loi-tay="1" data-cum="6:In 2003" data-cum-t="27.83-37.58"><div class="qline"><span class="qno">18</span>Plans for the islands announced in: <input class="gap" data-a="2003" placeholder="year"></div></div>
+<div class="qitem" data-qn="25" id="rq13" data-loi="24" data-loi-tay="1" data-cum="24:windows under the sea" data-cum-t="145.48-157.89"><div class="qline"><span class="qno">19</span>Some homes: windows under the <input class="gap" data-a="sea|water" placeholder="word"></div></div>
+<div class="qitem" data-qn="26" id="rq14" data-loi="25" data-loi-tay="1" data-cum="25:castles and palaces" data-cum-t="158.06-165.09"><div class="qline"><span class="qno">20</span>Some developers: plans for castles and <input class="gap" data-a="palaces" placeholder="word"></div></div>
+        </div>
+      </div>
+    </div>
+  </div></div>
+<div class="ket"></div>
+<div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
+</section>
+<section class="phan" data-si="17" data-p="6">
+<div class="phead"><span class="pso">Phần 6/6 · EXTRA</span> · 🎧 Dictation · Round 2 · câu 21–24</div>
 
 <div class="cham"><div class="kick k-sky"><span class="dot"></span>🎮 End-of-lesson game · Dictation</div><div class="vgHang"></div>
   <h2>Listen twice and fill the gap 🎧</h2>
@@ -361,18 +418,17 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
   <div class="dictBar"><span class="dictSo">Next: 1/5</span><span class="dictDem"></span></div>
   <div class="dictGhi">⭐ Tự chọn ở nhà (5 câu · 1 từ) — Thử thách thêm để luyện nghe, không giới hạn thời gian.</div>
   <div class="grid">
-    <div class="crow dictRow" data-qn="125" data-dt-a="24.16" data-dt-b="27.55" data-tu="24.16:24.26,24.31:24.45,24.54:24.71,24.78:24.85,24.94:25.55,25.69:25.95,26.05:26.19,26.26:26.40,26.47:27.20"><span class="dictDau"><span class="qno">26</span></span>You can use a calendar <input class="gap" data-a="app" placeholder="1 word"> on your smartphone.</div>
-    <div class="crow dictRow" data-qn="126" data-dt-a="27.99" data-dt-b="36.85" data-tu="28.16:28.28,28.33:28.40,28.42:28.96,29.01:29.08,29.13:29.25,29.29:29.91,30.59:30.89,31.04:31.22,31.29:31.39,31.46:32.05,32.12:32.66,32.73:32.96,33.06:33.27,33.34:33.72,33.79:33.98,34.05:34.45,34.52:35.34,35.44:35.55,35.62:35.76,35.84:36.49"><span class="dictDau"><span class="qno">27</span></span>At the beginning of the semester, add all the exam dates and due dates for major <input class="gap" data-a="assignments" placeholder="1 word"> to your calendar.</div>
-    <div class="crow dictRow" data-qn="127" data-dt-a="43.42" data-dt-b="52.87" data-tu="43.60:43.84,43.91:44.00,44.16:44.40,44.45:44.56,44.61:45.86,46.49:46.59,46.64:46.80,46.87:47.13,47.22:47.44,47.51:47.60,47.65:47.76,47.84:48.14,48.26:48.54,48.59:48.73,48.82:49.08,49.15:49.84,50.54:51.74,51.81:51.95,52.02:52.52"><span class="dictDau"><span class="qno">28</span></span>Once you know your <input class="gap" data-a="responsibilities" placeholder="1 word">, you can move on to the next step of time management: prioritizing your time.</div>
-    <div class="crow dictRow" data-qn="128" data-dt-a="89.56" data-dt-b="95.65" data-tu="89.74:89.95,90.02:90.26,90.71:90.87,90.92:91.15,91.22:91.46,91.51:91.65,91.76:92.12,92.16:92.31,92.35:92.45,92.52:93.15,93.22:93.65,93.69:93.95,94.02:94.28,94.33:94.45,94.54:94.80,94.87:95.29"><span class="dictDau"><span class="qno">29</span></span>This way, you’ll have time to <input class="gap" data-a="study" placeholder="1 word"> for the exam because you’ve done the other work.</div>
-    <div class="crow dictRow" data-qn="129" data-dt-a="113.12" data-dt-b="118.68" data-tu="113.29:113.88,114.61:115.08,115.20:115.67,115.72:115.88,115.95:116.89,116.96:117.22,117.34:117.76,117.84:118.33"><span class="dictDau"><span class="qno">30</span></span>Finally, stay away from distractions like <input class="gap" data-a="social" placeholder="1 word"> media.</div>
+    <div class="crow dictRow" data-qn="125" data-dt-a="80.30" data-dt-b="86.23"><span class="dictDau"><span class="qno">21</span><audio controls preload="none" src="audio/USA2_OC_SB_aud_CIV_CH6_03a_cham.mp3#t=80.30,86.23"></audio></span>In fact, at one point, the building completely <input class="gap" data-a="stopped" placeholder="1 word">.</div>
+    <div class="crow dictRow" data-qn="126" data-dt-a="178.37" data-dt-b="186.88"><span class="dictDau"><span class="qno">22</span><audio controls preload="none" src="audio/USA2_OC_SB_aud_CIV_CH6_03a_cham.mp3#t=178.37,186.88"></audio></span>So the World Islands are a good example of how the process of designing and planning can <input class="gap" data-a="change" placeholder="1 word">.</div>
+    <div class="crow dictRow" data-qn="127" data-dt-a="101.48" data-dt-b="103.83"><span class="dictDau"><span class="qno">23</span><audio controls preload="none" src="audio/USA2_OC_SB_aud_CIV_CH6_03a_cham.mp3#t=101.48,103.83"></audio></span>How are they <input class="gap" data-a="doing" placeholder="1 word"> this?</div>
+    <div class="crow dictRow" data-qn="128" data-dt-a="7.12" data-dt-b="10.52"><span class="dictDau"><span class="qno">24</span><audio controls preload="none" src="audio/USA2_OC_SB_aud_CIV_CH6_03a_cham.mp3#t=7.12,10.52"></audio></span>First, what are the World <input class="gap" data-a="Islands" placeholder="1 word">?</div>
   </div></div>
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
 <section class="phan" id="btvn"><div class="phead">✍️ Bài về nhà</div><div class="kick k-amber"><span class="dot"></span>📚 Bài tập về nhà · Lesson 3</div>
   <h2>Bài tập về nhà 📚</h2>
-<div class="btvnDs"><div class="btvnTieu">📚 Bắt buộc · Required</div><div class="btvnDong">🔁 Làm lại các câu em làm sai</div><div class="btvnDong">⭐ Làm phần Extra</div><div class="btvnDong">🎯 Bài riêng của em: 5 câu</div><div class="btvnTieu">Tự chọn · Optional</div><div class="btvnDong">📒 Ghi vào vở: từ vựng (chép tay)</div><div class="btvnDong">🃏 Học từ vựng bài mới</div></div>
+<div class="btvnDs"><div class="btvnTieu">📚 Bắt buộc · Required</div><div class="btvnDong">🎧 Dictation Round 1 (5 câu, cuối bài) · 🗣 nói lại ba câu của em</div><div class="btvnDong">🔁 Làm lại các câu em làm sai</div><div class="btvnDong">⭐ Làm phần Extra</div><div class="btvnDong">🎯 Bài riêng của em: 5 câu</div><div class="btvnTieu">Tự chọn · Optional</div><div class="btvnDong">📒 Ghi vào vở: từ vựng (chép tay)</div><div class="btvnDong">🃏 Học từ vựng bài mới</div></div>
 </section>
 </main>
 <div id="tong">Chưa nộp phần nào</div>

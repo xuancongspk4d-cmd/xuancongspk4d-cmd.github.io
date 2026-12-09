@@ -1,5 +1,150 @@
 <!DOCTYPE html>
 <html lang="en"><head><script>/* ==VA-DUPHONGGH-05-12== ban du phong GitHub: tieng -> kho tieng-1/tieng-2 */(function(){var T1="https://xuancongspk4d-cmd.github.io/tieng-1/",T2="https://xuancongspk4d-cmd.github.io/tieng-2/";function map(u){try{if(!u||typeof u!=="string")return u;var x=new URL(u,location.href),k=null;if(x.hostname==="audio.thaycong.com")k=x.pathname.slice(1);else if(x.origin===location.origin&&/^\/audio\//i.test(x.pathname))k=x.pathname.slice(7);if(k===null)return u;var d=decodeURIComponent(k);if(/^(USA1|USA2|USOC|assess)/i.test(d.split("/").pop()))return u;if(d.indexOf("/")<0)return T1+k+x.search;if(d.indexOf("luyen-noi/")===0)return "https://audio.thaycong.com/"+k;return T2+k+x.search;}catch(e){return u;}}window.__duPhongTieng=map;function boc(P){var d=Object.getOwnPropertyDescriptor(P,"src");if(d&&d.set)Object.defineProperty(P,"src",{get:d.get,set:function(v){d.set.call(this,map(v));},configurable:true});}boc(HTMLMediaElement.prototype);boc(HTMLSourceElement.prototype);var sa=Element.prototype.setAttribute;Element.prototype.setAttribute=function(n,v){if((this instanceof HTMLMediaElement||this instanceof HTMLSourceElement)&&String(n).toLowerCase()==="src")v=map(v);return sa.call(this,n,v);};var A=window.Audio;if(A){var N=function(s){return arguments.length?new A(map(s)):new A();};N.prototype=A.prototype;window.Audio=N;}var f=window.fetch;if(f)window.fetch=function(i,o){try{if(typeof i==="string")i=map(i);else if(i instanceof URL)i=map(String(i));else if(typeof Request!=="undefined"&&i instanceof Request){var m=map(i.url);if(m!==i.url)i=new Request(m,i);}}catch(_){}return f.call(this,i,o);};var xo=XMLHttpRequest.prototype.open;XMLHttpRequest.prototype.open=function(m,u){arguments[1]=map(u);return xo.apply(this,arguments);};function quet(){try{var e=document.querySelectorAll("audio[src],source[src],video[src]");for(var i=0;i<e.length;i++){var s=e[i].getAttribute("src"),m=map(s);if(m!==s)sa.call(e[i],"src",m);}}catch(_){}}var n=0,t=setInterval(function(){quet();if(++n>40)clearInterval(t);},500);document.addEventListener("DOMContentLoaded",quet);})();</script><meta name="robots" content="noindex,nofollow"><meta charset="utf-8"><!--VA-LAMNHE-25-09 · trang làm bài nhẹ — SINH TỪ trang học bằng sinh_lam_nhe.py, đừng sửa tay-->
+<script id="VA-HANGCHONOP-09-12">
+/* ==VA-HANGCHONOP-09-12== · HÀNG CHỜ NỘP BÀI KHI SUPABASE / MẠNG HỎNG (thầy 09/12: «làm thêm lớp đó cho khi supabase hỏng»).
+   Bọc window.fetch, CHỈ nhìn POST tới /rest/v1/submissions (bài làm). Gửi hỏng vì MẠNG (fetch ném lỗi) hoặc MÁY CHỦ 5xx / 408 / 429
+   → cất nguyên yêu cầu vào localStorage['hangChoNop'] + báo em «bài đã giữ trên máy, sẽ tự gửi lại».
+   KHÔNG đổi kết quả trả về: mã nộp vẫn nhận đúng lỗi như cũ (vẫn hiện nút nộp lại, sổ lỗi VA-SOLOI vẫn ghi).
+   Tự gửi lại: 4 giây sau khi mở trang · khi có mạng lại (online) · khi quay lại tab · mỗi 60 giây khi còn bài chờ.
+   2xx → xoá khỏi hàng · 4xx (409 trùng, 400 hồ sơ không còn…) → bỏ (gửi lại cũng vô ích) · mạng/5xx → giữ, thử sau. Quá 7 ngày → bỏ.
+   Chống trùng: cùng nội dung (body) chỉ giữ một bản; em bấm nộp lại mà lần ấy vào được → xoá bản đang chờ trùng nội dung.
+   Không giữ: BOARD-… (tín hiệu trên lớp), GAME-…, phiếu bình chọn (poll) — gửi muộn vô nghĩa.
+   Chèn ở VÙNG NGOÀI gói, ngay sau <head>, TRƯỚC mọi lớp bọc fetch khác → thấy body cuối cùng; gửi lại bằng fetch gốc. Nguồn: va_hangchonop.py */
+(function () {
+  var W = window;
+  if (W.__hangChoNop) return; W.__hangChoNop = 1;
+  var goc = W.fetch;
+  if (typeof goc !== 'function') return;
+  var KHOA = 'hangChoNop', TOI_DA = 40, HAN = 7 * 864e5, CO_BAN = 300000;
+  function doc() {
+    try { var a = JSON.parse(W.localStorage.getItem(KHOA) || '[]'); return Array.isArray(a) ? a : []; } catch (_) { return []; }
+  }
+  function luu(a) {
+    try {
+      if (!a.length) W.localStorage.removeItem(KHOA);
+      else W.localStorage.setItem(KHOA, JSON.stringify(a));
+      return true;
+    } catch (_) { return false; }
+  }
+  function laNop(u, o) {
+    try {
+      if (typeof u !== 'string' || !o || typeof o.body !== 'string') return false;
+      if (String(o.method || '').toUpperCase() !== 'POST') return false;
+      return /\/rest\/v1\/submissions(\?|$)/.test(u);
+    } catch (_) { return false; }
+  }
+  function nenGiu(body) {
+    try {
+      var g = JSON.parse(body); if (!g || typeof g !== 'object' || Array.isArray(g)) return false;
+      var ls = String(g.lesson || '');
+      if (/^(BOARD|GAME)-/.test(ls)) return false;
+      var it = g.items;
+      if (Array.isArray(it) && it[0] && (it[0].q === 'poll' || it[0].q === 'here')) return false;
+      return true;
+    } catch (_) { return false; }
+  }
+  function layDau(o) {
+    var h = {}, src = o.headers;
+    try {
+      if (src && typeof src.forEach === 'function' && !Array.isArray(src)) src.forEach(function (v, k) { h[k] = v; });
+      else if (Array.isArray(src)) src.forEach(function (p) { h[p[0]] = p[1]; });
+      else if (src) for (var k in src) if (Object.prototype.hasOwnProperty.call(src, k)) h[k] = src[k];
+    } catch (_) {}
+    return h;
+  }
+  function loiTam(st) { return st >= 500 || st === 408 || st === 429; }
+  var hop = null, hen = 0;
+  function bao(chu, mau) {
+    try {
+      var D = W.document; if (!D || !D.body) return;
+      if (!hop) {
+        hop = D.createElement('div'); hop.id = 'hangChoNopBao';
+        hop.style.cssText = 'position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:2147482000;max-width:92vw;'
+          + 'box-sizing:border-box;padding:12px 16px;border-radius:12px;font:600 15px/1.4 system-ui,sans-serif;'
+          + 'box-shadow:0 6px 24px rgba(0,0,0,.35);text-align:center;';
+        D.body.appendChild(hop);
+      }
+      hop.style.background = mau || '#7a4b00'; hop.style.color = '#fff'; hop.textContent = chu; hop.style.display = 'block';
+      clearTimeout(hen); hen = setTimeout(function () { if (hop) hop.style.display = 'none'; }, 9000);
+    } catch (_) {}
+  }
+  function giu(u, o) {
+    var a = doc(), b = o.body;
+    if (b.length > CO_BAN) return false;
+    for (var i = 0; i < a.length; i++) if (a[i].b === b) return true;
+    a.push({ luc: Date.now(), u: u, h: layDau(o), b: b, n: 0 });
+    while (a.length > TOI_DA) a.shift();
+    return luu(a);
+  }
+  function boTrung(b) {
+    var a = doc(), c = a.filter(function (x) { return x.b !== b; });
+    if (c.length !== a.length) luu(c);
+  }
+  var dangGui = false;
+  function guiLai() {
+    if (dangGui) return;
+    var a = doc(); if (!a.length) return;
+    var bay = Date.now();
+    a = a.filter(function (x) { return x && x.u && typeof x.b === 'string' && bay - (x.luc || 0) < HAN; });
+    luu(a);
+    var x = null;
+    for (var i = 0; i < a.length; i++) if (!a[i].dang || bay - a[i].dang > 30000) { x = a[i]; break; }
+    if (!x) return;
+    x.dang = bay; luu(a);
+    dangGui = true;
+    var xong = function (bo) {
+      dangGui = false;
+      var c = doc(), con = [];
+      for (var j = 0; j < c.length; j++) {
+        if (c[j].b === x.b) { if (!bo) { c[j].dang = 0; c[j].n = (c[j].n || 0) + 1; con.push(c[j]); } }
+        else con.push(c[j]);
+      }
+      luu(con);
+      if (bo === 'ok') {
+        if (!con.length) bao('✅ Đã gửi xong bài đang chờ lên máy chủ.', '#1f6b3a');
+        setTimeout(guiLai, 300);
+      }
+    };
+    try {
+      goc.call(W, x.u, { method: 'POST', headers: x.h, body: x.b }).then(function (r) {
+        var st = (r && r.status) || 0;
+        if (r && r.ok) xong('ok');
+        else if (st && !loiTam(st)) xong('bo');
+        else xong(false);
+      }, function () { xong(false); });
+    } catch (_) { xong(false); }
+  }
+  W.fetch = function (u, o) {
+    var nop = laNop(u, o);
+    var p = goc.apply(this, arguments);
+    if (!nop) return p;
+    var b = o.body;
+    return p.then(function (r) {
+      try {
+        if (r && r.ok) boTrung(b);
+        else if (r && loiTam(r.status) && nenGiu(b) && giu(u, o))
+          bao('📶 Máy chủ đang trục trặc — bài của em đã được GIỮ TRÊN MÁY và sẽ tự gửi lại. Đừng xoá dữ liệu trình duyệt nhé.');
+      } catch (_) {}
+      return r;
+    }, function (e) {
+      try {
+        if (nenGiu(b) && giu(u, o))
+          bao('📶 Mạng đang trục trặc — bài của em đã được GIỮ TRÊN MÁY và sẽ tự gửi lại khi có mạng.');
+      } catch (_) {}
+      throw e;
+    });
+  };
+  W.fetch.__daBocHangCho = 1;
+  W.__hangChoNopXem = function () { return doc(); };
+  W.__hangChoNopGui = guiLai;
+  try {
+    setTimeout(guiLai, 4000);
+    setInterval(function () { if (doc().length) guiLai(); }, 60000);
+    W.addEventListener('online', function () { setTimeout(guiLai, 1500); });
+    W.document.addEventListener('visibilitychange', function () { if (!W.document.hidden) setTimeout(guiLai, 1000); });
+  } catch (_) {}
+})();
+</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>A2 RW Ch1 L1 · Mobile Money 💳📱 · làm bài</title>
 <style>
@@ -73,7 +218,7 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
     <div class="big">2. Guess the main idea.</div>
     <div class="big">3. Read quickly. Check your guess.</div>
   </div></details><details class="hoc"><summary>📘 Học trước khi làm · Predict the text · main idea</summary><div class="kick k-lav"><span class="dot"></span>🔮 Predict before you read · think on your own for 30 seconds, then write your idea</div>
-  <h2>“The Evolution of Money” <span>evolution = change over time</span></h2>
+  <h2>“The Evolution of Money”</h2>
 <div class="vi">Vẫn chưa đọc: ① nhìn tiêu đề + ảnh (30 giây) → ② đoán Ý CHÍNH → ③ slide sau: đọc lướt để kiểm tra.</div>
   <div class="note"><div class="sub"><b>Before you read: what might the text talk about? Write one short idea.</b></div><div class="vi">Nhìn tiêu đề và ảnh — bài có thể nói về gì? Viết một ý ngắn.</div></div>
   <div class="sub">💡 Keep your idea. You will check it after you read.</div></details>
@@ -136,7 +281,7 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
           <div class="qitem" data-qn="25"><div class="qline"><span class="qno">2</span>In China, cowry shells were more valuable because they were not <input class="gap" data-a="common" placeholder="adjective"> there.</div></div>
           <div class="qitem" data-qn="27"><div class="qline"><span class="qno">3</span>People used salt to make food last <input class="gap" data-a="longer" placeholder="word">.</div></div>
           <div class="qitem" data-qn="28"><div class="qline"><span class="qno">4</span>Besides silk and spices, people could get <input class="gap" data-a="gold" placeholder="noun"> by trading salt.</div></div>
-          <div class="qitem" data-qn="29"><div class="qline"><span class="qno">5</span>One place where early coins were made is now called <input class="gap" data-a="Turkey" placeholder="name">.</div></div>
+          <div class="qitem" data-qn="29"><div class="qline"><span class="qno">5</span>Some of the earliest coins were made in a place that is now called <input class="gap" data-a="Turkey" placeholder="name">.</div></div>
         </div>
       </div>
     </div>
@@ -201,8 +346,8 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
           <div class="qhead">Questions 9–12 · True or False</div>
           <span class="qrule">Do the statements agree with the passage? <b>TRUE</b> — the text agrees · <b>FALSE</b> — the text says the opposite. Find evidence in the text.</span>
           <div class="qvi-vi">👉 Đối chiếu với bài đọc (bấm 📄 Text để xem bài). Nộp bài xong, bấm vào số câu để xem chỗ chứa đáp án.</div>
-          <div class="qitem" data-qn="38"><div class="tfrow tfcheck"><div class="qt"><span class="qno">9</span>People wore cowry shells as decoration and used them like money.</div><div class="tfwrap"><div class="qopt" data-q="tf26" data-ok="">True</div><div class="qopt" data-q="tf26">False</div></div></div></div>
-          <div class="qitem" data-qn="39"><div class="tfrow tfcheck"><div class="qt"><span class="qno">10</span>Cowry shells were used as money only in China.</div><div class="tfwrap"><div class="qopt" data-q="tf27">True</div><div class="qopt" data-q="tf27" data-ok="">False</div></div><span class="fix">✎ People traded the shells <b>around the world</b>.</span></div></div>
+          <div class="qitem" data-qn="38"><div class="tfrow tfcheck"><div class="qt"><span class="qno">9</span>People used cowry shells as money and to decorate clothing and jewelry.</div><div class="tfwrap"><div class="qopt" data-q="tf26" data-ok="">True</div><div class="qopt" data-q="tf26">False</div></div></div></div>
+          <div class="qitem" data-qn="39"><div class="tfrow tfcheck"><div class="qt"><span class="qno">10</span>Cowry shells were used as money only in China.</div><div class="tfwrap"><div class="qopt" data-q="tf27">True</div><div class="qopt" data-q="tf27" data-ok="">False</div></div><span class="fix">✎ They were used to pay <b>near the Indian and Pacific Oceans</b>, not only in China.</span></div></div>
           <div class="qitem" data-qn="41"><div class="tfrow tfcheck"><div class="qt"><span class="qno">11</span>Early coins in Turkey and China were made from the same metal.</div><div class="tfwrap"><div class="qopt" data-q="tf29">True</div><div class="qopt" data-q="tf29" data-ok="">False</div></div><span class="fix">✎ Turkey: <b>gold and silver</b> · China: <b>bronze</b>.</span></div></div>
           <div class="qitem" data-qn="42"><div class="tfrow tfcheck"><div class="qt"><span class="qno">12</span>Cards allowed people to pay without carrying coins and bills.</div><div class="tfwrap"><div class="qopt" data-q="tf30" data-ok="">True</div><div class="qopt" data-q="tf30">False</div></div></div></div>
         </div>
@@ -213,7 +358,7 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
 <section class="phan" data-si="17" data-p="5" id="extra">
-<div class="phead"><span class="pso">Phần 5/7 · EXTRA</span> · 🔎 Word Hunt · Round 1 · câu 13–17</div>
+<div class="phead"><span class="pso">Phần 5/7 · EXTRA</span> · 🔎 Word Hunt · Round 1 · câu 13–16</div>
 <details class="hoc"><summary>📘 Học trước khi làm · ✍ Use the text</summary><div class="kick k-green"><span class="dot"></span>✍ Use the text · not graded</div>
   <h2>Then and now</h2>
   <div class="spStep"><span class="st xong"><b>✓</b><i>read</i></span><span class="ar">→</span><span class="st xong"><b>✓</b><i>check</i></span><span class="ar">→</span><span class="st on"><b>3</b><i>use the text</i></span></div><div class="spStepTen">use the text</div>
@@ -235,49 +380,47 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
     <div class="crow dictRow" data-qn="120" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">13</span></span>Find: <b class="whDich">jewelry</b> <input class="gap" data-a="jewelry" readonly></div>
     <div class="crow dictRow" data-qn="121" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">14</span></span>Find: <b class="whDich">Roman times</b> <input class="gap" data-a="Roman times" readonly></div>
     <div class="crow dictRow" data-qn="122" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">15</span></span>Find: <b class="whDich">material</b> <input class="gap" data-a="material" readonly></div>
-    <div class="crow dictRow" data-qn="123" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">16</span></span>Find: <b class="whDich">1950s</b> <input class="gap" data-a="1950s" readonly></div>
-    <div class="crow dictRow" data-qn="124" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">17</span></span>Find: <b class="whDich">cashless</b> <input class="gap" data-a="cashless" readonly></div>
+    <div class="crow dictRow" data-qn="124" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">16</span></span>Find: <b class="whDich">cashless</b> <input class="gap" data-a="cashless" readonly></div>
   </div>
   <div class="whBao"></div>
     <div class="whDoan" data-qn="120"><p><span class="wh">They</span> <span class="wh">were</span> <span class="wh">a</span> <span class="wh">popular</span> <span class="wh">form</span> <span class="wh">of</span> <span class="wh">payment</span> <span class="wh">in</span> <span class="wh">areas</span> <span class="wh">close</span> <span class="wh">to</span> <span class="wh">the</span> <span class="wh">Indian</span> <span class="wh">and</span> <span class="wh">Pacific</span> <span class="wh">Oceans.</span> <span class="wh">People</span> <span class="wh">used</span> <span class="wh">these</span> <span class="wh">shells</span> <span class="wh">to</span> <span class="wh">decorate</span> <span class="wh">clothing</span> <span class="wh">and</span> <span class="wh">jewelry.</span> <span class="wh">They</span> <span class="wh">also</span> <span class="wh">traded</span> <span class="wh">the</span> <span class="wh">shells</span> <span class="wh">around</span> <span class="wh">the</span> <span class="wh">world.</span> <span class="wh">In</span> <span class="wh">countries</span> <span class="wh">where</span> <span class="wh">cowry</span> <span class="wh">shells</span> <span class="wh">were</span> <span class="wh">not</span> <span class="wh">common—</span> <span class="wh">China,</span> <span class="wh">for</span> <span class="wh">example—</span> <span class="wh">they</span> <span class="wh">were</span> <span class="wh">even</span> <span class="wh">more</span> <span class="wh">valuable.</span> <span class="wh">Salt</span> <span class="wh">was</span> <span class="wh">very</span> <span class="wh">valuable</span> <span class="wh">in</span> <span class="wh">the</span> <span class="wh">past,</span> <span class="wh">for</span> <span class="wh">example</span> <span class="wh">in</span> <span class="wh">Roman</span> <span class="wh">times.</span> <span class="wh">People</span> <span class="wh">used</span> <span class="wh">it</span> <span class="wh">to</span> <span class="wh">make</span> <span class="wh">food</span> <span class="wh">taste</span> <span class="wh">better</span> <span class="wh">and</span> <span class="wh">to</span> <span class="wh">make</span> <span class="wh">it</span> <span class="wh">last</span> <span class="wh">longer.</span> <span class="wh">They</span> <span class="wh">also</span> <span class="wh">used</span> <span class="wh">it</span> <span class="wh">for</span> <span class="wh">health</span> <span class="wh">reasons</span> <span class="wh">and</span> <span class="wh">traded</span> <span class="wh">it</span> <span class="wh">for</span> <span class="wh">silk,</span> <span class="wh">spices,</span> <span class="wh">and</span> <span class="wh">even</span> <span class="wh">gold.</span></p></div>
     <div class="whDoan" data-qn="121"><p><span class="wh">People</span> <span class="wh">used</span> <span class="wh">these</span> <span class="wh">shells</span> <span class="wh">to</span> <span class="wh">decorate</span> <span class="wh">clothing</span> <span class="wh">and</span> <span class="wh">jewelry.</span> <span class="wh">They</span> <span class="wh">also</span> <span class="wh">traded</span> <span class="wh">the</span> <span class="wh">shells</span> <span class="wh">around</span> <span class="wh">the</span> <span class="wh">world.</span> <span class="wh">In</span> <span class="wh">countries</span> <span class="wh">where</span> <span class="wh">cowry</span> <span class="wh">shells</span> <span class="wh">were</span> <span class="wh">not</span> <span class="wh">common—</span> <span class="wh">China,</span> <span class="wh">for</span> <span class="wh">example—</span> <span class="wh">they</span> <span class="wh">were</span> <span class="wh">even</span> <span class="wh">more</span> <span class="wh">valuable.</span> <span class="wh">Salt</span> <span class="wh">was</span> <span class="wh">very</span> <span class="wh">valuable</span> <span class="wh">in</span> <span class="wh">the</span> <span class="wh">past,</span> <span class="wh">for</span> <span class="wh">example</span> <span class="wh">in</span> <span class="wh">Roman times.</span> <span class="wh">People</span> <span class="wh">used</span> <span class="wh">it</span> <span class="wh">to</span> <span class="wh">make</span> <span class="wh">food</span> <span class="wh">taste</span> <span class="wh">better</span> <span class="wh">and</span> <span class="wh">to</span> <span class="wh">make</span> <span class="wh">it</span> <span class="wh">last</span> <span class="wh">longer.</span> <span class="wh">They</span> <span class="wh">also</span> <span class="wh">used</span> <span class="wh">it</span> <span class="wh">for</span> <span class="wh">health</span> <span class="wh">reasons</span> <span class="wh">and</span> <span class="wh">traded</span> <span class="wh">it</span> <span class="wh">for</span> <span class="wh">silk,</span> <span class="wh">spices,</span> <span class="wh">and</span> <span class="wh">even</span> <span class="wh">gold.</span> <span class="wh">Next</span> <span class="wh">came</span> <span class="wh">coins.</span> <span class="wh">Some</span> <span class="wh">of</span> <span class="wh">the</span> <span class="wh">earliest</span> <span class="wh">coins</span> <span class="wh">were</span> <span class="wh">made</span> <span class="wh">around</span> <span class="wh">650</span> <span class="wh">BCE</span> <span class="wh">in</span> <span class="wh">what</span> <span class="wh">is</span> <span class="wh">now</span> <span class="wh">Turkey.</span></p></div>
     <div class="whDoan" data-qn="122"><p><span class="wh">Next</span> <span class="wh">came</span> <span class="wh">coins.</span> <span class="wh">Some</span> <span class="wh">of</span> <span class="wh">the</span> <span class="wh">earliest</span> <span class="wh">coins</span> <span class="wh">were</span> <span class="wh">made</span> <span class="wh">around</span> <span class="wh">650</span> <span class="wh">BCE</span> <span class="wh">in</span> <span class="wh">what</span> <span class="wh">is</span> <span class="wh">now</span> <span class="wh">Turkey.</span> <span class="wh">The</span> <span class="wh">material</span> <span class="wh">for</span> <span class="wh">coins</span> <span class="wh">depended</span> <span class="wh">on</span> <span class="wh">the</span> <span class="wh">place.</span> <span class="wh">In</span> <span class="wh">Turkey,</span> <span class="wh">for</span> <span class="wh">instance,</span> <span class="wh">early</span> <span class="wh">coins</span> <span class="wh">were</span> <span class="wh">made</span> <span class="wh">of</span> <span class="wh">a</span> <span class="wh">mix</span> <span class="wh">of</span> <span class="wh">gold</span> <span class="wh">and</span> <span class="wh">silver.</span> <span class="wh">In</span> <span class="wh">China,</span> <span class="wh">bronze</span> <span class="wh">was</span> <span class="wh">often</span> <span class="wh">used.</span> <span class="wh">The</span> <span class="wh">credit</span> <span class="wh">card</span> <span class="wh">and</span> <span class="wh">debit</span> <span class="wh">card</span> <span class="wh">were</span> <span class="wh">introduced</span> <span class="wh">in</span> <span class="wh">the</span> <span class="wh">1950s</span> <span class="wh">and</span> <span class="wh">60s.</span> <span class="wh">They</span> <span class="wh">changed</span> <span class="wh">how</span> <span class="wh">people</span> <span class="wh">paid</span> <span class="wh">for</span> <span class="wh">things.</span> <span class="wh">Instead</span> <span class="wh">of</span> <span class="wh">having</span> <span class="wh">to</span> <span class="wh">carry</span> <span class="wh">heavy</span> <span class="wh">coins</span> <span class="wh">and</span> <span class="wh">dirty</span> <span class="wh">bills,</span> <span class="wh">many</span> <span class="wh">people</span> <span class="wh">started</span> <span class="wh">to</span> <span class="wh">use</span> <span class="wh">a</span> <span class="wh">card.</span></p></div>
-    <div class="whDoan" data-qn="123"><p><span class="wh">Next</span> <span class="wh">came</span> <span class="wh">coins.</span> <span class="wh">Some</span> <span class="wh">of</span> <span class="wh">the</span> <span class="wh">earliest</span> <span class="wh">coins</span> <span class="wh">were</span> <span class="wh">made</span> <span class="wh">around</span> <span class="wh">650</span> <span class="wh">BCE</span> <span class="wh">in</span> <span class="wh">what</span> <span class="wh">is</span> <span class="wh">now</span> <span class="wh">Turkey.</span> <span class="wh">The</span> <span class="wh">material</span> <span class="wh">for</span> <span class="wh">coins</span> <span class="wh">depended</span> <span class="wh">on</span> <span class="wh">the</span> <span class="wh">place.</span> <span class="wh">In</span> <span class="wh">Turkey,</span> <span class="wh">for</span> <span class="wh">instance,</span> <span class="wh">early</span> <span class="wh">coins</span> <span class="wh">were</span> <span class="wh">made</span> <span class="wh">of</span> <span class="wh">a</span> <span class="wh">mix</span> <span class="wh">of</span> <span class="wh">gold</span> <span class="wh">and</span> <span class="wh">silver.</span> <span class="wh">In</span> <span class="wh">China,</span> <span class="wh">bronze</span> <span class="wh">was</span> <span class="wh">often</span> <span class="wh">used.</span> <span class="wh">The</span> <span class="wh">credit</span> <span class="wh">card</span> <span class="wh">and</span> <span class="wh">debit</span> <span class="wh">card</span> <span class="wh">were</span> <span class="wh">introduced</span> <span class="wh">in</span> <span class="wh">the</span> <span class="wh">1950s</span> <span class="wh">and</span> <span class="wh">60s.</span> <span class="wh">They</span> <span class="wh">changed</span> <span class="wh">how</span> <span class="wh">people</span> <span class="wh">paid</span> <span class="wh">for</span> <span class="wh">things.</span> <span class="wh">Instead</span> <span class="wh">of</span> <span class="wh">having</span> <span class="wh">to</span> <span class="wh">carry</span> <span class="wh">heavy</span> <span class="wh">coins</span> <span class="wh">and</span> <span class="wh">dirty</span> <span class="wh">bills,</span> <span class="wh">many</span> <span class="wh">people</span> <span class="wh">started</span> <span class="wh">to</span> <span class="wh">use</span> <span class="wh">a</span> <span class="wh">card.</span> <span class="wh">With</span> <span class="wh">a</span> <span class="wh">card,</span> <span class="wh">they</span> <span class="wh">could</span> <span class="wh">purchase</span> <span class="wh">items.</span></p></div>
     <div class="whDoan" data-qn="124"><p><span class="wh">Instead</span> <span class="wh">of</span> <span class="wh">having</span> <span class="wh">to</span> <span class="wh">carry</span> <span class="wh">heavy</span> <span class="wh">coins</span> <span class="wh">and</span> <span class="wh">dirty</span> <span class="wh">bills,</span> <span class="wh">many</span> <span class="wh">people</span> <span class="wh">started</span> <span class="wh">to</span> <span class="wh">use</span> <span class="wh">a</span> <span class="wh">card.</span> <span class="wh">With</span> <span class="wh">a</span> <span class="wh">card,</span> <span class="wh">they</span> <span class="wh">could</span> <span class="wh">purchase</span> <span class="wh">items.</span> <span class="wh">Thanks</span> <span class="wh">to</span> <span class="wh">technology,</span> <span class="wh">now</span> <span class="wh">that</span> <span class="wh">is</span> <span class="wh">changing.</span> <span class="wh">Today,</span> <span class="wh">people</span> <span class="wh">can</span> <span class="wh">use</span> <span class="wh">phone</span> <span class="wh">apps</span> <span class="wh">to</span> <span class="wh">pay</span> <span class="wh">for</span> <span class="wh">goods</span> <span class="wh">and</span> <span class="wh">services.</span> <span class="wh">Some</span> <span class="wh">people</span> <span class="wh">predict</span> <span class="wh">that</span> <span class="wh">this</span> <span class="wh">is</span> <span class="wh">another</span> <span class="wh">step</span> <span class="wh">toward</span> <span class="wh">living</span> <span class="wh">in</span> <span class="wh">a</span> <span class="wh">cashless</span> <span class="wh">world.</span></p></div></div>
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
 <section class="phan" data-si="18" data-p="6">
-<div class="phead"><span class="pso">Phần 6/7 · EXTRA</span> · ✍ Vocabulary B · fill the gap · câu 18–22</div>
+<div class="phead"><span class="pso">Phần 6/7 · EXTRA</span> · ✍ Vocabulary B · fill the gap · câu 17–21</div>
 
 <div class="cham"><div class="kick k-green"><span class="dot"></span>✍ Vocabulary · complete the sentences</div>
   <h2>Which word fits? 💳</h2>
   <div class="sub">Choose the word that best completes each sentence.</div>
   <div class="grid">
-    <div class="crow" data-qn="88"><span class="qno">18</span>Coins are made of metal, but paper money uses a different <select class="gap" data-a="material"><option value="">— choose —</option><option value="payment">payment</option><option value="tip">tip</option><option value="goods and services">goods and services</option><option value="material">material</option></select>.</div>
-    <div class="crow" data-qn="90"><span class="qno">19</span>Scientists use weather data to <select class="gap" data-a="predict"><option value="">— choose —</option><option value="purchase">purchase</option><option value="decorate">decorate</option><option value="predict">predict</option><option value="owe">owe</option></select> how much rain will fall next week.</div>
-    <div class="crow" data-qn="92"><span class="qno">20</span>Gold is <select class="gap" data-a="valuable"><option value="">— choose —</option><option value="local">local</option><option value="natural">natural</option><option value="close">close</option><option value="valuable">valuable</option></select>, so people keep it in a safe place.</div>
-    <div class="crow" data-qn="107"><span class="qno">21</span>The shop sells <select class="gap" data-a="jewelry"><option value="">— choose —</option><option value="furniture">furniture</option><option value="equipment">equipment</option><option value="clothing">clothing</option><option value="jewelry">jewelry</option></select> such as silver bracelets and gold necklaces.</div>
-    <div class="crow" data-qn="108"><span class="qno">22</span>Before you <select class="gap" data-a="purchase"><option value="">— choose —</option><option value="arrive">arrive</option><option value="close">close</option><option value="purchase">purchase</option><option value="payment">payment</option></select> a new bike, compare the prices in two or three shops.</div>
+    <div class="crow" data-qn="88"><span class="qno">17</span>Coins are made of metal, but paper money uses a different <select class="gap" data-a="material"><option value="">— choose —</option><option value="payment">payment</option><option value="tip">tip</option><option value="goods and services">goods and services</option><option value="material">material</option></select>.</div>
+    <div class="crow" data-qn="90"><span class="qno">18</span>Scientists use weather data to <select class="gap" data-a="predict"><option value="">— choose —</option><option value="purchase">purchase</option><option value="decorate">decorate</option><option value="predict">predict</option><option value="owe">owe</option></select> how much rain will fall next week.</div>
+    <div class="crow" data-qn="92"><span class="qno">19</span>Gold is <select class="gap" data-a="valuable"><option value="">— choose —</option><option value="local">local</option><option value="natural">natural</option><option value="close">close</option><option value="valuable">valuable</option></select>, so people keep it in a safe place.</div>
+    <div class="crow" data-qn="107"><span class="qno">20</span>The shop sells <select class="gap" data-a="jewelry"><option value="">— choose —</option><option value="furniture">furniture</option><option value="equipment">equipment</option><option value="clothing">clothing</option><option value="jewelry">jewelry</option></select> such as silver bracelets and gold necklaces.</div>
+    <div class="crow" data-qn="108"><span class="qno">21</span>Before you <select class="gap" data-a="purchase"><option value="">— choose —</option><option value="arrive">arrive</option><option value="close">close</option><option value="purchase">purchase</option><option value="payment">payment</option></select> a new bike, compare the prices in two or three shops.</div>
   </div></div>
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
 <section class="phan" data-si="19" data-p="7">
-<div class="phead"><span class="pso">Phần 7/7 · EXTRA</span> · 🔎 Word Hunt · Round 2 · câu 23–27</div>
+<div class="phead"><span class="pso">Phần 7/7 · EXTRA</span> · 🔎 Word Hunt · Round 2 · câu 22–26</div>
 
 <div class="cham"><div class="kick k-sky"><span class="dot"></span>🎮 End-of-lesson game · Word Hunt</div><div class="vgHang"></div>
   <h2>Find it fast 🔎</h2>
 <div class="vi">Đọc nghĩa tiếng Anh — chạm thật nhanh từ đúng trong đoạn văn ⏱.</div>
   <div class="dictBar"><span class="dictSo">Next: 1/5</span><span class="dictDem"></span></div>
-  <div class="dictGhi">⭐ Tự chọn ở nhà (5 từ) — mỗi lần một nghĩa: chạm từ có nghĩa ấy trong đoạn văn. Xong cả 5 thì bấm 📤 Nộp bài.</div>
+  <div class="dictGhi">⭐ Tự chọn ở nhà (5 từ) — mỗi lần một nghĩa: chạm từ có nghĩa ấy trong đoạn văn. Xong cả 5 thì bấm 📤 Nộp bài. Chạm ĐÚNG DẠNG từ trong đoạn (có thể có -s, -ed…). Tap the word exactly as it appears in the passage.</div>
   <div class="whCho"></div>
   <div class="grid">
-    <div class="crow dictRow" data-qn="125" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">23</span></span>Find the word that means: <i class="whDich">near (adj.)</i> <input class="gap" data-a="close" readonly></div>
-    <div class="crow dictRow" data-qn="126" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">24</span></span>Find the word that means: <i class="whDich">worth a lot of money</i> <input class="gap" data-a="valuable" readonly></div>
-    <div class="crow dictRow" data-qn="127" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">25</span></span>Find the word that means: <i class="whDich">again and again; many times</i> <input class="gap" data-a="often" readonly></div>
-    <div class="crow dictRow" data-qn="128" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">26</span></span>Find the word that means: <i class="whDich">to buy</i> <input class="gap" data-a="purchase" readonly></div>
-    <div class="crow dictRow" data-qn="129" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">27</span></span>Find the word that means: <i class="whDich">to say what you think will happen</i> <input class="gap" data-a="predict" readonly></div>
+    <div class="crow dictRow" data-qn="125" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">22</span></span>Find the word that means: <i class="whDich">near (adj.)</i> <input class="gap" data-a="close" readonly></div>
+    <div class="crow dictRow" data-qn="126" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">23</span></span>Find the word that means: <i class="whDich">worth a lot of money</i> <input class="gap" data-a="valuable" readonly></div>
+    <div class="crow dictRow" data-qn="127" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">24</span></span>Find the word that means: <i class="whDich">again and again; many times</i> <input class="gap" data-a="often" readonly></div>
+    <div class="crow dictRow" data-qn="128" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">25</span></span>Find the word that means: <i class="whDich">to buy</i> <input class="gap" data-a="purchase" readonly></div>
+    <div class="crow dictRow" data-qn="129" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">26</span></span>Find the word that means: <i class="whDich">to say what you think will happen</i> <input class="gap" data-a="predict" readonly></div>
   </div>
   <div class="whBao"></div>
     <div class="whDoan" data-qn="125"><p><span class="wh">As</span> <span class="wh">times</span> <span class="wh">change,</span> <span class="wh">so</span> <span class="wh">does</span> <span class="wh">how</span> <span class="wh">people</span> <span class="wh">pay</span> <span class="wh">for</span> <span class="wh">things.</span> <span class="wh">Therefore,</span> <span class="wh">it’s</span> <span class="wh">not</span> <span class="wh">surprising</span> <span class="wh">that</span> <span class="wh">a</span> <span class="wh">new</span> <span class="wh">form</span> <span class="wh">of</span> <span class="wh">money</span> <span class="wh">has</span> <span class="wh">arrived.</span> <span class="wh">Hundreds</span> <span class="wh">of</span> <span class="wh">years</span> <span class="wh">ago,</span> <span class="wh">people</span> <span class="wh">used</span> <span class="wh">cowry</span> <span class="wh">shells</span> <span class="wh">as</span> <span class="wh">money.</span> <span class="wh">They</span> <span class="wh">were</span> <span class="wh">a</span> <span class="wh">popular</span> <span class="wh">form</span> <span class="wh">of</span> <span class="wh">payment</span> <span class="wh">in</span> <span class="wh">areas</span> <span class="wh">close</span> <span class="wh">to</span> <span class="wh">the</span> <span class="wh">Indian</span> <span class="wh">and</span> <span class="wh">Pacific</span> <span class="wh">Oceans.</span> <span class="wh">People</span> <span class="wh">used</span> <span class="wh">these</span> <span class="wh">shells</span> <span class="wh">to</span> <span class="wh">decorate</span> <span class="wh">clothing</span> <span class="wh">and</span> <span class="wh">jewelry.</span> <span class="wh">They</span> <span class="wh">also</span> <span class="wh">traded</span> <span class="wh">the</span> <span class="wh">shells</span> <span class="wh">around</span> <span class="wh">the</span> <span class="wh">world.</span> <span class="wh">In</span> <span class="wh">countries</span> <span class="wh">where</span> <span class="wh">cowry</span> <span class="wh">shells</span> <span class="wh">were</span> <span class="wh">not</span> <span class="wh">common—</span> <span class="wh">China,</span> <span class="wh">for</span> <span class="wh">example—</span> <span class="wh">they</span> <span class="wh">were</span> <span class="wh">even</span> <span class="wh">more</span> <span class="wh">valuable.</span> <span class="wh">Salt</span> <span class="wh">was</span> <span class="wh">very</span> <span class="wh">valuable</span> <span class="wh">in</span> <span class="wh">the</span> <span class="wh">past,</span> <span class="wh">for</span> <span class="wh">example</span> <span class="wh">in</span> <span class="wh">Roman</span> <span class="wh">times.</span></p></div>
@@ -291,7 +434,7 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <section class="phan" id="btvn"><div class="phead">✍️ Bài về nhà</div><div class="kick k-amber"><span class="dot"></span>📚 Bài tập về nhà · Lesson 1</div>
   <h2>Trước buổi học sau…</h2>
 <div class="vi">Việc cần làm trước buổi sau — làm ở nhà. Nộp trước hạn: cộng điểm thi đua buổi sau; nộp trễ chỉ được một nửa điểm.</div>
-  <div class="btvnDs"><div class="btvnTieu">📚 Bắt buộc · Required</div><div class="btvnTieu">Bắt buộc · Required</div><div class="btvnDong">🔁 Làm lại câu sai rồi nộp lại</div><div class="btvnDong">🎯 Bài riêng của em: 5 câu</div><div class="btvnTieu">Tự chọn · Optional</div><div class="btvnDong">⭐ Extra · Vocabulary B (5 câu)</div><div class="btvnDong">🔎 Word Hunt · Round 2</div><div class="btvnDong">📒 Ghi vào vở: từ vựng (chép tay)</div><div class="btvnDong">🃏 Học từ vựng bài mới</div></div>
+  <div class="btvnDs"><div class="btvnTieu">📚 Bắt buộc · Required</div><div class="btvnDong">🔁 Làm lại câu sai rồi nộp lại</div><div class="btvnDong">🎯 Bài riêng của em: 5 câu</div><div class="btvnDong">⭐ Extra · Vocabulary B (5 câu)</div><div class="btvnTieu">Tự chọn · Optional</div><div class="btvnDong">🔎 Word Hunt · Round 2</div><div class="btvnDong">📒 Ghi vào vở: từ vựng (chép tay)</div><div class="btvnDong">🃏 Học từ vựng bài mới</div></div>
   <div class="sub">👋 Hẹn gặp em ở <span class="glow">Bài 2 — Likes, Dislikes &amp; Connectors</span>! ✍️</div>
 </section>
 </main>

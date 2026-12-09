@@ -1,5 +1,150 @@
 <!DOCTYPE html>
 <html lang="en"><head><script>/* ==VA-DUPHONGGH-05-12== ban du phong GitHub: tieng -> kho tieng-1/tieng-2 */(function(){var T1="https://xuancongspk4d-cmd.github.io/tieng-1/",T2="https://xuancongspk4d-cmd.github.io/tieng-2/";function map(u){try{if(!u||typeof u!=="string")return u;var x=new URL(u,location.href),k=null;if(x.hostname==="audio.thaycong.com")k=x.pathname.slice(1);else if(x.origin===location.origin&&/^\/audio\//i.test(x.pathname))k=x.pathname.slice(7);if(k===null)return u;var d=decodeURIComponent(k);if(/^(USA1|USA2|USOC|assess)/i.test(d.split("/").pop()))return u;if(d.indexOf("/")<0)return T1+k+x.search;if(d.indexOf("luyen-noi/")===0)return "https://audio.thaycong.com/"+k;return T2+k+x.search;}catch(e){return u;}}window.__duPhongTieng=map;function boc(P){var d=Object.getOwnPropertyDescriptor(P,"src");if(d&&d.set)Object.defineProperty(P,"src",{get:d.get,set:function(v){d.set.call(this,map(v));},configurable:true});}boc(HTMLMediaElement.prototype);boc(HTMLSourceElement.prototype);var sa=Element.prototype.setAttribute;Element.prototype.setAttribute=function(n,v){if((this instanceof HTMLMediaElement||this instanceof HTMLSourceElement)&&String(n).toLowerCase()==="src")v=map(v);return sa.call(this,n,v);};var A=window.Audio;if(A){var N=function(s){return arguments.length?new A(map(s)):new A();};N.prototype=A.prototype;window.Audio=N;}var f=window.fetch;if(f)window.fetch=function(i,o){try{if(typeof i==="string")i=map(i);else if(i instanceof URL)i=map(String(i));else if(typeof Request!=="undefined"&&i instanceof Request){var m=map(i.url);if(m!==i.url)i=new Request(m,i);}}catch(_){}return f.call(this,i,o);};var xo=XMLHttpRequest.prototype.open;XMLHttpRequest.prototype.open=function(m,u){arguments[1]=map(u);return xo.apply(this,arguments);};function quet(){try{var e=document.querySelectorAll("audio[src],source[src],video[src]");for(var i=0;i<e.length;i++){var s=e[i].getAttribute("src"),m=map(s);if(m!==s)sa.call(e[i],"src",m);}}catch(_){}}var n=0,t=setInterval(function(){quet();if(++n>40)clearInterval(t);},500);document.addEventListener("DOMContentLoaded",quet);})();</script><meta name="robots" content="noindex,nofollow"><meta charset="utf-8"><!--VA-LAMNHE-25-09 · trang làm bài nhẹ — SINH TỪ trang học bằng sinh_lam_nhe.py, đừng sửa tay-->
+<script id="VA-HANGCHONOP-09-12">
+/* ==VA-HANGCHONOP-09-12== · HÀNG CHỜ NỘP BÀI KHI SUPABASE / MẠNG HỎNG (thầy 09/12: «làm thêm lớp đó cho khi supabase hỏng»).
+   Bọc window.fetch, CHỈ nhìn POST tới /rest/v1/submissions (bài làm). Gửi hỏng vì MẠNG (fetch ném lỗi) hoặc MÁY CHỦ 5xx / 408 / 429
+   → cất nguyên yêu cầu vào localStorage['hangChoNop'] + báo em «bài đã giữ trên máy, sẽ tự gửi lại».
+   KHÔNG đổi kết quả trả về: mã nộp vẫn nhận đúng lỗi như cũ (vẫn hiện nút nộp lại, sổ lỗi VA-SOLOI vẫn ghi).
+   Tự gửi lại: 4 giây sau khi mở trang · khi có mạng lại (online) · khi quay lại tab · mỗi 60 giây khi còn bài chờ.
+   2xx → xoá khỏi hàng · 4xx (409 trùng, 400 hồ sơ không còn…) → bỏ (gửi lại cũng vô ích) · mạng/5xx → giữ, thử sau. Quá 7 ngày → bỏ.
+   Chống trùng: cùng nội dung (body) chỉ giữ một bản; em bấm nộp lại mà lần ấy vào được → xoá bản đang chờ trùng nội dung.
+   Không giữ: BOARD-… (tín hiệu trên lớp), GAME-…, phiếu bình chọn (poll) — gửi muộn vô nghĩa.
+   Chèn ở VÙNG NGOÀI gói, ngay sau <head>, TRƯỚC mọi lớp bọc fetch khác → thấy body cuối cùng; gửi lại bằng fetch gốc. Nguồn: va_hangchonop.py */
+(function () {
+  var W = window;
+  if (W.__hangChoNop) return; W.__hangChoNop = 1;
+  var goc = W.fetch;
+  if (typeof goc !== 'function') return;
+  var KHOA = 'hangChoNop', TOI_DA = 40, HAN = 7 * 864e5, CO_BAN = 300000;
+  function doc() {
+    try { var a = JSON.parse(W.localStorage.getItem(KHOA) || '[]'); return Array.isArray(a) ? a : []; } catch (_) { return []; }
+  }
+  function luu(a) {
+    try {
+      if (!a.length) W.localStorage.removeItem(KHOA);
+      else W.localStorage.setItem(KHOA, JSON.stringify(a));
+      return true;
+    } catch (_) { return false; }
+  }
+  function laNop(u, o) {
+    try {
+      if (typeof u !== 'string' || !o || typeof o.body !== 'string') return false;
+      if (String(o.method || '').toUpperCase() !== 'POST') return false;
+      return /\/rest\/v1\/submissions(\?|$)/.test(u);
+    } catch (_) { return false; }
+  }
+  function nenGiu(body) {
+    try {
+      var g = JSON.parse(body); if (!g || typeof g !== 'object' || Array.isArray(g)) return false;
+      var ls = String(g.lesson || '');
+      if (/^(BOARD|GAME)-/.test(ls)) return false;
+      var it = g.items;
+      if (Array.isArray(it) && it[0] && (it[0].q === 'poll' || it[0].q === 'here')) return false;
+      return true;
+    } catch (_) { return false; }
+  }
+  function layDau(o) {
+    var h = {}, src = o.headers;
+    try {
+      if (src && typeof src.forEach === 'function' && !Array.isArray(src)) src.forEach(function (v, k) { h[k] = v; });
+      else if (Array.isArray(src)) src.forEach(function (p) { h[p[0]] = p[1]; });
+      else if (src) for (var k in src) if (Object.prototype.hasOwnProperty.call(src, k)) h[k] = src[k];
+    } catch (_) {}
+    return h;
+  }
+  function loiTam(st) { return st >= 500 || st === 408 || st === 429; }
+  var hop = null, hen = 0;
+  function bao(chu, mau) {
+    try {
+      var D = W.document; if (!D || !D.body) return;
+      if (!hop) {
+        hop = D.createElement('div'); hop.id = 'hangChoNopBao';
+        hop.style.cssText = 'position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:2147482000;max-width:92vw;'
+          + 'box-sizing:border-box;padding:12px 16px;border-radius:12px;font:600 15px/1.4 system-ui,sans-serif;'
+          + 'box-shadow:0 6px 24px rgba(0,0,0,.35);text-align:center;';
+        D.body.appendChild(hop);
+      }
+      hop.style.background = mau || '#7a4b00'; hop.style.color = '#fff'; hop.textContent = chu; hop.style.display = 'block';
+      clearTimeout(hen); hen = setTimeout(function () { if (hop) hop.style.display = 'none'; }, 9000);
+    } catch (_) {}
+  }
+  function giu(u, o) {
+    var a = doc(), b = o.body;
+    if (b.length > CO_BAN) return false;
+    for (var i = 0; i < a.length; i++) if (a[i].b === b) return true;
+    a.push({ luc: Date.now(), u: u, h: layDau(o), b: b, n: 0 });
+    while (a.length > TOI_DA) a.shift();
+    return luu(a);
+  }
+  function boTrung(b) {
+    var a = doc(), c = a.filter(function (x) { return x.b !== b; });
+    if (c.length !== a.length) luu(c);
+  }
+  var dangGui = false;
+  function guiLai() {
+    if (dangGui) return;
+    var a = doc(); if (!a.length) return;
+    var bay = Date.now();
+    a = a.filter(function (x) { return x && x.u && typeof x.b === 'string' && bay - (x.luc || 0) < HAN; });
+    luu(a);
+    var x = null;
+    for (var i = 0; i < a.length; i++) if (!a[i].dang || bay - a[i].dang > 30000) { x = a[i]; break; }
+    if (!x) return;
+    x.dang = bay; luu(a);
+    dangGui = true;
+    var xong = function (bo) {
+      dangGui = false;
+      var c = doc(), con = [];
+      for (var j = 0; j < c.length; j++) {
+        if (c[j].b === x.b) { if (!bo) { c[j].dang = 0; c[j].n = (c[j].n || 0) + 1; con.push(c[j]); } }
+        else con.push(c[j]);
+      }
+      luu(con);
+      if (bo === 'ok') {
+        if (!con.length) bao('✅ Đã gửi xong bài đang chờ lên máy chủ.', '#1f6b3a');
+        setTimeout(guiLai, 300);
+      }
+    };
+    try {
+      goc.call(W, x.u, { method: 'POST', headers: x.h, body: x.b }).then(function (r) {
+        var st = (r && r.status) || 0;
+        if (r && r.ok) xong('ok');
+        else if (st && !loiTam(st)) xong('bo');
+        else xong(false);
+      }, function () { xong(false); });
+    } catch (_) { xong(false); }
+  }
+  W.fetch = function (u, o) {
+    var nop = laNop(u, o);
+    var p = goc.apply(this, arguments);
+    if (!nop) return p;
+    var b = o.body;
+    return p.then(function (r) {
+      try {
+        if (r && r.ok) boTrung(b);
+        else if (r && loiTam(r.status) && nenGiu(b) && giu(u, o))
+          bao('📶 Máy chủ đang trục trặc — bài của em đã được GIỮ TRÊN MÁY và sẽ tự gửi lại. Đừng xoá dữ liệu trình duyệt nhé.');
+      } catch (_) {}
+      return r;
+    }, function (e) {
+      try {
+        if (nenGiu(b) && giu(u, o))
+          bao('📶 Mạng đang trục trặc — bài của em đã được GIỮ TRÊN MÁY và sẽ tự gửi lại khi có mạng.');
+      } catch (_) {}
+      throw e;
+    });
+  };
+  W.fetch.__daBocHangCho = 1;
+  W.__hangChoNopXem = function () { return doc(); };
+  W.__hangChoNopGui = guiLai;
+  try {
+    setTimeout(guiLai, 4000);
+    setInterval(function () { if (doc().length) guiLai(); }, 60000);
+    W.addEventListener('online', function () { setTimeout(guiLai, 1500); });
+    W.document.addEventListener('visibilitychange', function () { if (!W.document.hidden) setTimeout(guiLai, 1000); });
+  } catch (_) {}
+})();
+</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>A2 RW Ch7 L4 · Volunteering &amp; Chapter 7 Review 📘 · làm bài</title>
 <style>
@@ -63,8 +208,8 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <h1>A2 RW Ch7 L4 · Volunteering &amp; Chapter 7 Review 📘</h1>
 <div class="vi">Trang này dùng khi trang học trên máy không mở được. Số câu giống hệt trang học. Làm xong phần nào bấm «📤 Nộp phần này» — biết điểm ngay.</div>
 <div id="vao"></div>
-<section class="phan" data-si="7" data-p="1">
-<div class="phead"><span class="pso">Phần 1/6</span> · 🧩 Think about language · câu 1–4</div>
+<section class="phan" data-si="8" data-p="1">
+<div class="phead"><span class="pso">Phần 1/7</span> · 🤝 Volunteering · true or false? · câu 1–3</div>
 <details class="hoc"><summary>📘 Học trước khi làm · 📊 Think visually · crop rotation</summary><div class="kick k-sky"><span class="dot"></span>📊 Think visually · follow the arrows</div>
   <h2>One farmer's crop rotation 🌾🫘</h2>
 <div class="vi">Đọc thông tin trong bảng, biểu đồ hay sơ đồ — không phải chữ.</div>
@@ -96,32 +241,7 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
       <div class="card"><div class="big">• What will the farmer probably plant in <b>Year 4</b>?</div>
         <details><summary>Reveal</summary><div>✅ <b>Wheat</b> again — the three-year cycle repeats.</div></details></div>
     </div></details>
-  </div></details>
-<div class="cham"><div class="kick k-lav"><span class="dot"></span>🧩 Think about language</div>
-  <h2>Word maps 🔗</h2>
-<div class="vi">Nhìn kỹ cách tác giả dùng chữ — vì sao chọn từ ấy, không phải từ khác.</div>
-  <div class="grid">
-    <div class="card">
-      <div class="big">Build a word map: <b>DRY</b> 🗺</div>
-      <div class="sub">Tap a chip, then tap the gap. Each part of the map needs one answer — one chip is extra.</div>
-      <div id="chips2">
-        <span class="tuchip">dryness</span><span class="tuchip">wet</span><span class="tuchip">Millet grows well in dry areas.</span><span class="tuchip">not wet</span><span class="tuchip">arid</span>
-      </div>
-      <div class="grid">
-        <div class="crow" data-qn="6"><span class="qno">1</span><b>DEFINITION</b> → <select class="blank" data-w="not wet"><option value="">— chọn —</option><option>dryness</option><option>wet</option><option>Millet grows well in dry areas.</option><option>not wet</option><option>arid</option></select> &nbsp;<span>(no water in or on it)</span></div>
-        <div class="crow" data-qn="7"><span class="qno">2</span><b>SYNONYM</b> → <select class="blank" data-w="arid"><option value="">— chọn —</option><option>dryness</option><option>wet</option><option>Millet grows well in dry areas.</option><option>not wet</option><option>arid</option></select> &nbsp;<span>(another word with the same meaning)</span></div>
-        <div class="crow" data-qn="8"><span class="qno">3</span><b>SENTENCE</b> → <select class="blank" data-w="Millet grows well in dry areas."><option value="">— chọn —</option><option>dryness</option><option>wet</option><option>Millet grows well in dry areas.</option><option>not wet</option><option>arid</option></select></div>
-        <div class="crow" data-qn="9"><span class="qno">4</span><b>WORD FAMILY</b> → dry (adj) · <select class="blank" data-w="dryness"><option value="">— chọn —</option><option>dryness</option><option>wet</option><option>Millet grows well in dry areas.</option><option>not wet</option><option>arid</option></select> (n) · dryer (n)</div>
-      </div>
-      <div class="pill amber">💡 A <b>word map</b> has four parts: word · definition · picture · sentence. You can add a synonym or word family.</div>
-    </div>
-  </div></div>
-<div class="ket"></div>
-<div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
-</section>
-<section class="phan" data-si="9" data-p="2">
-<div class="phead"><span class="pso">Phần 2/6</span> · 🤝 Volunteering · true or false? · câu 5–10</div>
-<details class="hoc"><summary>📘 Học trước khi làm · 🤝 Soft skill · Volunteering your time</summary><div class="kick k-amber"><span class="dot"></span>🤝 Develop soft skills · Volunteering your time</div>
+  </div></details><details class="hoc"><summary>📘 Học trước khi làm · 🤝 Soft skill · Volunteering your time</summary><div class="kick k-amber"><span class="dot"></span>🤝 Develop soft skills · Volunteering your time</div>
   <h2>“Volunteer on an Organic Farm” 🌱</h2>
 <div class="vi">Kỹ năng sống: đi làm tình nguyện — được gì và cần gì.</div>
   <div class="sub"><b>Volunteering</b> means doing work to help a person or organization <b>without pay</b>. It is a good way to learn new skills and meet people — locally or in another country.</div>
@@ -146,12 +266,9 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <div class="vi">Đọc lại tờ rơi rồi chọn TRUE / FALSE / NOT GIVEN.</div>
   <div class="sub">Tap <b>TRUE</b> if the statement agrees with the text, <b>FALSE</b> if it disagrees, <b>NOT GIVEN</b> if there is no information.</div>
   <div>
-      <div class="tfrow tfcheck" data-qn="49"><div class="qt"><span class="qno">5</span>Volunteers get a certificate at the end.</div><div class="tfwrap"><div class="qopt" data-q="tf49">True</div><div class="qopt" data-q="tf49">False</div><div class="qopt" data-q="tf49" data-ok="">Not Given</div></div><span class="fix">✓ <b>NOT GIVEN</b> — the text does not say anything about a certificate.</span></div>
-      <div class="tfrow tfcheck" data-qn="50"><div class="qt"><span class="qno">6</span>Volunteers can stay on the farm for two months.</div><div class="tfwrap"><div class="qopt" data-q="tf50">True</div><div class="qopt" data-q="tf50" data-ok="">False</div><div class="qopt" data-q="tf50">Not Given</div></div><span class="fix">✓ Volunteers spend <b>1–4 weeks</b> on a farm.</span></div>
-      <div class="tfrow tfcheck" data-qn="51"><div class="qt"><span class="qno">7</span>The flyer is focused on students interested in sustainable agriculture.</div><div class="tfwrap"><div class="qopt" data-q="tf51" data-ok="">True</div><div class="qopt" data-q="tf51">False</div><div class="qopt" data-q="tf51">Not Given</div></div><span class="fix"></span></div>
-      <div class="tfrow tfcheck" data-qn="52"><div class="qt"><span class="qno">8</span>Organic farm volunteers need to travel to another country.</div><div class="tfwrap"><div class="qopt" data-q="tf52">True</div><div class="qopt" data-q="tf52" data-ok="">False</div><div class="qopt" data-q="tf52">Not Given</div></div><span class="fix">✓ You can <b>stay local</b> or go abroad.</span></div>
-      <div class="tfrow tfcheck" data-qn="53"><div class="qt"><span class="qno">9</span>Volunteers may help an organic farmer take care of crops or animals.</div><div class="tfwrap"><div class="qopt" data-q="tf53" data-ok="">True</div><div class="qopt" data-q="tf53">False</div><div class="qopt" data-q="tf53">Not Given</div></div><span class="fix"></span></div>
-      <div class="tfrow tfcheck" data-qn="54"><div class="qt"><span class="qno">10</span>Volunteers receive money for their work.</div><div class="tfwrap"><div class="qopt" data-q="tf54">True</div><div class="qopt" data-q="tf54" data-ok="">False</div><div class="qopt" data-q="tf54">Not Given</div></div><span class="fix">✓ Volunteering is <b>without pay</b> — but room and board are free.</span></div>
+      <div class="tfrow tfcheck" data-qn="49"><div class="qt"><span class="qno">1</span>Volunteers get a certificate at the end.</div><div class="tfwrap"><div class="qopt" data-q="tf49">True</div><div class="qopt" data-q="tf49">False</div><div class="qopt" data-q="tf49" data-ok="">Not Given</div></div><span class="fix">✓ <b>NOT GIVEN</b> — the text does not say anything about a certificate.</span></div>
+      <div class="tfrow tfcheck" data-qn="50"><div class="qt"><span class="qno">2</span>Volunteers can stay on the farm for two months.</div><div class="tfwrap"><div class="qopt" data-q="tf50">True</div><div class="qopt" data-q="tf50" data-ok="">False</div><div class="qopt" data-q="tf50">Not Given</div></div><span class="fix">✓ Volunteers spend <b>1–4 weeks</b> on a farm.</span></div>
+      <div class="tfrow tfcheck" data-qn="53"><div class="qt"><span class="qno">3</span>Volunteers may help an organic farmer take care of crops or animals.</div><div class="tfwrap"><div class="qopt" data-q="tf53" data-ok="">True</div><div class="qopt" data-q="tf53">False</div><div class="qopt" data-q="tf53">Not Given</div></div><span class="fix"></span></div>
   </div>
   <div class="card">
     <div class="big">✅ Volunteer projects — which match <b>your</b> interests?</div>
@@ -164,8 +281,8 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
-<section class="phan" data-si="10" data-p="3">
-<div class="phead"><span class="pso">Phần 3/6</span> · 📖 Chapter review · read · câu 11–14</div>
+<section class="phan" data-si="9" data-p="2">
+<div class="phead"><span class="pso">Phần 2/7</span> · 📖 Chapter review · read · câu 4–9</div>
 
 <div class="cham"><div class="rws-body">
     <div class="rws-left">
@@ -178,82 +295,43 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
       </div>
     </div>
     <div class="rws-right">
-      <div class="rhead">Chapter review · questions 11–14</div>
+      <div class="rhead">Chapter review · questions 4–9</div>
       <div class="rqs">
         <div class="qgroup">
-          <div class="qhead">Questions 11–14 · Multiple choice</div>
+          <div class="qhead">Questions 4–9 · Multiple choice</div>
           <span class="qrule">Choose the best answer.</span>
           <div class="qvi-vi">👉 Chọn đáp án đúng nhất.</div>
-          <div class="qitem" data-qn="16"><div class="qt"><span class="qno">11</span>What is the main idea of the article?</div>
+          <div class="qitem" data-qn="16"><div class="qt"><span class="qno">4</span>What is the main idea of the article?</div>
             <div class="qopt" data-q="cr1" data-ok="">a · CSA farms have advantages and disadvantages, but they are also environmentally friendly.</div>
             <div class="qopt" data-q="cr1">b · There are more disadvantages than advantages of joining a CSA farm.</div>
             <div class="qopt" data-q="cr1">c · There are more advantages than disadvantages of joining a CSA farm.</div>
             <div class="qopt" data-q="cr1">d · It’s more sustainable to join a CSA farm than shop at a store, so people should join a local CSA.</div>
           </div>
-          <div class="qitem" data-qn="17"><div class="qt"><span class="qno">12</span>When do CSA farms give members their fruits and vegetables?</div>
+          <div class="qitem" data-qn="17"><div class="qt"><span class="qno">5</span>When do CSA farms give members their fruits and vegetables?</div>
             <div class="qopt" data-q="cr2">a · October-May</div>
             <div class="qopt" data-q="cr2" data-ok="">b · May-October</div>
             <div class="qopt" data-q="cr2">c · December-April</div>
             <div class="qopt" data-q="cr2">d · April-December</div>
           </div>
-          <div class="qitem" data-qn="18"><div class="qt"><span class="qno">13</span>According to the article, how often do members receive their box of food?</div>
+          <div class="qitem" data-qn="18"><div class="qt"><span class="qno">6</span>According to the article, how often do members receive their box of food?</div>
             <div class="qopt" data-q="cr3" data-ok="">a · once a week</div>
             <div class="qopt" data-q="cr3">b · bi-weekly</div>
             <div class="qopt" data-q="cr3">c · once a month</div>
             <div class="qopt" data-q="cr3">d · every day</div>
           </div>
-          <div class="qitem" data-qn="19"><div class="qt"><span class="qno">14</span>What is the meaning of the word fresher in Paragraph 2?</div>
-            <div class="qopt" data-q="cr4">a · has more vitamins</div>
-            <div class="qopt" data-q="cr4">b · has been in the field longer</div>
-            <div class="qopt" data-q="cr4" data-ok="">c · picked more recently</div>
-            <div class="qopt" data-q="cr4">d · picked some time ago</div>
-          </div>
-        </div>
-      </div>
-    </div>
-  </div></div>
-<div class="ket"></div>
-<div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
-</section>
-<section class="phan" data-si="11" data-p="4">
-<div class="phead"><span class="pso">Phần 4/6</span> · 📖 Chapter review · read again · câu 15–18</div>
-
-<div class="cham"><div class="rws-body">
-    <div class="rws-left">
-      <div class="rhead">The Pros and Cons of Community Supported Agriculture</div>
-      <div class="rtext">
-        <p class="rp" data-p="1"><span class="pn">1</span><span><span class="rs">Community Supported Agriculture (CSA) is becoming more and more popular in Europe and the United States.</span> <span class="rs">CSA is a system that connects consumers with local farms.</span> <span class="rs">Consumers can join a CSA farm and receive a weekly box of fruit and vegetables during the growing season (May-October).</span> <span class="rs"><b class="rw" data-nghia="a person who belongs to a group or organization">Members</b> usually join the system between December and April and may pay the <b class="rw" data-nghia="including all parts or amounts">total</b> amount for the season.</span> <span class="rs">Some CSA farms <b class="rw" data-nghia="to take things to a person's home or place">deliver</b> to your home, while others have pick-up locations.</span></span></p>
-        <p class="rp" data-p="2"><span class="pn">2</span><span><span class="rs">There are many pros to belonging to a CSA.</span> <span class="rs">First, you can help support small, family-run farms that depend on CSA members.</span> <span class="rs">You can also reduce your food costs because it’s cheaper to get organic produce from CSAs than stores.</span> <span class="rs">In addition, CSA produce is fresher than fruits and vegetables bought in stores because it does not need to be shipped far away.</span> <span class="rs">As a result, CSA farms can pick their food when its <b class="rw" data-nghia="how a food or drink tastes">flavor</b> is best and deliver it to members quickly.</span> <span class="rs">Lastly, CSAs help consumers <b class="rw" data-nghia="to feel that something is very important">respect</b> the environment by providing locally grown food that is <b class="rw" data-nghia="a time of year when crops are ready to eat">in season</b>.</span></span></p>
-        <p class="rp" data-p="3"><span class="pn">3</span><span><span class="rs">In addition to the pros, there are some cons to belonging to a CSA farm.</span> <span class="rs">One <b class="rw" data-nghia="something you say that shows you are unhappy about something">complaint</b> is that CSAs send too much food each week.</span> <span class="rs">Members sometimes complain that they cannot eat all of it.</span> <span class="rs">However, others simply <b class="rw" data-nghia="to make food so cold that the water in it turns to ice">freeze</b> what they don’t eat or share it with friends.</span> <span class="rs">Another <b class="rw" data-nghia="a problem or a subject people talk about">issue</b> is that you cannot always choose the produce.</span> <span class="rs">Therefore, you may get food items that you don’t like or don’t know how to prepare.</span> <span class="rs">On the other hand, some members <b class="rw" data-nghia="to feel happy about something that will happen">look forward to</b> the surprises each week.</span></span></p>
-        <p class="rp" data-p="4"><span class="pn">4</span><span><span class="rs">There are both pros and cons to joining a CSA farm.</span> <span class="rs">However, even if you are not a fan of CSA farms, it’s clear that they are more sustainable than shopping at a store where food can come from far away.</span></span></p>
-      </div>
-    </div>
-    <div class="rws-right">
-      <div class="rhead">Chapter review · questions 15–18</div>
-      <div class="rqs">
-        <div class="qgroup">
-          <div class="qhead">Questions 15–18 · Multiple choice</div>
-          <span class="qrule">Choose the best answer.</span>
-          <div class="qvi-vi">👉 Chọn đáp án đúng nhất.</div>
-          <div class="qitem" data-qn="20"><div class="qt"><span class="qno">15</span>What is the meaning of the word prepare in Paragraph 3?</div>
-            <div class="qopt" data-q="cr5">a · to eat the food</div>
-            <div class="qopt" data-q="cr5">b · to identify the food</div>
-            <div class="qopt" data-q="cr5">c · to choose the food</div>
-            <div class="qopt" data-q="cr5" data-ok="">d · to cook the food</div>
-          </div>
-          <div class="qitem" data-qn="21"><div class="qt"><span class="qno">16</span>What support for CSA farms is given in Paragraph 3?</div>
+          <div class="qitem" data-qn="21"><div class="qt"><span class="qno">7</span>What support for CSA farms is given in Paragraph 3?</div>
             <div class="qopt" data-q="cr6">a · People always know what food will be in their box.</div>
             <div class="qopt" data-q="cr6" data-ok="">b · People can freeze or share extra food.</div>
             <div class="qopt" data-q="cr6">c · People receive too much food.</div>
             <div class="qopt" data-q="cr6">d · People don’t know how to cook some vegetables.</div>
           </div>
-          <div class="qitem" data-qn="22"><div class="qt"><span class="qno">17</span>What two topics are being compared in the article?</div>
+          <div class="qitem" data-qn="22"><div class="qt"><span class="qno">8</span>What two topics are being compared in the article?</div>
             <div class="qopt" data-q="cr7" data-ok="">a · the advantages and disadvantages of joining a CSA farm</div>
             <div class="qopt" data-q="cr7">b · the advantages and disadvantages of buying organic food from a store</div>
             <div class="qopt" data-q="cr7">c · the advantages and disadvantages of buying food from a store</div>
             <div class="qopt" data-q="cr7">d · the advantages and disadvantages of choosing your own produce from a CSA farm</div>
           </div>
-          <div class="qitem" data-qn="23"><div class="qt"><span class="qno">18</span>What contrast expressions are used in paragraph 3?</div>
+          <div class="qitem" data-qn="23"><div class="qt"><span class="qno">9</span>What contrast expressions are used in paragraph 3?</div>
             <div class="qopt" data-q="cr8">a · On the other hand, In addition</div>
             <div class="qopt" data-q="cr8">b · However, Therefore</div>
             <div class="qopt" data-q="cr8">c · Therefore, In addition</div>
@@ -266,50 +344,121 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
-<section class="phan" data-si="12" data-p="5">
-<div class="phead"><span class="pso">Phần 5/6</span> · ✍ Chapter review · grammar · câu 19–26</div>
+<section class="phan" data-si="10" data-p="3">
+<div class="phead"><span class="pso">Phần 3/7</span> · ✍ Chapter review · grammar · câu 10–12</div>
 
 <div class="cham"><div class="kick k-sky"><span class="dot"></span>Chapter review · grammar</div>
   <h2>Write the superlative form ⌨️</h2>
   <div class="vi">Chọn hoặc điền đáp án đúng. 🔑 chấm điểm.</div>
   <div class="pill amber">Write the superlative form. Include ‘the’.</div>
   <div class="grid">
-    <div class="qitem" data-qn="24"><div class="qline"><span class="qno">19</span>This is one of <input class="gap" data-a="the best" placeholder="adjective"> [good] CSA farms in the area.</div></div>
-    <div class="qitem" data-qn="25"><div class="qline"><span class="qno">20</span>Recycling is <input class="gap" data-a="the easiest" placeholder="adjective"> [easy] way to help the environment.</div></div>
-    <div class="qitem" data-qn="26"><div class="qline"><span class="qno">21</span>Knowing where my food comes from is <input class="gap" data-a="the most important" placeholder="adjective"> [important] thing to me.</div></div>
-    <div class="qitem" data-qn="27"><div class="qline"><span class="qno">22</span>Crop rotation is <input class="gap" data-a="the healthiest" placeholder="adjective"> [healthy] way to farm.</div></div>
-<div class="qitem" data-qn="28"><div class="qline"><span class="qno">23</span>CSA farms have <input class="gap" data-a="the freshest" placeholder="adjective"> [fresh] fruits and vegetables.</div></div>
-    <div class="qitem" data-qn="29"><div class="qline"><span class="qno">24</span>I think reducing food costs is <input class="gap" data-a="the biggest" placeholder="adjective"> [big] advantage of joining a CSA farm.</div></div>
-    <div class="qitem" data-qn="30"><div class="qline"><span class="qno">25</span>Losing my business was <input class="gap" data-a="the worst" placeholder="adjective"> [bad] experience of my life.</div></div>
-    <div class="qitem" data-qn="31"><div class="qline"><span class="qno">26</span>Kimchi is one of <input class="gap" data-a="the most popular" placeholder="adjective"> [popular] foods in Korea.</div></div>
+    <div class="qitem" data-qn="24"><div class="qline"><span class="qno">10</span>This is one of <input class="gap" data-a="the best" placeholder="adjective"> [good] CSA farms in the area.</div></div>
+    <div class="qitem" data-qn="25"><div class="qline"><span class="qno">11</span>Recycling is <input class="gap" data-a="the easiest" placeholder="adjective"> [easy] way to help the environment.</div></div>
+    <div class="qitem" data-qn="26"><div class="qline"><span class="qno">12</span>Knowing where my food comes from is <input class="gap" data-a="the most important" placeholder="adjective"> [important] thing to me.</div></div>
   </div></div>
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
-<section class="phan" data-si="17" data-p="6" id="extra">
-<div class="phead"><span class="pso">Phần 6/6 · EXTRA</span> · ✍ Chapter review · vocabulary · câu 27–34</div>
+<section class="phan" data-si="16" data-p="4" id="extra">
+<div class="phead"><span class="pso">Phần 4/7 · EXTRA</span> · 🔎 Word Hunt · Round 1 · câu 13–17</div>
+<details class="hoc"><summary>📘 Học trước khi làm · 💬 Your ideas</summary><div class="kick k-amber"><span class="dot"></span>💬 Your ideas · speaking · not graded</div>
+  <h2>Would you like to join a CSA farm? 🥕</h2>
+  <div class="vi">Nghĩ 30 giây rồi nói khi thầy gọi.</div>
+  <div class="note"><div class="big">I would / wouldn’t like to join a CSA farm because ___.</div><div class="big">The thing I like most about it is ___.</div></div>
+  <div class="sub goiY">💡 fresher food · meet local farmers · you can’t choose the food · cheaper / more expensive</div></details>
+<div class="cham"><div class="kick k-sky"><span class="dot"></span>🎮 Game cuối buổi · Word Hunt · Round 1</div>
+  <h2>Find it fast 🔎</h2>
+<div class="vi">Mỗi lần một từ — chạm thật nhanh đúng từ ấy trong đoạn văn ⏱.</div>
+  <div class="dictBar"><span class="dictSo">Câu tiếp: 1/5</span><span class="dictDem"></span></div>
+  <div class="dictGhi">📌 Bắt buộc ở nhà (5 từ) — mỗi lần một từ: chạm đúng từ ấy trong đoạn văn. Xong cả 5 thì bấm 📤 Nộp bài.</div>
+  <div class="whCho"></div>
+  <div class="grid">
+    <div class="crow dictRow" data-qn="120" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">13</span></span>Find: <b class="whDich">look forward to</b> <input class="gap" data-a="look forward to" readonly></div>
+    <div class="crow dictRow" data-qn="121" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">14</span></span>Find: <b class="whDich">total</b> <input class="gap" data-a="total" readonly></div>
+    <div class="crow dictRow" data-qn="122" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">15</span></span>Find: <b class="whDich">Members</b> <input class="gap" data-a="Members" readonly></div>
+    <div class="crow dictRow" data-qn="123" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">16</span></span>Find: <b class="whDich">United States</b> <input class="gap" data-a="United States" readonly></div>
+    <div class="crow dictRow" data-qn="124" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">17</span></span>Find: <b class="whDich">December and April</b> <input class="gap" data-a="December and April" readonly></div>
+  </div>
+  <div class="whBao"></div>
+    <div class="whDoan" data-qn="120"><p><span class="wh">However,</span> <span class="wh">others</span> <span class="wh">simply</span> <span class="wh">freeze</span> <span class="wh">what</span> <span class="wh">they</span> <span class="wh">don’t</span> <span class="wh">eat</span> <span class="wh">or</span> <span class="wh">share</span> <span class="wh">it</span> <span class="wh">with</span> <span class="wh">friends.</span> <span class="wh">Another</span> <span class="wh">issue</span> <span class="wh">is</span> <span class="wh">that</span> <span class="wh">you</span> <span class="wh">cannot</span> <span class="wh">always</span> <span class="wh">choose</span> <span class="wh">the</span> <span class="wh">produce.</span> <span class="wh">Therefore,</span> <span class="wh">you</span> <span class="wh">may</span> <span class="wh">get</span> <span class="wh">food</span> <span class="wh">items</span> <span class="wh">that</span> <span class="wh">you</span> <span class="wh">don’t</span> <span class="wh">like</span> <span class="wh">or</span> <span class="wh">don’t</span> <span class="wh">know</span> <span class="wh">how</span> <span class="wh">to</span> <span class="wh">prepare.</span> <span class="wh">On</span> <span class="wh">the</span> <span class="wh">other</span> <span class="wh">hand,</span> <span class="wh">some</span> <span class="wh">members</span> <span class="wh">look forward to</span> <span class="wh">the</span> <span class="wh">surprises</span> <span class="wh">each</span> <span class="wh">week.</span> <span class="wh">There</span> <span class="wh">are</span> <span class="wh">both</span> <span class="wh">pros</span> <span class="wh">and</span> <span class="wh">cons</span> <span class="wh">to</span> <span class="wh">joining</span> <span class="wh">a</span> <span class="wh">CSA</span> <span class="wh">farm.</span> <span class="wh">However,</span> <span class="wh">even</span> <span class="wh">if</span> <span class="wh">you</span> <span class="wh">are</span> <span class="wh">not</span> <span class="wh">a</span> <span class="wh">fan</span> <span class="wh">of</span> <span class="wh">CSA</span> <span class="wh">farms,</span> <span class="wh">it’s</span> <span class="wh">clear</span> <span class="wh">that</span> <span class="wh">they</span> <span class="wh">are</span> <span class="wh">more</span> <span class="wh">sustainable</span> <span class="wh">than</span> <span class="wh">shopping</span> <span class="wh">at</span> <span class="wh">a</span> <span class="wh">store</span> <span class="wh">where</span> <span class="wh">food</span> <span class="wh">can</span> <span class="wh">come</span> <span class="wh">from</span> <span class="wh">far</span> <span class="wh">away.</span></p></div>
+    <div class="whDoan" data-qn="121"><p><span class="wh">Consumers</span> <span class="wh">can</span> <span class="wh">join</span> <span class="wh">a</span> <span class="wh">CSA</span> <span class="wh">farm</span> <span class="wh">and</span> <span class="wh">receive</span> <span class="wh">a</span> <span class="wh">weekly</span> <span class="wh">box</span> <span class="wh">of</span> <span class="wh">fruit</span> <span class="wh">and</span> <span class="wh">vegetables</span> <span class="wh">during</span> <span class="wh">the</span> <span class="wh">growing</span> <span class="wh">season</span> <span class="wh">(May-October).</span> <span class="wh">Members</span> <span class="wh">usually</span> <span class="wh">join</span> <span class="wh">the</span> <span class="wh">system</span> <span class="wh">between</span> <span class="wh">December</span> <span class="wh">and</span> <span class="wh">April</span> <span class="wh">and</span> <span class="wh">may</span> <span class="wh">pay</span> <span class="wh">the</span> <span class="wh">total</span> <span class="wh">amount</span> <span class="wh">for</span> <span class="wh">the</span> <span class="wh">season.</span> <span class="wh">Some</span> <span class="wh">CSA</span> <span class="wh">farms</span> <span class="wh">deliver</span> <span class="wh">to</span> <span class="wh">your</span> <span class="wh">home,</span> <span class="wh">while</span> <span class="wh">others</span> <span class="wh">have</span> <span class="wh">pick-up</span> <span class="wh">locations.</span> <span class="wh">There</span> <span class="wh">are</span> <span class="wh">many</span> <span class="wh">pros</span> <span class="wh">to</span> <span class="wh">belonging</span> <span class="wh">to</span> <span class="wh">a</span> <span class="wh">CSA.</span> <span class="wh">First,</span> <span class="wh">you</span> <span class="wh">can</span> <span class="wh">help</span> <span class="wh">support</span> <span class="wh">small,</span> <span class="wh">family-run</span> <span class="wh">farms</span> <span class="wh">that</span> <span class="wh">depend</span> <span class="wh">on</span> <span class="wh">CSA</span> <span class="wh">members.</span> <span class="wh">You</span> <span class="wh">can</span> <span class="wh">also</span> <span class="wh">reduce</span> <span class="wh">your</span> <span class="wh">food</span> <span class="wh">costs</span> <span class="wh">because</span> <span class="wh">it’s</span> <span class="wh">cheaper</span> <span class="wh">to</span> <span class="wh">get</span> <span class="wh">organic</span> <span class="wh">produce</span> <span class="wh">from</span> <span class="wh">CSAs</span> <span class="wh">than</span> <span class="wh">stores.</span></p></div>
+    <div class="whDoan" data-qn="122"><p><span class="wh">You</span> <span class="wh">can</span> <span class="wh">also</span> <span class="wh">reduce</span> <span class="wh">your</span> <span class="wh">food</span> <span class="wh">costs</span> <span class="wh">because</span> <span class="wh">it’s</span> <span class="wh">cheaper</span> <span class="wh">to</span> <span class="wh">get</span> <span class="wh">organic</span> <span class="wh">produce</span> <span class="wh">from</span> <span class="wh">CSAs</span> <span class="wh">than</span> <span class="wh">stores.</span> <span class="wh">In</span> <span class="wh">addition,</span> <span class="wh">CSA</span> <span class="wh">produce</span> <span class="wh">is</span> <span class="wh">fresher</span> <span class="wh">than</span> <span class="wh">fruits</span> <span class="wh">and</span> <span class="wh">vegetables</span> <span class="wh">bought</span> <span class="wh">in</span> <span class="wh">stores</span> <span class="wh">because</span> <span class="wh">it</span> <span class="wh">does</span> <span class="wh">not</span> <span class="wh">need</span> <span class="wh">to</span> <span class="wh">be</span> <span class="wh">shipped</span> <span class="wh">far</span> <span class="wh">away.</span> <span class="wh">As</span> <span class="wh">a</span> <span class="wh">result,</span> <span class="wh">CSA</span> <span class="wh">farms</span> <span class="wh">can</span> <span class="wh">pick</span> <span class="wh">their</span> <span class="wh">food</span> <span class="wh">when</span> <span class="wh">its</span> <span class="wh">flavor</span> <span class="wh">is</span> <span class="wh">best</span> <span class="wh">and</span> <span class="wh">deliver</span> <span class="wh">it</span> <span class="wh">to</span> <span class="wh">members</span> <span class="wh">quickly.</span> <span class="wh">Lastly,</span> <span class="wh">CSAs</span> <span class="wh">help</span> <span class="wh">consumers</span> <span class="wh">respect</span> <span class="wh">the</span> <span class="wh">environment</span> <span class="wh">by</span> <span class="wh">providing</span> <span class="wh">locally</span> <span class="wh">grown</span> <span class="wh">food</span> <span class="wh">that</span> <span class="wh">is</span> <span class="wh">in</span> <span class="wh">season.</span> <span class="wh">In</span> <span class="wh">addition</span> <span class="wh">to</span> <span class="wh">the</span> <span class="wh">pros,</span> <span class="wh">there</span> <span class="wh">are</span> <span class="wh">some</span> <span class="wh">cons</span> <span class="wh">to</span> <span class="wh">belonging</span> <span class="wh">to</span> <span class="wh">a</span> <span class="wh">CSA</span> <span class="wh">farm.</span></p></div>
+    <div class="whDoan" data-qn="123"><p><span class="wh">Community</span> <span class="wh">Supported</span> <span class="wh">Agriculture</span> <span class="wh">(CSA)</span> <span class="wh">is</span> <span class="wh">becoming</span> <span class="wh">more</span> <span class="wh">and</span> <span class="wh">more</span> <span class="wh">popular</span> <span class="wh">in</span> <span class="wh">Europe</span> <span class="wh">and</span> <span class="wh">the</span> <span class="wh">United States.</span> <span class="wh">CSA</span> <span class="wh">is</span> <span class="wh">a</span> <span class="wh">system</span> <span class="wh">that</span> <span class="wh">connects</span> <span class="wh">consumers</span> <span class="wh">with</span> <span class="wh">local</span> <span class="wh">farms.</span> <span class="wh">Consumers</span> <span class="wh">can</span> <span class="wh">join</span> <span class="wh">a</span> <span class="wh">CSA</span> <span class="wh">farm</span> <span class="wh">and</span> <span class="wh">receive</span> <span class="wh">a</span> <span class="wh">weekly</span> <span class="wh">box</span> <span class="wh">of</span> <span class="wh">fruit</span> <span class="wh">and</span> <span class="wh">vegetables</span> <span class="wh">during</span> <span class="wh">the</span> <span class="wh">growing</span> <span class="wh">season</span> <span class="wh">(May-October).</span> <span class="wh">Members</span> <span class="wh">usually</span> <span class="wh">join</span> <span class="wh">the</span> <span class="wh">system</span> <span class="wh">between</span> <span class="wh">December</span> <span class="wh">and</span> <span class="wh">April</span> <span class="wh">and</span> <span class="wh">may</span> <span class="wh">pay</span> <span class="wh">the</span> <span class="wh">total</span> <span class="wh">amount</span> <span class="wh">for</span> <span class="wh">the</span> <span class="wh">season.</span></p></div>
+    <div class="whDoan" data-qn="124"><p><span class="wh">Community</span> <span class="wh">Supported</span> <span class="wh">Agriculture</span> <span class="wh">(CSA)</span> <span class="wh">is</span> <span class="wh">becoming</span> <span class="wh">more</span> <span class="wh">and</span> <span class="wh">more</span> <span class="wh">popular</span> <span class="wh">in</span> <span class="wh">Europe</span> <span class="wh">and</span> <span class="wh">the</span> <span class="wh">United</span> <span class="wh">States.</span> <span class="wh">CSA</span> <span class="wh">is</span> <span class="wh">a</span> <span class="wh">system</span> <span class="wh">that</span> <span class="wh">connects</span> <span class="wh">consumers</span> <span class="wh">with</span> <span class="wh">local</span> <span class="wh">farms.</span> <span class="wh">Consumers</span> <span class="wh">can</span> <span class="wh">join</span> <span class="wh">a</span> <span class="wh">CSA</span> <span class="wh">farm</span> <span class="wh">and</span> <span class="wh">receive</span> <span class="wh">a</span> <span class="wh">weekly</span> <span class="wh">box</span> <span class="wh">of</span> <span class="wh">fruit</span> <span class="wh">and</span> <span class="wh">vegetables</span> <span class="wh">during</span> <span class="wh">the</span> <span class="wh">growing</span> <span class="wh">season</span> <span class="wh">(May-October).</span> <span class="wh">Members</span> <span class="wh">usually</span> <span class="wh">join</span> <span class="wh">the</span> <span class="wh">system</span> <span class="wh">between</span> <span class="wh">December and April</span> <span class="wh">and</span> <span class="wh">may</span> <span class="wh">pay</span> <span class="wh">the</span> <span class="wh">total</span> <span class="wh">amount</span> <span class="wh">for</span> <span class="wh">the</span> <span class="wh">season.</span> <span class="wh">Some</span> <span class="wh">CSA</span> <span class="wh">farms</span> <span class="wh">deliver</span> <span class="wh">to</span> <span class="wh">your</span> <span class="wh">home,</span> <span class="wh">while</span> <span class="wh">others</span> <span class="wh">have</span> <span class="wh">pick-up</span> <span class="wh">locations.</span> <span class="wh">There</span> <span class="wh">are</span> <span class="wh">many</span> <span class="wh">pros</span> <span class="wh">to</span> <span class="wh">belonging</span> <span class="wh">to</span> <span class="wh">a</span> <span class="wh">CSA.</span></p></div></div>
+<div class="ket"></div>
+<div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
+</section>
+<section class="phan" data-si="17" data-p="5">
+<div class="phead"><span class="pso">Phần 5/7 · EXTRA</span> · 🧩 Think about language · câu 18–21</div>
+
+<div class="cham"><div class="kick k-lav"><span class="dot"></span>🧩 Think about language</div>
+  <h2>Word maps 🔗</h2>
+<div class="vi">Nhìn kỹ cách tác giả dùng chữ — vì sao chọn từ ấy, không phải từ khác.</div>
+  <div class="grid">
+    <div class="card">
+      <div class="big">Build a word map: <b>DRY</b> 🗺</div>
+      <div class="sub">Tap a chip, then tap the gap. Each part of the map needs one answer — one chip is extra.</div>
+      <div id="chips2">
+        <span class="tuchip">dryness</span><span class="tuchip">wet</span><span class="tuchip">Millet grows well in dry areas.</span><span class="tuchip">not wet</span><span class="tuchip">arid</span>
+      </div>
+      <div class="grid">
+        <div class="crow" data-qn="6"><span class="qno">18</span><b>DEFINITION</b> → <select class="blank" data-w="not wet"><option value="">— chọn —</option><option>dryness</option><option>wet</option><option>Millet grows well in dry areas.</option><option>not wet</option><option>arid</option></select> &nbsp;<span>(no water in or on it)</span></div>
+        <div class="crow" data-qn="7"><span class="qno">19</span><b>SYNONYM</b> → <select class="blank" data-w="arid"><option value="">— chọn —</option><option>dryness</option><option>wet</option><option>Millet grows well in dry areas.</option><option>not wet</option><option>arid</option></select> &nbsp;<span>(another word with the same meaning)</span></div>
+        <div class="crow" data-qn="8"><span class="qno">20</span><b>SENTENCE</b> → <select class="blank" data-w="Millet grows well in dry areas."><option value="">— chọn —</option><option>dryness</option><option>wet</option><option>Millet grows well in dry areas.</option><option>not wet</option><option>arid</option></select></div>
+        <div class="crow" data-qn="9"><span class="qno">21</span><b>WORD FAMILY</b> → dry (adj) · <select class="blank" data-w="dryness"><option value="">— chọn —</option><option>dryness</option><option>wet</option><option>Millet grows well in dry areas.</option><option>not wet</option><option>arid</option></select> (n) · dryer (n)</div>
+      </div>
+      <div class="pill amber">💡 A <b>word map</b> has four parts: word · definition · picture · sentence. You can add a synonym or word family.</div>
+    </div>
+  </div></div>
+<div class="ket"></div>
+<div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
+</section>
+<section class="phan" data-si="18" data-p="6">
+<div class="phead"><span class="pso">Phần 6/7 · EXTRA</span> · ✍ Chapter review · vocabulary · câu 22–26</div>
 
 <div class="cham"><div class="kick k-lav"><span class="dot"></span>Chapter review · vocabulary</div>
   <h2>Complete the sentences 🗂</h2>
-  <div><span class="tuchip">deliver</span><span class="tuchip">complaint</span><span class="tuchip">look forward to</span><span class="tuchip">total (adj)</span><span class="tuchip">member</span><span class="tuchip">issue</span><span class="tuchip">produce (v)</span><span class="tuchip">reduced</span><span class="tuchip">season</span></div>
+  <div><span class="tuchip">deliver</span><span class="tuchip">complaint</span><span class="tuchip">member</span><span class="tuchip">issue</span><span class="tuchip">produce (v)</span><span class="tuchip">reduced</span><span class="tuchip">season</span></div>
   <div class="vi">Bấm một thẻ rồi bấm vào chỗ trống — mỗi thẻ dùng một lần. 🔑 chấm điểm.</div>
   <div class="grid">
-    <div class="qitem" data-qn="32"><div class="qline"><span class="qno">27</span>I <select class="blank" data-w="reduced"><option value="">— chọn —</option><option>deliver</option><option>complaint</option><option>look forward to</option><option>total</option><option>member</option><option>issue</option><option>produce</option><option>reduced</option><option>season</option></select> how much meat I was eating.</div></div>
-    <div class="qitem" data-qn="33"><div class="qline"><span class="qno">28</span>The children <select class="blank" data-w="look forward to"><option value="">— chọn —</option><option>deliver</option><option>complaint</option><option>look forward to</option><option>total</option><option>member</option><option>issue</option><option>produce</option><option>reduced</option><option>season</option></select> the school trip; they are excited about going next week.</div></div>
-    <div class="qitem" data-qn="34"><div class="qline"><span class="qno">29</span>CSA farms need to <select class="blank" data-w="produce"><option value="">— chọn —</option><option>deliver</option><option>complaint</option><option>look forward to</option><option>total</option><option>member</option><option>issue</option><option>produce</option><option>reduced</option><option>season</option></select> enough food for their members.</div></div>
-    <div class="qitem" data-qn="35"><div class="qline"><span class="qno">30</span>Each <select class="blank" data-w="member"><option value="">— chọn —</option><option>deliver</option><option>complaint</option><option>look forward to</option><option>total</option><option>member</option><option>issue</option><option>produce</option><option>reduced</option><option>season</option></select> of our club has an ID card and pays the club fee.</div></div>
-<div class="qitem" data-qn="36"><div class="qline"><span class="qno">31</span>The adjective <select class="blank" data-w="total"><option value="">— chọn —</option><option>deliver</option><option>complaint</option><option>look forward to</option><option>total</option><option>member</option><option>issue</option><option>produce</option><option>reduced</option><option>season</option></select> means 'including every part or amount'.</div></div>
-    <div class="qitem" data-qn="37"><div class="qline"><span class="qno">32</span>The noun <select class="blank" data-w="issue"><option value="">— chọn —</option><option>deliver</option><option>complaint</option><option>look forward to</option><option>total</option><option>member</option><option>issue</option><option>produce</option><option>reduced</option><option>season</option></select> can mean either a problem or a subject for discussion.</div></div>
-    <div class="qitem" data-qn="38"><div class="qline"><span class="qno">33</span>I try to eat fruits and vegetables that are in <select class="blank" data-w="season"><option value="">— chọn —</option><option>deliver</option><option>complaint</option><option>look forward to</option><option>total</option><option>member</option><option>issue</option><option>produce</option><option>reduced</option><option>season</option></select>.</div></div>
-    <div class="qitem" data-qn="39"><div class="qline"><span class="qno">34</span>The shop will <select class="blank" data-w="deliver"><option value="">— chọn —</option><option>deliver</option><option>complaint</option><option>look forward to</option><option>total</option><option>member</option><option>issue</option><option>produce</option><option>reduced</option><option>season</option></select> your order to your home tomorrow.</div></div>
+    <div class="qitem" data-qn="32"><div class="qline"><span class="qno">22</span>I <select class="blank" data-w="reduced"><option value="">— chọn —</option><option>deliver</option><option>complaint</option><option>member</option><option>issue</option><option>produce</option><option>reduced</option><option>season</option></select> how much meat I was eating.</div></div>
+    <div class="qitem" data-qn="34"><div class="qline"><span class="qno">23</span>CSA farms need to <select class="blank" data-w="produce"><option value="">— chọn —</option><option>deliver</option><option>complaint</option><option>member</option><option>issue</option><option>produce</option><option>reduced</option><option>season</option></select> enough food for their members.</div></div>
+    <div class="qitem" data-qn="35"><div class="qline"><span class="qno">24</span>Each <select class="blank" data-w="member"><option value="">— chọn —</option><option>deliver</option><option>complaint</option><option>member</option><option>issue</option><option>produce</option><option>reduced</option><option>season</option></select> of our club has an ID card and pays the club fee.</div></div>
+    <div class="qitem" data-qn="38"><div class="qline"><span class="qno">25</span>I try to eat fruits and vegetables that are in <select class="blank" data-w="season"><option value="">— chọn —</option><option>deliver</option><option>complaint</option><option>member</option><option>issue</option><option>produce</option><option>reduced</option><option>season</option></select>.</div></div>
+    <div class="qitem" data-qn="39"><div class="qline"><span class="qno">26</span>The shop will <select class="blank" data-w="deliver"><option value="">— chọn —</option><option>deliver</option><option>complaint</option><option>member</option><option>issue</option><option>produce</option><option>reduced</option><option>season</option></select> your order to your home tomorrow.</div></div>
   </div></div>
+<div class="ket"></div>
+<div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
+</section>
+<section class="phan" data-si="19" data-p="7">
+<div class="phead"><span class="pso">Phần 7/7 · EXTRA</span> · 🔎 Word Hunt · Round 2 · câu 27–31</div>
+
+<div class="cham"><div class="kick k-sky"><span class="dot"></span>🎮 Word Hunt · Round 2 · ở nhà</div>
+  <h2>Find it fast 🔎</h2>
+<div class="vi">Đọc nghĩa tiếng Anh — chạm thật nhanh từ đúng trong đoạn văn ⏱.</div>
+  <div class="dictBar"><span class="dictSo">Câu tiếp: 1/5</span><span class="dictDem"></span></div>
+  <div class="dictGhi">⭐ Tự chọn ở nhà (5 từ) — mỗi lần một nghĩa: chạm từ có nghĩa ấy trong đoạn văn. Xong cả 5 thì bấm 📤 Nộp bài. Chạm ĐÚNG DẠNG từ trong đoạn (có thể có -s, -ed…). Tap the word exactly as it appears in the passage.</div>
+  <div class="whCho"></div>
+  <div class="grid">
+    <div class="crow dictRow" data-qn="125" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">27</span></span>Find the word that means: <i class="whDich">something you say that shows you are unhappy about something</i> <input class="gap" data-a="complaint" readonly></div>
+    <div class="crow dictRow" data-qn="126" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">28</span></span>Find the word that means: <i class="whDich">to make food so cold that the water in it turns to ice</i> <input class="gap" data-a="freeze" readonly></div>
+    <div class="crow dictRow" data-qn="127" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">29</span></span>Find the word that means: <i class="whDich">a time of year when crops are ready to eat</i> <input class="gap" data-a="in season" readonly></div>
+    <div class="crow dictRow" data-qn="128" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">30</span></span>Find the word that means: <i class="whDich">to feel that something is very important</i> <input class="gap" data-a="respect" readonly></div>
+    <div class="crow dictRow" data-qn="129" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">31</span></span>Find the word that means: <i class="whDich">to take things to a person&#x27;s home or place</i> <input class="gap" data-a="deliver" readonly></div>
+  </div>
+  <div class="whBao"></div>
+    <div class="whDoan" data-qn="125"><p><span class="wh">Lastly,</span> <span class="wh">CSAs</span> <span class="wh">help</span> <span class="wh">consumers</span> <span class="wh">respect</span> <span class="wh">the</span> <span class="wh">environment</span> <span class="wh">by</span> <span class="wh">providing</span> <span class="wh">locally</span> <span class="wh">grown</span> <span class="wh">food</span> <span class="wh">that</span> <span class="wh">is</span> <span class="wh">in</span> <span class="wh">season.</span> <span class="wh">In</span> <span class="wh">addition</span> <span class="wh">to</span> <span class="wh">the</span> <span class="wh">pros,</span> <span class="wh">there</span> <span class="wh">are</span> <span class="wh">some</span> <span class="wh">cons</span> <span class="wh">to</span> <span class="wh">belonging</span> <span class="wh">to</span> <span class="wh">a</span> <span class="wh">CSA</span> <span class="wh">farm.</span> <span class="wh">One</span> <span class="wh">complaint</span> <span class="wh">is</span> <span class="wh">that</span> <span class="wh">CSAs</span> <span class="wh">send</span> <span class="wh">too</span> <span class="wh">much</span> <span class="wh">food</span> <span class="wh">each</span> <span class="wh">week.</span> <span class="wh">Members</span> <span class="wh">sometimes</span> <span class="wh">complain</span> <span class="wh">that</span> <span class="wh">they</span> <span class="wh">cannot</span> <span class="wh">eat</span> <span class="wh">all</span> <span class="wh">of</span> <span class="wh">it.</span> <span class="wh">However,</span> <span class="wh">others</span> <span class="wh">simply</span> <span class="wh">freeze</span> <span class="wh">what</span> <span class="wh">they</span> <span class="wh">don’t</span> <span class="wh">eat</span> <span class="wh">or</span> <span class="wh">share</span> <span class="wh">it</span> <span class="wh">with</span> <span class="wh">friends.</span> <span class="wh">Another</span> <span class="wh">issue</span> <span class="wh">is</span> <span class="wh">that</span> <span class="wh">you</span> <span class="wh">cannot</span> <span class="wh">always</span> <span class="wh">choose</span> <span class="wh">the</span> <span class="wh">produce.</span> <span class="wh">Therefore,</span> <span class="wh">you</span> <span class="wh">may</span> <span class="wh">get</span> <span class="wh">food</span> <span class="wh">items</span> <span class="wh">that</span> <span class="wh">you</span> <span class="wh">don’t</span> <span class="wh">like</span> <span class="wh">or</span> <span class="wh">don’t</span> <span class="wh">know</span> <span class="wh">how</span> <span class="wh">to</span> <span class="wh">prepare.</span></p></div>
+    <div class="whDoan" data-qn="126"><p><span class="wh">In</span> <span class="wh">addition</span> <span class="wh">to</span> <span class="wh">the</span> <span class="wh">pros,</span> <span class="wh">there</span> <span class="wh">are</span> <span class="wh">some</span> <span class="wh">cons</span> <span class="wh">to</span> <span class="wh">belonging</span> <span class="wh">to</span> <span class="wh">a</span> <span class="wh">CSA</span> <span class="wh">farm.</span> <span class="wh">One</span> <span class="wh">complaint</span> <span class="wh">is</span> <span class="wh">that</span> <span class="wh">CSAs</span> <span class="wh">send</span> <span class="wh">too</span> <span class="wh">much</span> <span class="wh">food</span> <span class="wh">each</span> <span class="wh">week.</span> <span class="wh">Members</span> <span class="wh">sometimes</span> <span class="wh">complain</span> <span class="wh">that</span> <span class="wh">they</span> <span class="wh">cannot</span> <span class="wh">eat</span> <span class="wh">all</span> <span class="wh">of</span> <span class="wh">it.</span> <span class="wh">However,</span> <span class="wh">others</span> <span class="wh">simply</span> <span class="wh">freeze</span> <span class="wh">what</span> <span class="wh">they</span> <span class="wh">don’t</span> <span class="wh">eat</span> <span class="wh">or</span> <span class="wh">share</span> <span class="wh">it</span> <span class="wh">with</span> <span class="wh">friends.</span> <span class="wh">Another</span> <span class="wh">issue</span> <span class="wh">is</span> <span class="wh">that</span> <span class="wh">you</span> <span class="wh">cannot</span> <span class="wh">always</span> <span class="wh">choose</span> <span class="wh">the</span> <span class="wh">produce.</span> <span class="wh">Therefore,</span> <span class="wh">you</span> <span class="wh">may</span> <span class="wh">get</span> <span class="wh">food</span> <span class="wh">items</span> <span class="wh">that</span> <span class="wh">you</span> <span class="wh">don’t</span> <span class="wh">like</span> <span class="wh">or</span> <span class="wh">don’t</span> <span class="wh">know</span> <span class="wh">how</span> <span class="wh">to</span> <span class="wh">prepare.</span> <span class="wh">On</span> <span class="wh">the</span> <span class="wh">other</span> <span class="wh">hand,</span> <span class="wh">some</span> <span class="wh">members</span> <span class="wh">look</span> <span class="wh">forward</span> <span class="wh">to</span> <span class="wh">the</span> <span class="wh">surprises</span> <span class="wh">each</span> <span class="wh">week.</span></p></div>
+    <div class="whDoan" data-qn="127"><p><span class="wh">First,</span> <span class="wh">you</span> <span class="wh">can</span> <span class="wh">help</span> <span class="wh">support</span> <span class="wh">small,</span> <span class="wh">family-run</span> <span class="wh">farms</span> <span class="wh">that</span> <span class="wh">depend</span> <span class="wh">on</span> <span class="wh">CSA</span> <span class="wh">members.</span> <span class="wh">You</span> <span class="wh">can</span> <span class="wh">also</span> <span class="wh">reduce</span> <span class="wh">your</span> <span class="wh">food</span> <span class="wh">costs</span> <span class="wh">because</span> <span class="wh">it’s</span> <span class="wh">cheaper</span> <span class="wh">to</span> <span class="wh">get</span> <span class="wh">organic</span> <span class="wh">produce</span> <span class="wh">from</span> <span class="wh">CSAs</span> <span class="wh">than</span> <span class="wh">stores.</span> <span class="wh">In</span> <span class="wh">addition,</span> <span class="wh">CSA</span> <span class="wh">produce</span> <span class="wh">is</span> <span class="wh">fresher</span> <span class="wh">than</span> <span class="wh">fruits</span> <span class="wh">and</span> <span class="wh">vegetables</span> <span class="wh">bought</span> <span class="wh">in</span> <span class="wh">stores</span> <span class="wh">because</span> <span class="wh">it</span> <span class="wh">does</span> <span class="wh">not</span> <span class="wh">need</span> <span class="wh">to</span> <span class="wh">be</span> <span class="wh">shipped</span> <span class="wh">far</span> <span class="wh">away.</span> <span class="wh">As</span> <span class="wh">a</span> <span class="wh">result,</span> <span class="wh">CSA</span> <span class="wh">farms</span> <span class="wh">can</span> <span class="wh">pick</span> <span class="wh">their</span> <span class="wh">food</span> <span class="wh">when</span> <span class="wh">its</span> <span class="wh">flavor</span> <span class="wh">is</span> <span class="wh">best</span> <span class="wh">and</span> <span class="wh">deliver</span> <span class="wh">it</span> <span class="wh">to</span> <span class="wh">members</span> <span class="wh">quickly.</span> <span class="wh">Lastly,</span> <span class="wh">CSAs</span> <span class="wh">help</span> <span class="wh">consumers</span> <span class="wh">respect</span> <span class="wh">the</span> <span class="wh">environment</span> <span class="wh">by</span> <span class="wh">providing</span> <span class="wh">locally</span> <span class="wh">grown</span> <span class="wh">food</span> <span class="wh">that</span> <span class="wh">is</span> <span class="wh">in season.</span></p></div>
+    <div class="whDoan" data-qn="128"><p><span class="wh">You</span> <span class="wh">can</span> <span class="wh">also</span> <span class="wh">reduce</span> <span class="wh">your</span> <span class="wh">food</span> <span class="wh">costs</span> <span class="wh">because</span> <span class="wh">it’s</span> <span class="wh">cheaper</span> <span class="wh">to</span> <span class="wh">get</span> <span class="wh">organic</span> <span class="wh">produce</span> <span class="wh">from</span> <span class="wh">CSAs</span> <span class="wh">than</span> <span class="wh">stores.</span> <span class="wh">In</span> <span class="wh">addition,</span> <span class="wh">CSA</span> <span class="wh">produce</span> <span class="wh">is</span> <span class="wh">fresher</span> <span class="wh">than</span> <span class="wh">fruits</span> <span class="wh">and</span> <span class="wh">vegetables</span> <span class="wh">bought</span> <span class="wh">in</span> <span class="wh">stores</span> <span class="wh">because</span> <span class="wh">it</span> <span class="wh">does</span> <span class="wh">not</span> <span class="wh">need</span> <span class="wh">to</span> <span class="wh">be</span> <span class="wh">shipped</span> <span class="wh">far</span> <span class="wh">away.</span> <span class="wh">As</span> <span class="wh">a</span> <span class="wh">result,</span> <span class="wh">CSA</span> <span class="wh">farms</span> <span class="wh">can</span> <span class="wh">pick</span> <span class="wh">their</span> <span class="wh">food</span> <span class="wh">when</span> <span class="wh">its</span> <span class="wh">flavor</span> <span class="wh">is</span> <span class="wh">best</span> <span class="wh">and</span> <span class="wh">deliver</span> <span class="wh">it</span> <span class="wh">to</span> <span class="wh">members</span> <span class="wh">quickly.</span> <span class="wh">Lastly,</span> <span class="wh">CSAs</span> <span class="wh">help</span> <span class="wh">consumers</span> <span class="wh">respect</span> <span class="wh">the</span> <span class="wh">environment</span> <span class="wh">by</span> <span class="wh">providing</span> <span class="wh">locally</span> <span class="wh">grown</span> <span class="wh">food</span> <span class="wh">that</span> <span class="wh">is</span> <span class="wh">in</span> <span class="wh">season.</span> <span class="wh">In</span> <span class="wh">addition</span> <span class="wh">to</span> <span class="wh">the</span> <span class="wh">pros,</span> <span class="wh">there</span> <span class="wh">are</span> <span class="wh">some</span> <span class="wh">cons</span> <span class="wh">to</span> <span class="wh">belonging</span> <span class="wh">to</span> <span class="wh">a</span> <span class="wh">CSA</span> <span class="wh">farm.</span></p></div>
+    <div class="whDoan" data-qn="129"><p><span class="wh">Consumers</span> <span class="wh">can</span> <span class="wh">join</span> <span class="wh">a</span> <span class="wh">CSA</span> <span class="wh">farm</span> <span class="wh">and</span> <span class="wh">receive</span> <span class="wh">a</span> <span class="wh">weekly</span> <span class="wh">box</span> <span class="wh">of</span> <span class="wh">fruit</span> <span class="wh">and</span> <span class="wh">vegetables</span> <span class="wh">during</span> <span class="wh">the</span> <span class="wh">growing</span> <span class="wh">season</span> <span class="wh">(May-October).</span> <span class="wh">Members</span> <span class="wh">usually</span> <span class="wh">join</span> <span class="wh">the</span> <span class="wh">system</span> <span class="wh">between</span> <span class="wh">December</span> <span class="wh">and</span> <span class="wh">April</span> <span class="wh">and</span> <span class="wh">may</span> <span class="wh">pay</span> <span class="wh">the</span> <span class="wh">total</span> <span class="wh">amount</span> <span class="wh">for</span> <span class="wh">the</span> <span class="wh">season.</span> <span class="wh">Some</span> <span class="wh">CSA</span> <span class="wh">farms</span> <span class="wh">deliver</span> <span class="wh">to</span> <span class="wh">your</span> <span class="wh">home,</span> <span class="wh">while</span> <span class="wh">others</span> <span class="wh">have</span> <span class="wh">pick-up</span> <span class="wh">locations.</span> <span class="wh">There</span> <span class="wh">are</span> <span class="wh">many</span> <span class="wh">pros</span> <span class="wh">to</span> <span class="wh">belonging</span> <span class="wh">to</span> <span class="wh">a</span> <span class="wh">CSA.</span> <span class="wh">First,</span> <span class="wh">you</span> <span class="wh">can</span> <span class="wh">help</span> <span class="wh">support</span> <span class="wh">small,</span> <span class="wh">family-run</span> <span class="wh">farms</span> <span class="wh">that</span> <span class="wh">depend</span> <span class="wh">on</span> <span class="wh">CSA</span> <span class="wh">members.</span> <span class="wh">You</span> <span class="wh">can</span> <span class="wh">also</span> <span class="wh">reduce</span> <span class="wh">your</span> <span class="wh">food</span> <span class="wh">costs</span> <span class="wh">because</span> <span class="wh">it’s</span> <span class="wh">cheaper</span> <span class="wh">to</span> <span class="wh">get</span> <span class="wh">organic</span> <span class="wh">produce</span> <span class="wh">from</span> <span class="wh">CSAs</span> <span class="wh">than</span> <span class="wh">stores.</span></p></div></div>
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
 <section class="phan" id="btvn"><div class="phead">✍️ Bài về nhà</div><div class="kick k-amber"><span class="dot"></span>📚 Bài tập về nhà · Lesson 4</div>
   <h2>Trước buổi học sau…</h2>
 <div class="vi">Việc cần làm trước buổi sau — làm ở nhà. Nộp trước hạn: cộng điểm thi đua buổi sau; nộp trễ chỉ được một nửa điểm.</div>
-  <div class="btvnDs"><div class="btvnTieu">📚 Bắt buộc · Required</div><div class="btvnDong">🔁 Làm lại các câu em làm sai</div><div class="btvnDong">⭐ Làm phần Extra</div><div class="btvnDong">🎯 Bài riêng của em: 5 câu</div><div class="btvnTieu">Tự chọn · Optional</div><div class="btvnDong">📒 Ghi vào vở: từ vựng (chép tay)</div><div class="btvnDong">🃏 Học từ vựng bài mới</div></div>
+  <div class="btvnDs"><div class="btvnTieu">📚 Bắt buộc · Required</div><div class="btvnDong">🗣 Nói lại câu «Your ideas» (một lý do + điều em thích nhất)</div><div class="btvnDong">🔁 Làm lại các câu em làm sai</div><div class="btvnDong">⭐ Làm phần Extra</div><div class="btvnDong">🎯 Bài riêng của em: 5 câu</div><div class="btvnTieu">Tự chọn · Optional</div><div class="btvnDong">📒 Ghi vào vở: từ vựng (chép tay)</div><div class="btvnDong">🃏 Học từ vựng bài mới</div></div>
   <div class="sub">👋 Hẹn gặp em ở <span class="glow">Chương 8</span>! ✍️</div>
 </section>
 </main>

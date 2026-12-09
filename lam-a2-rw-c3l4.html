@@ -1,5 +1,150 @@
 <!DOCTYPE html>
 <html lang="en"><head><script>/* ==VA-DUPHONGGH-05-12== ban du phong GitHub: tieng -> kho tieng-1/tieng-2 */(function(){var T1="https://xuancongspk4d-cmd.github.io/tieng-1/",T2="https://xuancongspk4d-cmd.github.io/tieng-2/";function map(u){try{if(!u||typeof u!=="string")return u;var x=new URL(u,location.href),k=null;if(x.hostname==="audio.thaycong.com")k=x.pathname.slice(1);else if(x.origin===location.origin&&/^\/audio\//i.test(x.pathname))k=x.pathname.slice(7);if(k===null)return u;var d=decodeURIComponent(k);if(/^(USA1|USA2|USOC|assess)/i.test(d.split("/").pop()))return u;if(d.indexOf("/")<0)return T1+k+x.search;if(d.indexOf("luyen-noi/")===0)return "https://audio.thaycong.com/"+k;return T2+k+x.search;}catch(e){return u;}}window.__duPhongTieng=map;function boc(P){var d=Object.getOwnPropertyDescriptor(P,"src");if(d&&d.set)Object.defineProperty(P,"src",{get:d.get,set:function(v){d.set.call(this,map(v));},configurable:true});}boc(HTMLMediaElement.prototype);boc(HTMLSourceElement.prototype);var sa=Element.prototype.setAttribute;Element.prototype.setAttribute=function(n,v){if((this instanceof HTMLMediaElement||this instanceof HTMLSourceElement)&&String(n).toLowerCase()==="src")v=map(v);return sa.call(this,n,v);};var A=window.Audio;if(A){var N=function(s){return arguments.length?new A(map(s)):new A();};N.prototype=A.prototype;window.Audio=N;}var f=window.fetch;if(f)window.fetch=function(i,o){try{if(typeof i==="string")i=map(i);else if(i instanceof URL)i=map(String(i));else if(typeof Request!=="undefined"&&i instanceof Request){var m=map(i.url);if(m!==i.url)i=new Request(m,i);}}catch(_){}return f.call(this,i,o);};var xo=XMLHttpRequest.prototype.open;XMLHttpRequest.prototype.open=function(m,u){arguments[1]=map(u);return xo.apply(this,arguments);};function quet(){try{var e=document.querySelectorAll("audio[src],source[src],video[src]");for(var i=0;i<e.length;i++){var s=e[i].getAttribute("src"),m=map(s);if(m!==s)sa.call(e[i],"src",m);}}catch(_){}}var n=0,t=setInterval(function(){quet();if(++n>40)clearInterval(t);},500);document.addEventListener("DOMContentLoaded",quet);})();</script><meta name="robots" content="noindex,nofollow"><meta charset="utf-8"><!--VA-LAMNHE-25-09 · trang làm bài nhẹ — SINH TỪ trang học bằng sinh_lam_nhe.py, đừng sửa tay-->
+<script id="VA-HANGCHONOP-09-12">
+/* ==VA-HANGCHONOP-09-12== · HÀNG CHỜ NỘP BÀI KHI SUPABASE / MẠNG HỎNG (thầy 09/12: «làm thêm lớp đó cho khi supabase hỏng»).
+   Bọc window.fetch, CHỈ nhìn POST tới /rest/v1/submissions (bài làm). Gửi hỏng vì MẠNG (fetch ném lỗi) hoặc MÁY CHỦ 5xx / 408 / 429
+   → cất nguyên yêu cầu vào localStorage['hangChoNop'] + báo em «bài đã giữ trên máy, sẽ tự gửi lại».
+   KHÔNG đổi kết quả trả về: mã nộp vẫn nhận đúng lỗi như cũ (vẫn hiện nút nộp lại, sổ lỗi VA-SOLOI vẫn ghi).
+   Tự gửi lại: 4 giây sau khi mở trang · khi có mạng lại (online) · khi quay lại tab · mỗi 60 giây khi còn bài chờ.
+   2xx → xoá khỏi hàng · 4xx (409 trùng, 400 hồ sơ không còn…) → bỏ (gửi lại cũng vô ích) · mạng/5xx → giữ, thử sau. Quá 7 ngày → bỏ.
+   Chống trùng: cùng nội dung (body) chỉ giữ một bản; em bấm nộp lại mà lần ấy vào được → xoá bản đang chờ trùng nội dung.
+   Không giữ: BOARD-… (tín hiệu trên lớp), GAME-…, phiếu bình chọn (poll) — gửi muộn vô nghĩa.
+   Chèn ở VÙNG NGOÀI gói, ngay sau <head>, TRƯỚC mọi lớp bọc fetch khác → thấy body cuối cùng; gửi lại bằng fetch gốc. Nguồn: va_hangchonop.py */
+(function () {
+  var W = window;
+  if (W.__hangChoNop) return; W.__hangChoNop = 1;
+  var goc = W.fetch;
+  if (typeof goc !== 'function') return;
+  var KHOA = 'hangChoNop', TOI_DA = 40, HAN = 7 * 864e5, CO_BAN = 300000;
+  function doc() {
+    try { var a = JSON.parse(W.localStorage.getItem(KHOA) || '[]'); return Array.isArray(a) ? a : []; } catch (_) { return []; }
+  }
+  function luu(a) {
+    try {
+      if (!a.length) W.localStorage.removeItem(KHOA);
+      else W.localStorage.setItem(KHOA, JSON.stringify(a));
+      return true;
+    } catch (_) { return false; }
+  }
+  function laNop(u, o) {
+    try {
+      if (typeof u !== 'string' || !o || typeof o.body !== 'string') return false;
+      if (String(o.method || '').toUpperCase() !== 'POST') return false;
+      return /\/rest\/v1\/submissions(\?|$)/.test(u);
+    } catch (_) { return false; }
+  }
+  function nenGiu(body) {
+    try {
+      var g = JSON.parse(body); if (!g || typeof g !== 'object' || Array.isArray(g)) return false;
+      var ls = String(g.lesson || '');
+      if (/^(BOARD|GAME)-/.test(ls)) return false;
+      var it = g.items;
+      if (Array.isArray(it) && it[0] && (it[0].q === 'poll' || it[0].q === 'here')) return false;
+      return true;
+    } catch (_) { return false; }
+  }
+  function layDau(o) {
+    var h = {}, src = o.headers;
+    try {
+      if (src && typeof src.forEach === 'function' && !Array.isArray(src)) src.forEach(function (v, k) { h[k] = v; });
+      else if (Array.isArray(src)) src.forEach(function (p) { h[p[0]] = p[1]; });
+      else if (src) for (var k in src) if (Object.prototype.hasOwnProperty.call(src, k)) h[k] = src[k];
+    } catch (_) {}
+    return h;
+  }
+  function loiTam(st) { return st >= 500 || st === 408 || st === 429; }
+  var hop = null, hen = 0;
+  function bao(chu, mau) {
+    try {
+      var D = W.document; if (!D || !D.body) return;
+      if (!hop) {
+        hop = D.createElement('div'); hop.id = 'hangChoNopBao';
+        hop.style.cssText = 'position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:2147482000;max-width:92vw;'
+          + 'box-sizing:border-box;padding:12px 16px;border-radius:12px;font:600 15px/1.4 system-ui,sans-serif;'
+          + 'box-shadow:0 6px 24px rgba(0,0,0,.35);text-align:center;';
+        D.body.appendChild(hop);
+      }
+      hop.style.background = mau || '#7a4b00'; hop.style.color = '#fff'; hop.textContent = chu; hop.style.display = 'block';
+      clearTimeout(hen); hen = setTimeout(function () { if (hop) hop.style.display = 'none'; }, 9000);
+    } catch (_) {}
+  }
+  function giu(u, o) {
+    var a = doc(), b = o.body;
+    if (b.length > CO_BAN) return false;
+    for (var i = 0; i < a.length; i++) if (a[i].b === b) return true;
+    a.push({ luc: Date.now(), u: u, h: layDau(o), b: b, n: 0 });
+    while (a.length > TOI_DA) a.shift();
+    return luu(a);
+  }
+  function boTrung(b) {
+    var a = doc(), c = a.filter(function (x) { return x.b !== b; });
+    if (c.length !== a.length) luu(c);
+  }
+  var dangGui = false;
+  function guiLai() {
+    if (dangGui) return;
+    var a = doc(); if (!a.length) return;
+    var bay = Date.now();
+    a = a.filter(function (x) { return x && x.u && typeof x.b === 'string' && bay - (x.luc || 0) < HAN; });
+    luu(a);
+    var x = null;
+    for (var i = 0; i < a.length; i++) if (!a[i].dang || bay - a[i].dang > 30000) { x = a[i]; break; }
+    if (!x) return;
+    x.dang = bay; luu(a);
+    dangGui = true;
+    var xong = function (bo) {
+      dangGui = false;
+      var c = doc(), con = [];
+      for (var j = 0; j < c.length; j++) {
+        if (c[j].b === x.b) { if (!bo) { c[j].dang = 0; c[j].n = (c[j].n || 0) + 1; con.push(c[j]); } }
+        else con.push(c[j]);
+      }
+      luu(con);
+      if (bo === 'ok') {
+        if (!con.length) bao('✅ Đã gửi xong bài đang chờ lên máy chủ.', '#1f6b3a');
+        setTimeout(guiLai, 300);
+      }
+    };
+    try {
+      goc.call(W, x.u, { method: 'POST', headers: x.h, body: x.b }).then(function (r) {
+        var st = (r && r.status) || 0;
+        if (r && r.ok) xong('ok');
+        else if (st && !loiTam(st)) xong('bo');
+        else xong(false);
+      }, function () { xong(false); });
+    } catch (_) { xong(false); }
+  }
+  W.fetch = function (u, o) {
+    var nop = laNop(u, o);
+    var p = goc.apply(this, arguments);
+    if (!nop) return p;
+    var b = o.body;
+    return p.then(function (r) {
+      try {
+        if (r && r.ok) boTrung(b);
+        else if (r && loiTam(r.status) && nenGiu(b) && giu(u, o))
+          bao('📶 Máy chủ đang trục trặc — bài của em đã được GIỮ TRÊN MÁY và sẽ tự gửi lại. Đừng xoá dữ liệu trình duyệt nhé.');
+      } catch (_) {}
+      return r;
+    }, function (e) {
+      try {
+        if (nenGiu(b) && giu(u, o))
+          bao('📶 Mạng đang trục trặc — bài của em đã được GIỮ TRÊN MÁY và sẽ tự gửi lại khi có mạng.');
+      } catch (_) {}
+      throw e;
+    });
+  };
+  W.fetch.__daBocHangCho = 1;
+  W.__hangChoNopXem = function () { return doc(); };
+  W.__hangChoNopGui = guiLai;
+  try {
+    setTimeout(guiLai, 4000);
+    setInterval(function () { if (doc().length) guiLai(); }, 60000);
+    W.addEventListener('online', function () { setTimeout(guiLai, 1500); });
+    W.document.addEventListener('visibilitychange', function () { if (!W.document.hidden) setTimeout(guiLai, 1000); });
+  } catch (_) {}
+})();
+</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>A2 RW Ch3 L4 · Screen Time, Feedback &amp; Chapter 3 Review 📘 · làm bài</title>
 <style>
@@ -63,9 +208,10 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <h1>A2 RW Ch3 L4 · Screen Time, Feedback &amp; Chapter 3 Review 📘</h1>
 <div class="vi">Trang này dùng khi trang học trên máy không mở được. Số câu giống hệt trang học. Làm xong phần nào bấm «📤 Nộp phần này» — biết điểm ngay.</div>
 <div id="vao"></div>
-<section class="phan" data-si="9" data-p="1">
-<div class="phead"><span class="pso">Phần 1/5</span> · 📝 Feedback · check &amp; role-play · câu 1–4</div>
-<details class="hoc"><summary>📘 Học trước khi làm · 📊 Think visually · screen time</summary><div class="kick k-sky"><span class="dot"></span>📊 Think visually · read the data</div>
+<section class="phan" data-si="6" data-p="1">
+<div class="phead"><span class="pso">Phần 1/9</span> · 📊 Think visually · screen time · câu 1–2</div>
+
+<div class="cham"><div class="kick k-sky"><span class="dot"></span>📊 Think visually · read the data</div>
   <h2>Daily screen time (minutes per day) 📱</h2>
 <div class="vi">Đọc thông tin trong bảng, biểu đồ hay sơ đồ — không phải chữ.</div>
   <div>
@@ -86,24 +232,90 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
       </tbody></table>
     </div>
     <div>
-      <div class="card"><div class="big">1 · Where do people spend the <b>most</b> time on screens? Where do they spend the <b>least</b>?</div>
-        <details><summary>Reveal</summary><div>✅ Most: <b>China 479</b> min/day. Least: <b>Japan 342</b> min/day.</div></details></div>
-      <div class="card"><div class="big">2 · Look at the <b>TOTAL</b> row. Which screen has the <b>most</b> minutes? Which has the <b>fewest</b>?</div>
-        <details><summary>Reveal</summary><div>✅ Most: the <b>smartphone</b> (1,430 min). Least: the <b>tablet</b> (426 min).</div></details></div>
-      <div class="card"><div class="big">3 · How much time do <b>you</b> spend on screens?</div>
-        <div class="sub">Which screen the most? Where do you fit on this chart?</div></div>
+      <div class="sub"><b>Look at the table. Choose the answer.</b></div>
+      <div class="grid">
+        <div class="crow" data-qn="150"><span class="qno">1</span> Which country spends the most total time on screens?<span class="qopt inline" data-q="st1" data-ok="">China</span><span class="qopt inline" data-q="st1">US</span><span class="qopt inline" data-q="st1">Saudi Arabia</span></div>
+        <div class="crow" data-qn="151"><span class="qno">2</span> Look at the TOTAL row. Which screen do people spend the most time on?<span class="qopt inline" data-q="st2">TV</span><span class="qopt inline" data-q="st2">Computer</span><span class="qopt inline" data-q="st2" data-ok="">Phone</span></div>
+      </div>
+      <div class="card"><div class="big">💬 If there is time: How much time do <b>you</b> spend on screens?</div></div>
     </div>
-  </div></details><details class="hoc"><summary>📘 Học trước khi làm · 🧩 Think about language</summary><div class="kick k-lav"><span class="dot"></span>🧩 Think about language</div>
-  <h2><i>can</i> or <i>could</i>? 🧩</h2>
-<div class="vi">Nhìn kỹ cách tác giả dùng chữ — vì sao chọn từ ấy, không phải từ khác.</div>
+  </div></div>
+<div class="ket"></div>
+<div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
+</section>
+<section class="phan" data-si="7" data-p="2">
+<div class="phead"><span class="pso">Phần 2/9</span> · 📖 Chapter review · read · câu 3–7</div>
+
+<div class="cham"><div class="rws-body">
+    <div class="rws-left">
+      <div class="rhead">One Thousand and One Nights</div>
+      <div class="rtext">
+        <p class="rp" data-p="1"><span class="pn">1</span><span><span class="rs">A frame story is a story that takes place within another story and is told by one of its characters.</span> <span class="rs">One Thousand and One Nights is one of the most famous examples of a frame story.</span> <span class="rs">It includes 1,001 Middle Eastern and Indian stories that have been <b class="rw" data-nghia="to bring things together from different places or times">collected</b> over centuries.</span> <span class="rs">The entertaining stories were written by different authors, probably from different cultures.</span></span></p>
+        <p class="rp" data-p="2"><span class="pn">2</span><span><span class="rs">The main story that ties or connects all the stories in the book together is about King Shahryar and his wife.</span> <span class="rs">The king discovers that his wife has <b class="rw" data-nghia="to treat someone unfairly">wronged</b> him, so he has her killed.</span> <span class="rs">He later marries other women and has them killed too until he marries Shahrazad, who is an amazing storyteller.</span> <span class="rs">She protects herself by telling the king a different story every night, but she stops right before the <b class="rw" data-nghia="the final part of a story">ending</b>.</span> <span class="rs">She then <b class="rw" data-nghia="to say that you will surely do something">promises</b> to finish the story the next evening.</span> <span class="rs">Because the king wants to hear the rest of the tale, he doesn’t have her killed.</span> <span class="rs">Instead, he has her return to complete the story and begin a new one for 1,001 nights.</span></span></p>
+        <p class="rp" data-p="3"><span class="pn">3</span><span><span class="rs">One of her tales is called The Fisherman and the <b class="rw" data-nghia="a magical creature in Arabian folktales">Genie</b>.</span> <span class="rs">In the style of Shahrazad, here is a summary of the story without the ending:</span></span></p><p class="rp" data-p="4"><span class="pn">4</span><span><span class="rs">Once there was a poor fisherman who cast his net into the sea.</span> <span class="rs">He hoped to catch fish for his family, but instead, he pulled out a large, old <b class="rw" data-nghia="an object that uses oil to make light">oil lamp</b>.</span> <span class="rs">When he opened the lid, a genie with an ugly evil face came out of it.</span> <span class="rs">The genie laughed and said in a loud voice, “I have been in that lamp for a long time, and I am hungry.</span> <span class="rs">I am going to eat you right now!”</span> <span class="rs">This <b class="rw" data-nghia="to make someone feel afraid">frightened</b> the fisherman.</span> <span class="rs">He needed to think of a way to <b class="rw" data-nghia="to escape from a person or place">get away</b> from the genie.</span> <span class="rs">Then he had an idea…</span></span></p>
+      </div>
+    </div>
+    <div class="rws-right">
+      <div class="rhead">Chapter review · questions 3–7</div>
+      <div class="rqs">
+        <div class="qgroup">
+          <div class="qhead">Questions 3–7 · Multiple choice</div>
+          <span class="qrule">Choose the best answer.</span>
+          <div class="qvi-vi">👉 Chọn đáp án đúng nhất.</div>
+          <div class="qitem" data-qn="5"><div class="qt"><span class="qno">3</span>What is the main idea of the article?</div>
+            <div class="qopt" data-q="cr1">a · Frame stories are very long and take a while to read.</div>
+            <div class="qopt" data-q="cr1" data-ok="">b · One Thousand and One Nights is a famous frame story.</div>
+            <div class="qopt" data-q="cr1">c · One Thousand and One Nights was written by different authors.</div>
+            <div class="qopt" data-q="cr1">d · One Thousand and One Nights has many different characters.</div>
+          </div>
+          <div class="qitem" data-qn="6"><div class="qt"><span class="qno">4</span>According to the article, what is a frame story?</div>
+            <div class="qopt" data-q="cr2">a · a story that includes animals as the main character</div>
+            <div class="qopt" data-q="cr2">b · a story that entertains and teaches a lesson</div>
+            <div class="qopt" data-q="cr2">c · a story written over centuries by different authors</div>
+            <div class="qopt" data-q="cr2" data-ok="">d · a story told by one of the characters in another story</div>
+          </div>
+          <div class="qitem" data-qn="7"><div class="qt"><span class="qno">5</span>How does Shahrazad protect herself?</div>
+            <div class="qopt" data-q="cr3">a · by giving the king a drink that makes him fall asleep every night</div>
+            <div class="qopt" data-q="cr3">b · by staying close to the king and his soldiers</div>
+            <div class="qopt" data-q="cr3">c · by finding a magical oil lamp in the sea with a genie inside of it</div>
+            <div class="qopt" data-q="cr3" data-ok="">d · by telling the king an entertaining and incomplete story every night</div>
+          </div>
+          <div class="qitem" data-qn="9"><div class="qt"><span class="qno">6</span>What is the correct meaning of the word connect in Paragraph 2?</div>
+            <div class="qopt" data-q="cr5">a · to separate</div>
+            <div class="qopt" data-q="cr5" data-ok="">b · to bring together</div>
+            <div class="qopt" data-q="cr5">c · to describe in detail</div>
+            <div class="qopt" data-q="cr5">d · to share with others</div>
+          </div>
+          <div class="qitem" data-qn="12"><div class="qt"><span class="qno">7</span>How does The Fisherman and the Genie begin?</div>
+            <div class="qopt" data-q="cr8">a · A fisherman pulled an oil lamp out of the sea.</div>
+            <div class="qopt" data-q="cr8">b · A fisherman tried to get away from a genie.</div>
+            <div class="qopt" data-q="cr8">c · A genie came out of a lamp.</div>
+            <div class="qopt" data-q="cr8" data-ok="">d · A fisherman cast his net into the sea.</div>
+          </div>
+          </div>
+      </div>
+    </div>
+  </div></div>
+<div class="ket"></div>
+<div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
+</section>
+<section class="phan" data-si="8" data-p="3">
+<div class="phead"><span class="pso">Phần 3/9</span> · ✍ Chapter review · grammar · câu 8–9</div>
+
+<div class="cham"><div class="kick k-sky"><span class="dot"></span>Chapter review · grammar</div>
+  <h2>Which sentence is correct? 🧩</h2>
+  <div class="note">💡 can = now · could = past</div>
+  <div class="vi">Chọn hoặc điền đáp án đúng. 🔑 chấm điểm.</div>
   <div class="grid">
-    <div class="card">
-      <div class="big">A · Use <i>can</i>, <i>can’t</i>, <i>could</i> or <i>couldn’t</i></div>
-      <div class="sub"><b>can / can’t</b> = ability now · <b>could / couldn’t</b> = ability in the past</div>
-      <div class="sub">1 · In the 1930s, a kamishibai performer ______ make money by selling candy.<br>2 · Now most performers ______ (not) make enough money.<br>3 · Eighty years ago, you ______ find performers in the streets.<br>4 · Nowadays, you ______ go to a kamishibai festival.<br>5 · When I was a child, I ______ read for hours.<br>6 · Because I am in school and work, I ______ (not) read for fun.</div>
-      <details><summary>Answers</summary><div>✅ 1 <b>could</b> · 2 <b>can’t</b> · 3 <b>could</b> · 4 <b>can</b> · 5 <b>could</b> · 6 <b>can’t</b></div></details>
-    </div>
-  </div></details><details class="hoc"><summary>📘 Học trước khi làm · 📝 Soft skill · Teacher feedback</summary><div class="kick k-amber"><span class="dot"></span>📝 Develop soft skills · Understanding feedback</div>
+    <div class="crow" data-qn="13"><span class="qno">8</span> Which sentence is correct?<span class="qopt inline" data-q="cg9" data-ok="">I could play the piano when I was young.</span><span class="qopt inline" data-q="cg9">I can play the piano when I was young.</span></div>
+    <div class="crow" data-qn="16"><span class="qno">9</span> Which sentence is correct?<span class="qopt inline" data-q="cg12">She can’t to go to the movies with us.</span><span class="qopt inline" data-q="cg12" data-ok="">She can’t go to the movies with us.</span></div>
+    </div></div>
+<div class="ket"></div>
+<div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
+</section>
+<section class="phan" data-si="10" data-p="4">
+<div class="phead"><span class="pso">Phần 4/9</span> · 📝 Feedback · check &amp; role-play · câu 10–12</div>
+<details class="hoc"><summary>📘 Học trước khi làm · 📝 Soft skill · Teacher feedback</summary><div class="kick k-amber"><span class="dot"></span>📝 Develop soft skills · Understanding feedback</div>
   <h2>“Understanding Feedback”</h2>
 <div class="vi">Kỹ năng sống: hiểu nhận xét của thầy cô để tiến bộ.</div>
   <div>
@@ -125,25 +337,53 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
       <div class="sub">💡 TIP: try to learn your teacher’s handwriting. If you can’t read it, ask a friend — then ask your teacher.</div>
     </div>
   </div></details>
-<div class="cham"><div class="kick k-green"><span class="dot"></span>✔ True / False + think &amp; ask</div>
-  <h2>Check, then plan a question 📝</h2>
-<div class="vi">Kiểm tra hiểu rồi nghĩ một câu hỏi cụ thể cho thầy cô.</div>
+<div class="cham"><div class="kick k-green"><span class="dot"></span>✔ True / False</div>
+  <h2>True or false? 📝</h2>
+<div class="vi">Đọc lại bài ở slide trước, chọn True hoặc False.</div>
   <div class="grid twocol">
     <div>
       <span class="qrule">Do the statements agree with the passage? <b>TRUE</b> — the text agrees · <b>FALSE</b> — the text says the opposite</span>
-      <div class="tfrow tfcheck" data-qn="1"><div class="qt"><span class="qno">1</span>You hand in a revised draft before the teacher gives you feedback.</div><div class="tfwrap"><div class="qopt" data-q="tf1">True</div><div class="qopt" data-q="tf1" data-ok="">False</div></div><span class="fix">✎ First the draft, then feedback, <b>then</b> the revised draft.</span></div>
-      <div class="tfrow tfcheck" data-qn="2"><div class="qt"><span class="qno">2</span>A short code in a comment can tell you that you spelled a word wrong.</div><div class="tfwrap"><div class="qopt" data-q="tf2" data-ok="">True</div><div class="qopt" data-q="tf2">False</div></div></div>
-      <div class="tfrow tfcheck" data-qn="3"><div class="qt"><span class="qno">3</span>If you can’t read your teacher’s handwriting, you should ignore the comment.</div><div class="tfwrap"><div class="qopt" data-q="tf3">True</div><div class="qopt" data-q="tf3" data-ok="">False</div></div><span class="fix">✎ Ask a friend — then <b>ask</b> your teacher.</span></div>
-      <div class="tfrow tfcheck" data-qn="4"><div class="qt"><span class="qno">4</span>A rubric shows different levels of work.</div><div class="tfwrap"><div class="qopt" data-q="tf4" data-ok="">True</div><div class="qopt" data-q="tf4">False</div></div><span class="fix">✎ The chart gives examples: Good, OK and Needs work.</span></div>
-    </div>
-    <div class="card"><div class="big">💬 Ask a specific question</div>
-      <div class="sub">Omar’s teacher wrote: <i>“Try to make the beginning clearer. Can you add more description about the museum and the airport?”</i> What <b>specific question</b> could Omar ask his teacher? Think for 30 seconds — the teacher will call 2–3 students.</div></div>
+      <div class="tfrow tfcheck" data-qn="1"><div class="qt"><span class="qno">10</span>You hand in a revised draft before the teacher gives you feedback.</div><div class="tfwrap"><div class="qopt" data-q="tf1">True</div><div class="qopt" data-q="tf1" data-ok="">False</div></div><span class="fix">✎ First the draft, then feedback, <b>then</b> the revised draft.</span></div>
+      <div class="tfrow tfcheck" data-qn="2"><div class="qt"><span class="qno">11</span>A short code in a comment can tell you that you spelled a word wrong.</div><div class="tfwrap"><div class="qopt" data-q="tf2" data-ok="">True</div><div class="qopt" data-q="tf2">False</div></div></div>
+      <div class="tfrow tfcheck" data-qn="3"><div class="qt"><span class="qno">12</span>If you can’t read your teacher’s handwriting, you should ignore the comment.</div><div class="tfwrap"><div class="qopt" data-q="tf3">True</div><div class="qopt" data-q="tf3" data-ok="">False</div></div><span class="fix">✎ Ask a friend — then <b>ask</b> your teacher.</span></div>
+      </div>
   </div></div>
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
-<section class="phan" data-si="10" data-p="2">
-<div class="phead"><span class="pso">Phần 2/5</span> · 📖 Chapter review · read · câu 5–8</div>
+<section class="phan" data-si="16" data-p="5" id="extra">
+<div class="phead"><span class="pso">Phần 5/9 · EXTRA</span> · 🔎 Word Hunt · Round 1 · câu 13–17</div>
+<details class="hoc"><summary>📘 Học trước khi làm · 💬 Your ideas · using feedback</summary><div class="kick k-green"><span class="dot"></span>💬 Your ideas · speaking · not graded</div>
+  <h2>Using teacher feedback 📝</h2>
+  <div class="sub"><b>Choose one idea for each sentence. Think for 30 seconds. Say both sentences when your teacher calls on you.</b></div>
+  <div class="vi">Chọn một ý cho mỗi câu. Nghĩ 30 giây. Thầy gọi tên thì nói cả hai câu.</div>
+  <div class="card"><div>1 · If my teacher writes “SP” next to a word, I’ll <span>___</span>.</div><div><span class="chip">check the spelling</span><span class="chip">look it up in a dictionary</span></div></div>
+  <div class="card"><div>2 · If I can’t read a comment, I’ll <span>___</span>.</div><div><span class="chip">ask a friend first</span><span class="chip">ask my teacher</span></div></div>
+  <div class="note">💡 Hints</div><div class="goiY">💡 If my teacher writes “SP” next to a word, I’ll check the spelling. If I can’t read a comment, I’ll ask my teacher.</div></details>
+<div class="cham"><div class="kick k-sky"><span class="dot"></span>🎮 Game cuối buổi · Word Hunt · Round 1</div>
+  <h2>Find it fast 🔎</h2>
+<div class="vi">Mỗi lần một từ — chạm thật nhanh đúng từ ấy trong đoạn văn ⏱.</div>
+  <div class="dictBar"><span class="dictSo">Câu tiếp: 1/5</span><span class="dictDem"></span></div>
+  <div class="dictGhi">📌 Bắt buộc ở nhà (5 từ) — mỗi lần một từ: chạm đúng từ ấy trong đoạn văn. Xong cả 5 thì bấm 📤 Nộp bài.</div>
+  <div class="whCho"></div>
+  <div class="grid">
+    <div class="crow dictRow" data-qn="120" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">13</span></span>Find: <b class="whDich">cast</b> <input class="gap" data-a="cast" readonly></div>
+    <div class="crow dictRow" data-qn="121" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">14</span></span>Find: <b class="whDich">net</b> <input class="gap" data-a="net" readonly></div>
+    <div class="crow dictRow" data-qn="122" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">15</span></span>Find: <b class="whDich">Genie</b> <input class="gap" data-a="Genie" readonly></div>
+    <div class="crow dictRow" data-qn="123" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">16</span></span>Find: <b class="whDich">1,001</b> <input class="gap" data-a="1,001" readonly></div>
+    <div class="crow dictRow" data-qn="124" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">17</span></span>Find: <b class="whDich">Middle Eastern and Indian</b> <input class="gap" data-a="Middle Eastern and Indian" readonly></div>
+  </div>
+  <div class="whBao"></div>
+    <div class="whDoan" data-qn="120"><p><span class="wh">Because</span> <span class="wh">the</span> <span class="wh">king</span> <span class="wh">wants</span> <span class="wh">to</span> <span class="wh">hear</span> <span class="wh">the</span> <span class="wh">rest</span> <span class="wh">of</span> <span class="wh">the</span> <span class="wh">tale,</span> <span class="wh">he</span> <span class="wh">doesn’t</span> <span class="wh">have</span> <span class="wh">her</span> <span class="wh">killed.</span> <span class="wh">Instead,</span> <span class="wh">he</span> <span class="wh">has</span> <span class="wh">her</span> <span class="wh">return</span> <span class="wh">to</span> <span class="wh">complete</span> <span class="wh">the</span> <span class="wh">story</span> <span class="wh">and</span> <span class="wh">begin</span> <span class="wh">a</span> <span class="wh">new</span> <span class="wh">one</span> <span class="wh">for</span> <span class="wh">1,001</span> <span class="wh">nights.</span> <span class="wh">One</span> <span class="wh">of</span> <span class="wh">her</span> <span class="wh">tales</span> <span class="wh">is</span> <span class="wh">called</span> <span class="wh">The</span> <span class="wh">Fisherman</span> <span class="wh">and</span> <span class="wh">the</span> <span class="wh">Genie.</span> <span class="wh">In</span> <span class="wh">the</span> <span class="wh">style</span> <span class="wh">of</span> <span class="wh">Shahrazad,</span> <span class="wh">here</span> <span class="wh">is</span> <span class="wh">a</span> <span class="wh">summary</span> <span class="wh">of</span> <span class="wh">the</span> <span class="wh">story</span> <span class="wh">without</span> <span class="wh">the</span> <span class="wh">ending:</span> <span class="wh">Once</span> <span class="wh">there</span> <span class="wh">was</span> <span class="wh">a</span> <span class="wh">poor</span> <span class="wh">fisherman</span> <span class="wh">who</span> <span class="wh">cast</span> <span class="wh">his</span> <span class="wh">net</span> <span class="wh">into</span> <span class="wh">the</span> <span class="wh">sea.</span> <span class="wh">He</span> <span class="wh">hoped</span> <span class="wh">to</span> <span class="wh">catch</span> <span class="wh">fish</span> <span class="wh">for</span> <span class="wh">his</span> <span class="wh">family,</span> <span class="wh">but</span> <span class="wh">instead,</span> <span class="wh">he</span> <span class="wh">pulled</span> <span class="wh">out</span> <span class="wh">a</span> <span class="wh">large,</span> <span class="wh">old</span> <span class="wh">oil</span> <span class="wh">lamp.</span></p></div>
+    <div class="whDoan" data-qn="121"><p><span class="wh">Instead,</span> <span class="wh">he</span> <span class="wh">has</span> <span class="wh">her</span> <span class="wh">return</span> <span class="wh">to</span> <span class="wh">complete</span> <span class="wh">the</span> <span class="wh">story</span> <span class="wh">and</span> <span class="wh">begin</span> <span class="wh">a</span> <span class="wh">new</span> <span class="wh">one</span> <span class="wh">for</span> <span class="wh">1,001</span> <span class="wh">nights.</span> <span class="wh">One</span> <span class="wh">of</span> <span class="wh">her</span> <span class="wh">tales</span> <span class="wh">is</span> <span class="wh">called</span> <span class="wh">The</span> <span class="wh">Fisherman</span> <span class="wh">and</span> <span class="wh">the</span> <span class="wh">Genie.</span> <span class="wh">In</span> <span class="wh">the</span> <span class="wh">style</span> <span class="wh">of</span> <span class="wh">Shahrazad,</span> <span class="wh">here</span> <span class="wh">is</span> <span class="wh">a</span> <span class="wh">summary</span> <span class="wh">of</span> <span class="wh">the</span> <span class="wh">story</span> <span class="wh">without</span> <span class="wh">the</span> <span class="wh">ending:</span> <span class="wh">Once</span> <span class="wh">there</span> <span class="wh">was</span> <span class="wh">a</span> <span class="wh">poor</span> <span class="wh">fisherman</span> <span class="wh">who</span> <span class="wh">cast</span> <span class="wh">his</span> <span class="wh">net</span> <span class="wh">into</span> <span class="wh">the</span> <span class="wh">sea.</span> <span class="wh">He</span> <span class="wh">hoped</span> <span class="wh">to</span> <span class="wh">catch</span> <span class="wh">fish</span> <span class="wh">for</span> <span class="wh">his</span> <span class="wh">family,</span> <span class="wh">but</span> <span class="wh">instead,</span> <span class="wh">he</span> <span class="wh">pulled</span> <span class="wh">out</span> <span class="wh">a</span> <span class="wh">large,</span> <span class="wh">old</span> <span class="wh">oil</span> <span class="wh">lamp.</span> <span class="wh">When</span> <span class="wh">he</span> <span class="wh">opened</span> <span class="wh">the</span> <span class="wh">lid,</span> <span class="wh">a</span> <span class="wh">genie</span> <span class="wh">with</span> <span class="wh">an</span> <span class="wh">ugly</span> <span class="wh">evil</span> <span class="wh">face</span> <span class="wh">came</span> <span class="wh">out</span> <span class="wh">of</span> <span class="wh">it.</span></p></div>
+    <div class="whDoan" data-qn="122"><p><span class="wh">He</span> <span class="wh">later</span> <span class="wh">marries</span> <span class="wh">other</span> <span class="wh">women</span> <span class="wh">and</span> <span class="wh">has</span> <span class="wh">them</span> <span class="wh">killed</span> <span class="wh">too</span> <span class="wh">until</span> <span class="wh">he</span> <span class="wh">marries</span> <span class="wh">Shahrazad,</span> <span class="wh">who</span> <span class="wh">is</span> <span class="wh">an</span> <span class="wh">amazing</span> <span class="wh">storyteller.</span> <span class="wh">She</span> <span class="wh">protects</span> <span class="wh">herself</span> <span class="wh">by</span> <span class="wh">telling</span> <span class="wh">the</span> <span class="wh">king</span> <span class="wh">a</span> <span class="wh">different</span> <span class="wh">story</span> <span class="wh">every</span> <span class="wh">night,</span> <span class="wh">but</span> <span class="wh">she</span> <span class="wh">stops</span> <span class="wh">right</span> <span class="wh">before</span> <span class="wh">the</span> <span class="wh">ending.</span> <span class="wh">She</span> <span class="wh">then</span> <span class="wh">promises</span> <span class="wh">to</span> <span class="wh">finish</span> <span class="wh">the</span> <span class="wh">story</span> <span class="wh">the</span> <span class="wh">next</span> <span class="wh">evening.</span> <span class="wh">Because</span> <span class="wh">the</span> <span class="wh">king</span> <span class="wh">wants</span> <span class="wh">to</span> <span class="wh">hear</span> <span class="wh">the</span> <span class="wh">rest</span> <span class="wh">of</span> <span class="wh">the</span> <span class="wh">tale,</span> <span class="wh">he</span> <span class="wh">doesn’t</span> <span class="wh">have</span> <span class="wh">her</span> <span class="wh">killed.</span> <span class="wh">Instead,</span> <span class="wh">he</span> <span class="wh">has</span> <span class="wh">her</span> <span class="wh">return</span> <span class="wh">to</span> <span class="wh">complete</span> <span class="wh">the</span> <span class="wh">story</span> <span class="wh">and</span> <span class="wh">begin</span> <span class="wh">a</span> <span class="wh">new</span> <span class="wh">one</span> <span class="wh">for</span> <span class="wh">1,001</span> <span class="wh">nights.</span> <span class="wh">One</span> <span class="wh">of</span> <span class="wh">her</span> <span class="wh">tales</span> <span class="wh">is</span> <span class="wh">called</span> <span class="wh">The</span> <span class="wh">Fisherman</span> <span class="wh">and</span> <span class="wh">the</span> <span class="wh">Genie.</span></p></div>
+    <div class="whDoan" data-qn="123"><p><span class="wh">A</span> <span class="wh">frame</span> <span class="wh">story</span> <span class="wh">is</span> <span class="wh">a</span> <span class="wh">story</span> <span class="wh">that</span> <span class="wh">takes</span> <span class="wh">place</span> <span class="wh">within</span> <span class="wh">another</span> <span class="wh">story</span> <span class="wh">and</span> <span class="wh">is</span> <span class="wh">told</span> <span class="wh">by</span> <span class="wh">one</span> <span class="wh">of</span> <span class="wh">its</span> <span class="wh">characters.</span> <span class="wh">One</span> <span class="wh">Thousand</span> <span class="wh">and</span> <span class="wh">One</span> <span class="wh">Nights</span> <span class="wh">is</span> <span class="wh">one</span> <span class="wh">of</span> <span class="wh">the</span> <span class="wh">most</span> <span class="wh">famous</span> <span class="wh">examples</span> <span class="wh">of</span> <span class="wh">a</span> <span class="wh">frame</span> <span class="wh">story.</span> <span class="wh">It</span> <span class="wh">includes</span> <span class="wh">1,001</span> <span class="wh">Middle</span> <span class="wh">Eastern</span> <span class="wh">and</span> <span class="wh">Indian</span> <span class="wh">stories</span> <span class="wh">that</span> <span class="wh">have</span> <span class="wh">been</span> <span class="wh">collected</span> <span class="wh">over</span> <span class="wh">centuries.</span> <span class="wh">The</span> <span class="wh">entertaining</span> <span class="wh">stories</span> <span class="wh">were</span> <span class="wh">written</span> <span class="wh">by</span> <span class="wh">different</span> <span class="wh">authors,</span> <span class="wh">probably</span> <span class="wh">from</span> <span class="wh">different</span> <span class="wh">cultures.</span> <span class="wh">The</span> <span class="wh">main</span> <span class="wh">story</span> <span class="wh">that</span> <span class="wh">ties</span> <span class="wh">or</span> <span class="wh">connects</span> <span class="wh">all</span> <span class="wh">the</span> <span class="wh">stories</span> <span class="wh">in</span> <span class="wh">the</span> <span class="wh">book</span> <span class="wh">together</span> <span class="wh">is</span> <span class="wh">about</span> <span class="wh">King</span> <span class="wh">Shahryar</span> <span class="wh">and</span> <span class="wh">his</span> <span class="wh">wife.</span></p></div>
+    <div class="whDoan" data-qn="124"><p><span class="wh">A</span> <span class="wh">frame</span> <span class="wh">story</span> <span class="wh">is</span> <span class="wh">a</span> <span class="wh">story</span> <span class="wh">that</span> <span class="wh">takes</span> <span class="wh">place</span> <span class="wh">within</span> <span class="wh">another</span> <span class="wh">story</span> <span class="wh">and</span> <span class="wh">is</span> <span class="wh">told</span> <span class="wh">by</span> <span class="wh">one</span> <span class="wh">of</span> <span class="wh">its</span> <span class="wh">characters.</span> <span class="wh">One</span> <span class="wh">Thousand</span> <span class="wh">and</span> <span class="wh">One</span> <span class="wh">Nights</span> <span class="wh">is</span> <span class="wh">one</span> <span class="wh">of</span> <span class="wh">the</span> <span class="wh">most</span> <span class="wh">famous</span> <span class="wh">examples</span> <span class="wh">of</span> <span class="wh">a</span> <span class="wh">frame</span> <span class="wh">story.</span> <span class="wh">It</span> <span class="wh">includes</span> <span class="wh">1,001</span> <span class="wh">Middle Eastern and Indian</span> <span class="wh">stories</span> <span class="wh">that</span> <span class="wh">have</span> <span class="wh">been</span> <span class="wh">collected</span> <span class="wh">over</span> <span class="wh">centuries.</span> <span class="wh">The</span> <span class="wh">entertaining</span> <span class="wh">stories</span> <span class="wh">were</span> <span class="wh">written</span> <span class="wh">by</span> <span class="wh">different</span> <span class="wh">authors,</span> <span class="wh">probably</span> <span class="wh">from</span> <span class="wh">different</span> <span class="wh">cultures.</span> <span class="wh">The</span> <span class="wh">main</span> <span class="wh">story</span> <span class="wh">that</span> <span class="wh">ties</span> <span class="wh">or</span> <span class="wh">connects</span> <span class="wh">all</span> <span class="wh">the</span> <span class="wh">stories</span> <span class="wh">in</span> <span class="wh">the</span> <span class="wh">book</span> <span class="wh">together</span> <span class="wh">is</span> <span class="wh">about</span> <span class="wh">King</span> <span class="wh">Shahryar</span> <span class="wh">and</span> <span class="wh">his</span> <span class="wh">wife.</span> <span class="wh">The</span> <span class="wh">king</span> <span class="wh">discovers</span> <span class="wh">that</span> <span class="wh">his</span> <span class="wh">wife</span> <span class="wh">has</span> <span class="wh">wronged</span> <span class="wh">him,</span> <span class="wh">so</span> <span class="wh">he</span> <span class="wh">has</span> <span class="wh">her</span> <span class="wh">killed.</span></p></div></div>
+<div class="ket"></div>
+<div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
+</section>
+<section class="phan" data-si="17" data-p="6">
+<div class="phead"><span class="pso">Phần 6/9 · EXTRA</span> · 📖 Chapter review · read (more) · câu 18–19</div>
 
 <div class="cham"><div class="rws-body">
     <div class="rws-left">
@@ -155,124 +395,92 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
       </div>
     </div>
     <div class="rws-right">
-      <div class="rhead">Chapter review · questions 5–8</div>
+      <div class="rhead">Chapter review · questions 18–19</div>
       <div class="rqs">
         <div class="qgroup">
-          <div class="qhead">Questions 5–8 · Multiple choice</div>
+          <div class="qhead">Questions 18–19 · Multiple choice</div>
           <span class="qrule">Choose the best answer.</span>
           <div class="qvi-vi">👉 Chọn đáp án đúng nhất.</div>
-          <div class="qitem" data-qn="5"><div class="qt"><span class="qno">5</span>What is the main idea of the article?</div>
-            <div class="qopt" data-q="cr1">a · Frame stories are very long and take a while to read.</div>
-            <div class="qopt" data-q="cr1" data-ok="">b · One Thousand and One Nights is a famous frame story.</div>
-            <div class="qopt" data-q="cr1">c · One Thousand and One Nights was written by different authors.</div>
-            <div class="qopt" data-q="cr1">d · One Thousand and One Nights has many different characters.</div>
-          </div>
-          <div class="qitem" data-qn="6"><div class="qt"><span class="qno">6</span>According to the article, what is a frame story?</div>
-            <div class="qopt" data-q="cr2">a · a story that includes animals as the main character</div>
-            <div class="qopt" data-q="cr2">b · a story that entertains and teaches a lesson</div>
-            <div class="qopt" data-q="cr2">c · a story written over centuries by different authors</div>
-            <div class="qopt" data-q="cr2" data-ok="">d · a story told by one of the characters in another story</div>
-          </div>
-          <div class="qitem" data-qn="7"><div class="qt"><span class="qno">7</span>How does Shahrazad protect herself?</div>
-            <div class="qopt" data-q="cr3">a · by giving the king a drink that makes him fall asleep every night</div>
-            <div class="qopt" data-q="cr3">b · by staying close to the king and his soldiers</div>
-            <div class="qopt" data-q="cr3">c · by finding a magical oil lamp in the sea with a genie inside of it</div>
-            <div class="qopt" data-q="cr3" data-ok="">d · by telling the king an entertaining and incomplete story every night</div>
-          </div>
-          <div class="qitem" data-qn="8"><div class="qt"><span class="qno">8</span>Who wrote the stories in One Thousand and One Nights?</div>
+          <div class="qitem" data-qn="8"><div class="qt"><span class="qno">18</span>Who wrote the stories in One Thousand and One Nights?</div>
             <div class="qopt" data-q="cr4" data-ok="">a · probably authors from different cultures</div>
             <div class="qopt" data-q="cr4">b · probably King Shahryar</div>
             <div class="qopt" data-q="cr4">c · probably Shahrazad</div>
             <div class="qopt" data-q="cr4">d · probably Geoffrey Chaucer</div>
           </div>
-        </div>
-      </div>
-    </div>
-  </div></div>
-<div class="ket"></div>
-<div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
-</section>
-<section class="phan" data-si="11" data-p="3">
-<div class="phead"><span class="pso">Phần 3/5</span> · 📖 Chapter review · read again · câu 9–11</div>
-
-<div class="cham"><div class="rws-body">
-    <div class="rws-left">
-      <div class="rhead">One Thousand and One Nights</div>
-      <div class="rtext">
-        <p class="rp" data-p="1"><span class="pn">1</span><span><span class="rs">A frame story is a story that takes place within another story and is told by one of its characters.</span> <span class="rs">One Thousand and One Nights is one of the most famous examples of a frame story.</span> <span class="rs">It includes 1,001 Middle Eastern and Indian stories that have been <b class="rw" data-nghia="to bring things together from different places or times">collected</b> over centuries.</span> <span class="rs">The entertaining stories were written by different authors, probably from different cultures.</span></span></p>
-        <p class="rp" data-p="2"><span class="pn">2</span><span><span class="rs">The main story that ties or connects all the stories in the book together is about King Shahryar and his wife.</span> <span class="rs">The king discovers that his wife has <b class="rw" data-nghia="to treat someone unfairly">wronged</b> him, so he has her killed.</span> <span class="rs">He later marries other women and has them killed too until he marries Shahrazad, who is an amazing storyteller.</span> <span class="rs">She protects herself by telling the king a different story every night, but she stops right before the <b class="rw" data-nghia="the final part of a story">ending</b>.</span> <span class="rs">She then <b class="rw" data-nghia="to say that you will surely do something">promises</b> to finish the story the next evening.</span> <span class="rs">Because the king wants to hear the rest of the tale, he doesn’t have her killed.</span> <span class="rs">Instead, he has her return to complete the story and begin a new one for 1,001 nights.</span></span></p>
-        <p class="rp" data-p="3"><span class="pn">3</span><span><span class="rs">One of her tales is called The Fisherman and the <b class="rw" data-nghia="a magical creature in Arabian folktales">Genie</b>.</span> <span class="rs">In the style of Shahrazad, here is a summary of the story without the ending:</span></span></p><p class="rp" data-p="4"><span class="pn">4</span><span><span class="rs">Once there was a poor fisherman who cast his net into the sea.</span> <span class="rs">He hoped to catch fish for his family, but instead, he pulled out a large, old <b class="rw" data-nghia="an object that uses oil to make light">oil lamp</b>.</span> <span class="rs">When he opened the lid, a genie with an ugly evil face came out of it.</span> <span class="rs">The genie laughed and said in a loud voice, “I have been in that lamp for a long time, and I am hungry.</span> <span class="rs">I am going to eat you right now!”</span> <span class="rs">This <b class="rw" data-nghia="to make someone feel afraid">frightened</b> the fisherman.</span> <span class="rs">He needed to think of a way to <b class="rw" data-nghia="to escape from a person or place">get away</b> from the genie.</span> <span class="rs">Then he had an idea…</span></span></p>
-      </div>
-    </div>
-    <div class="rws-right">
-      <div class="rhead">Chapter review · questions 9–11</div>
-      <div class="rqs">
-        <div class="qgroup">
-          <div class="qhead">Questions 9–11 · Multiple choice</div>
-          <span class="qrule">Choose the best answer.</span>
-          <div class="qvi-vi">👉 Chọn đáp án đúng nhất.</div>
-          <div class="qitem" data-qn="9"><div class="qt"><span class="qno">9</span>What is the correct meaning of the word connect in Paragraph 2?</div>
-            <div class="qopt" data-q="cr5">a · to separate</div>
-            <div class="qopt" data-q="cr5" data-ok="">b · to bring together</div>
-            <div class="qopt" data-q="cr5">c · to describe in detail</div>
-            <div class="qopt" data-q="cr5">d · to share with others</div>
-          </div>
-          <div class="qitem" data-qn="11"><div class="qt"><span class="qno">10</span>What is the story of The Fisherman and the Genie about?</div>
+          <div class="qitem" data-qn="11"><div class="qt"><span class="qno">19</span>What is the story of The Fisherman and the Genie about?</div>
             <div class="qopt" data-q="cr7">a · a genie with a loud voice who becomes friends with a fisherman</div>
             <div class="qopt" data-q="cr7" data-ok="">b · a fisherman who finds a hungry genie and tries to get away from him</div>
             <div class="qopt" data-q="cr7">c · a woman who tells a new story to her king every night</div>
             <div class="qopt" data-q="cr7">d · a fisherman who uses a genie to help him catch fish</div>
           </div>
-          <div class="qitem" data-qn="12"><div class="qt"><span class="qno">11</span>How does The Fisherman and the Genie begin?</div>
-            <div class="qopt" data-q="cr8">a · A fisherman pulled an oil lamp out of the sea.</div>
-            <div class="qopt" data-q="cr8">b · A fisherman tried to get away from a genie.</div>
-            <div class="qopt" data-q="cr8">c · A genie came out of a lamp.</div>
-            <div class="qopt" data-q="cr8" data-ok="">d · A fisherman cast his net into the sea.</div>
           </div>
-        </div>
       </div>
     </div>
   </div></div>
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
-<section class="phan" data-si="12" data-p="4">
-<div class="phead"><span class="pso">Phần 4/5</span> · ✍ Chapter review · grammar · câu 12–15</div>
+<section class="phan" data-si="18" data-p="7">
+<div class="phead"><span class="pso">Phần 7/9 · EXTRA</span> · ✍ Chapter review · can / could (more) · câu 20–21</div>
 
-<div class="cham"><div class="kick k-sky"><span class="dot"></span>Chapter review · grammar</div>
+<div class="cham"><div class="kick k-sky"><span class="dot"></span>Extra · chapter review · grammar</div>
   <h2>Which sentence is correct? 🧩</h2>
-  <div class="vi">Chọn hoặc điền đáp án đúng. 🔑 chấm điểm.</div>
+  <div class="note">💡 can = now · could = past</div>
+  <div class="vi">Tự chọn, làm ở nhà: chọn câu đúng.</div>
   <div class="grid">
-    <div class="crow" data-qn="13"><span class="qno">12</span> Which sentence is correct?<span class="qopt inline" data-q="cg9" data-ok="">I could play the piano when I was young.</span><span class="qopt inline" data-q="cg9">I could to play the piano when I was young.</span></div>
-    <div class="crow" data-qn="14"><span class="qno">13</span> Which sentence is correct?<span class="qopt inline" data-q="cg10">Tie-ming can to speak four languages.</span><span class="qopt inline" data-q="cg10" data-ok="">Tie-ming can speak four languages.</span></div>
-    <div class="crow" data-qn="16"><span class="qno">14</span> Which sentence is correct?<span class="qopt inline" data-q="cg12">She can’t to go to the movies with us.</span><span class="qopt inline" data-q="cg12" data-ok="">She can’t go to the movies with us.</span></div>
-    <div class="crow" data-qn="20"><span class="qno">15</span> Which sentence is correct?<span class="qopt inline" data-q="cg16" data-ok="">He couldn’t walk until he was two years old.</span><span class="qopt inline" data-q="cg16">He couldn’t to walk until he was two years old.</span></div>
+    <div class="crow" data-qn="14"><span class="qno">20</span> Which sentence is correct?<span class="qopt inline" data-q="cg10">Tie-ming can to speak four languages.</span><span class="qopt inline" data-q="cg10" data-ok="">Tie-ming can speak four languages.</span></div>
+    <div class="crow" data-qn="20"><span class="qno">21</span> Which sentence is correct?<span class="qopt inline" data-q="cg16" data-ok="">He couldn’t walk until he was two years old.</span><span class="qopt inline" data-q="cg16">He couldn’t to walk until he was two years old.</span></div>
   </div></div>
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
-<section class="phan" data-si="17" data-p="5" id="extra">
-<div class="phead"><span class="pso">Phần 5/5 · EXTRA</span> · ✍ Chapter review · vocabulary · câu 16–21</div>
+<section class="phan" data-si="19" data-p="8">
+<div class="phead"><span class="pso">Phần 8/9 · EXTRA</span> · ✍ Chapter review · vocabulary · câu 22–27</div>
 
 <div class="cham"><div class="kick k-lav"><span class="dot"></span>Chapter review · vocabulary</div>
   <h2>Complete the sentences 🗂</h2>
   <div><span class="tuchip">cultures</span><span class="tuchip">customs</span><span class="tuchip">ending</span><span class="tuchip">handwriting</span><span class="tuchip">return</span><span class="tuchip">revise</span><span class="tuchip">share</span><span class="tuchip">spelling</span></div>
   <div class="vi">Bấm một thẻ rồi bấm vào chỗ trống — mỗi thẻ dùng một lần, có 2 thẻ thừa. 🔑 chấm điểm.</div>
   <div class="grid">
-    <div class="qitem" data-qn="21"><div class="qline"><span class="qno">16</span>After getting feedback, I will <select class="blank" data-w="revise"><option value="">— chọn —</option><option>cultures</option><option>customs</option><option>ending</option><option>handwriting</option><option>return</option><option>revise</option><option>share</option><option>spelling</option></select> my draft to make it clearer.</div></div>
-    <div class="qitem" data-qn="23"><div class="qline"><span class="qno">17</span>You can learn a lot about Indian <select class="blank" data-w="customs"><option value="">— chọn —</option><option>cultures</option><option>customs</option><option>ending</option><option>handwriting</option><option>return</option><option>revise</option><option>share</option><option>spelling</option></select> from this book.</div></div>
-<div class="qitem" data-qn="25"><div class="qline"><span class="qno">18</span>I forgot to <select class="blank" data-w="return"><option value="">— chọn —</option><option>cultures</option><option>customs</option><option>ending</option><option>handwriting</option><option>return</option><option>revise</option><option>share</option><option>spelling</option></select> the book to the library.</div></div>
-    <div class="qitem" data-qn="26"><div class="qline"><span class="qno">19</span>Traveling abroad is the best way to learn about different <select class="blank" data-w="cultures"><option value="">— chọn —</option><option>cultures</option><option>customs</option><option>ending</option><option>handwriting</option><option>return</option><option>revise</option><option>share</option><option>spelling</option></select>.</div></div>
-    <div class="qitem" data-qn="27"><div class="qline"><span class="qno">20</span>The way you form letters when writing by hand is your <select class="blank" data-w="handwriting"><option value="">— chọn —</option><option>cultures</option><option>customs</option><option>ending</option><option>handwriting</option><option>return</option><option>revise</option><option>share</option><option>spelling</option></select>.</div></div>
-    <div class="qitem" data-qn="28"><div class="qline"><span class="qno">21</span>Please <select class="blank" data-w="share"><option value="">— chọn —</option><option>cultures</option><option>customs</option><option>ending</option><option>handwriting</option><option>return</option><option>revise</option><option>share</option><option>spelling</option></select> a story about your childhood.</div></div>
+    <div class="qitem" data-qn="21"><div class="qline"><span class="qno">22</span>After getting feedback, I will <select class="blank" data-w="revise"><option value="">— chọn —</option><option>cultures</option><option>customs</option><option>ending</option><option>handwriting</option><option>return</option><option>revise</option><option>share</option><option>spelling</option></select> my draft to make it clearer.</div></div>
+    <div class="qitem" data-qn="23"><div class="qline"><span class="qno">23</span>Bowing to say hello is one of the traditional <select class="blank" data-w="customs"><option value="">— chọn —</option><option>cultures</option><option>customs</option><option>ending</option><option>handwriting</option><option>return</option><option>revise</option><option>share</option><option>spelling</option></select> in this country.</div></div>
+<div class="qitem" data-qn="25"><div class="qline"><span class="qno">24</span>I forgot to <select class="blank" data-w="return"><option value="">— chọn —</option><option>cultures</option><option>customs</option><option>ending</option><option>handwriting</option><option>return</option><option>revise</option><option>share</option><option>spelling</option></select> the book to the library.</div></div>
+    <div class="qitem" data-qn="26"><div class="qline"><span class="qno">25</span>Traveling abroad is the best way to learn about different <select class="blank" data-w="cultures"><option value="">— chọn —</option><option>cultures</option><option>customs</option><option>ending</option><option>handwriting</option><option>return</option><option>revise</option><option>share</option><option>spelling</option></select>.</div></div>
+    <div class="qitem" data-qn="27"><div class="qline"><span class="qno">26</span>The way you form letters when writing by hand is your <select class="blank" data-w="handwriting"><option value="">— chọn —</option><option>cultures</option><option>customs</option><option>ending</option><option>handwriting</option><option>return</option><option>revise</option><option>share</option><option>spelling</option></select>.</div></div>
+    <div class="qitem" data-qn="28"><div class="qline"><span class="qno">27</span>Please <select class="blank" data-w="share"><option value="">— chọn —</option><option>cultures</option><option>customs</option><option>ending</option><option>handwriting</option><option>return</option><option>revise</option><option>share</option><option>spelling</option></select> a story about your childhood with us. We’d love to hear it.</div></div>
   </div>
   <div class="card"><div class="big">📖 Use a dictionary: <i>busy</i> and <i>shake</i> <span>· not graded</span></div><div class="sub">Both words are in «Hats for Jizo» (Lesson 3). For each one, write: <b>part of speech</b> · <b>pronunciation</b> · <b>other forms</b> · <b>definition</b> · the <b>sentence from the story</b> · <b>your own sentence</b>.</div><textarea class="win" placeholder="busy — adjective · /ˈbɪzi/ · busier, busiest · having a lot to do · “everyone was too busy” · My own sentence: …"></textarea></div></div>
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
+<section class="phan" data-si="20" data-p="9">
+<div class="phead"><span class="pso">Phần 9/9 · EXTRA</span> · 🔎 Word Hunt · Round 2 · câu 28–32</div>
+
+<div class="cham"><div class="kick k-sky"><span class="dot"></span>🎮 Word Hunt · Round 2 · ở nhà</div>
+  <h2>Find it fast 🔎</h2>
+<div class="vi">Đọc nghĩa tiếng Anh — chạm thật nhanh từ đúng trong đoạn văn ⏱.</div>
+  <div class="dictBar"><span class="dictSo">Câu tiếp: 1/5</span><span class="dictDem"></span></div>
+  <div class="dictGhi">⭐ Tự chọn ở nhà (5 từ) — mỗi lần một nghĩa: chạm từ có nghĩa ấy trong đoạn văn. Xong cả 5 thì bấm 📤 Nộp bài. Chạm ĐÚNG DẠNG từ trong đoạn (có thể có -s, -ed…). Tap the word exactly as it appears in the passage.</div>
+  <div class="whCho"></div>
+  <div class="grid">
+    <div class="crow dictRow" data-qn="125" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">28</span></span>Find the word that means: <i class="whDich">to bring things together from different places or times</i> <input class="gap" data-a="collected" readonly></div>
+    <div class="crow dictRow" data-qn="126" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">29</span></span>Find the word that means: <i class="whDich">to make someone feel afraid</i> <input class="gap" data-a="frightened" readonly></div>
+    <div class="crow dictRow" data-qn="127" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">30</span></span>Find the word that means: <i class="whDich">to escape from a person or place</i> <input class="gap" data-a="get away" readonly></div>
+    <div class="crow dictRow" data-qn="128" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">31</span></span>Find the word that means: <i class="whDich">to treat someone unfairly</i> <input class="gap" data-a="wronged" readonly></div>
+    <div class="crow dictRow" data-qn="129" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">32</span></span>Find the word that means: <i class="whDich">to say that you will surely do something</i> <input class="gap" data-a="promises" readonly></div>
+  </div>
+  <div class="whBao"></div>
+    <div class="whDoan" data-qn="125"><p><span class="wh">One</span> <span class="wh">Thousand</span> <span class="wh">and</span> <span class="wh">One</span> <span class="wh">Nights</span> <span class="wh">is</span> <span class="wh">one</span> <span class="wh">of</span> <span class="wh">the</span> <span class="wh">most</span> <span class="wh">famous</span> <span class="wh">examples</span> <span class="wh">of</span> <span class="wh">a</span> <span class="wh">frame</span> <span class="wh">story.</span> <span class="wh">It</span> <span class="wh">includes</span> <span class="wh">1,001</span> <span class="wh">Middle</span> <span class="wh">Eastern</span> <span class="wh">and</span> <span class="wh">Indian</span> <span class="wh">stories</span> <span class="wh">that</span> <span class="wh">have</span> <span class="wh">been</span> <span class="wh">collected</span> <span class="wh">over</span> <span class="wh">centuries.</span> <span class="wh">The</span> <span class="wh">entertaining</span> <span class="wh">stories</span> <span class="wh">were</span> <span class="wh">written</span> <span class="wh">by</span> <span class="wh">different</span> <span class="wh">authors,</span> <span class="wh">probably</span> <span class="wh">from</span> <span class="wh">different</span> <span class="wh">cultures.</span> <span class="wh">The</span> <span class="wh">main</span> <span class="wh">story</span> <span class="wh">that</span> <span class="wh">ties</span> <span class="wh">or</span> <span class="wh">connects</span> <span class="wh">all</span> <span class="wh">the</span> <span class="wh">stories</span> <span class="wh">in</span> <span class="wh">the</span> <span class="wh">book</span> <span class="wh">together</span> <span class="wh">is</span> <span class="wh">about</span> <span class="wh">King</span> <span class="wh">Shahryar</span> <span class="wh">and</span> <span class="wh">his</span> <span class="wh">wife.</span> <span class="wh">The</span> <span class="wh">king</span> <span class="wh">discovers</span> <span class="wh">that</span> <span class="wh">his</span> <span class="wh">wife</span> <span class="wh">has</span> <span class="wh">wronged</span> <span class="wh">him,</span> <span class="wh">so</span> <span class="wh">he</span> <span class="wh">has</span> <span class="wh">her</span> <span class="wh">killed.</span> <span class="wh">He</span> <span class="wh">later</span> <span class="wh">marries</span> <span class="wh">other</span> <span class="wh">women</span> <span class="wh">and</span> <span class="wh">has</span> <span class="wh">them</span> <span class="wh">killed</span> <span class="wh">too</span> <span class="wh">until</span> <span class="wh">he</span> <span class="wh">marries</span> <span class="wh">Shahrazad,</span> <span class="wh">who</span> <span class="wh">is</span> <span class="wh">an</span> <span class="wh">amazing</span> <span class="wh">storyteller.</span></p></div>
+    <div class="whDoan" data-qn="126"><p><span class="wh">He</span> <span class="wh">hoped</span> <span class="wh">to</span> <span class="wh">catch</span> <span class="wh">fish</span> <span class="wh">for</span> <span class="wh">his</span> <span class="wh">family,</span> <span class="wh">but</span> <span class="wh">instead,</span> <span class="wh">he</span> <span class="wh">pulled</span> <span class="wh">out</span> <span class="wh">a</span> <span class="wh">large,</span> <span class="wh">old</span> <span class="wh">oil</span> <span class="wh">lamp.</span> <span class="wh">When</span> <span class="wh">he</span> <span class="wh">opened</span> <span class="wh">the</span> <span class="wh">lid,</span> <span class="wh">a</span> <span class="wh">genie</span> <span class="wh">with</span> <span class="wh">an</span> <span class="wh">ugly</span> <span class="wh">evil</span> <span class="wh">face</span> <span class="wh">came</span> <span class="wh">out</span> <span class="wh">of</span> <span class="wh">it.</span> <span class="wh">The</span> <span class="wh">genie</span> <span class="wh">laughed</span> <span class="wh">and</span> <span class="wh">said</span> <span class="wh">in</span> <span class="wh">a</span> <span class="wh">loud</span> <span class="wh">voice,</span> <span class="wh">“I</span> <span class="wh">have</span> <span class="wh">been</span> <span class="wh">in</span> <span class="wh">that</span> <span class="wh">lamp</span> <span class="wh">for</span> <span class="wh">a</span> <span class="wh">long</span> <span class="wh">time,</span> <span class="wh">and</span> <span class="wh">I</span> <span class="wh">am</span> <span class="wh">hungry.</span> <span class="wh">I</span> <span class="wh">am</span> <span class="wh">going</span> <span class="wh">to</span> <span class="wh">eat</span> <span class="wh">you</span> <span class="wh">right</span> <span class="wh">now!”</span> <span class="wh">This</span> <span class="wh">frightened</span> <span class="wh">the</span> <span class="wh">fisherman.</span> <span class="wh">He</span> <span class="wh">needed</span> <span class="wh">to</span> <span class="wh">think</span> <span class="wh">of</span> <span class="wh">a</span> <span class="wh">way</span> <span class="wh">to</span> <span class="wh">get</span> <span class="wh">away</span> <span class="wh">from</span> <span class="wh">the</span> <span class="wh">genie.</span> <span class="wh">Then</span> <span class="wh">he</span> <span class="wh">had</span> <span class="wh">an</span> <span class="wh">idea…</span></p></div>
+    <div class="whDoan" data-qn="127"><p><span class="wh">He</span> <span class="wh">hoped</span> <span class="wh">to</span> <span class="wh">catch</span> <span class="wh">fish</span> <span class="wh">for</span> <span class="wh">his</span> <span class="wh">family,</span> <span class="wh">but</span> <span class="wh">instead,</span> <span class="wh">he</span> <span class="wh">pulled</span> <span class="wh">out</span> <span class="wh">a</span> <span class="wh">large,</span> <span class="wh">old</span> <span class="wh">oil</span> <span class="wh">lamp.</span> <span class="wh">When</span> <span class="wh">he</span> <span class="wh">opened</span> <span class="wh">the</span> <span class="wh">lid,</span> <span class="wh">a</span> <span class="wh">genie</span> <span class="wh">with</span> <span class="wh">an</span> <span class="wh">ugly</span> <span class="wh">evil</span> <span class="wh">face</span> <span class="wh">came</span> <span class="wh">out</span> <span class="wh">of</span> <span class="wh">it.</span> <span class="wh">The</span> <span class="wh">genie</span> <span class="wh">laughed</span> <span class="wh">and</span> <span class="wh">said</span> <span class="wh">in</span> <span class="wh">a</span> <span class="wh">loud</span> <span class="wh">voice,</span> <span class="wh">“I</span> <span class="wh">have</span> <span class="wh">been</span> <span class="wh">in</span> <span class="wh">that</span> <span class="wh">lamp</span> <span class="wh">for</span> <span class="wh">a</span> <span class="wh">long</span> <span class="wh">time,</span> <span class="wh">and</span> <span class="wh">I</span> <span class="wh">am</span> <span class="wh">hungry.</span> <span class="wh">I</span> <span class="wh">am</span> <span class="wh">going</span> <span class="wh">to</span> <span class="wh">eat</span> <span class="wh">you</span> <span class="wh">right</span> <span class="wh">now!”</span> <span class="wh">This</span> <span class="wh">frightened</span> <span class="wh">the</span> <span class="wh">fisherman.</span> <span class="wh">He</span> <span class="wh">needed</span> <span class="wh">to</span> <span class="wh">think</span> <span class="wh">of</span> <span class="wh">a</span> <span class="wh">way</span> <span class="wh">to</span> <span class="wh">get away</span> <span class="wh">from</span> <span class="wh">the</span> <span class="wh">genie.</span></p></div>
+    <div class="whDoan" data-qn="128"><p><span class="wh">The</span> <span class="wh">entertaining</span> <span class="wh">stories</span> <span class="wh">were</span> <span class="wh">written</span> <span class="wh">by</span> <span class="wh">different</span> <span class="wh">authors,</span> <span class="wh">probably</span> <span class="wh">from</span> <span class="wh">different</span> <span class="wh">cultures.</span> <span class="wh">The</span> <span class="wh">main</span> <span class="wh">story</span> <span class="wh">that</span> <span class="wh">ties</span> <span class="wh">or</span> <span class="wh">connects</span> <span class="wh">all</span> <span class="wh">the</span> <span class="wh">stories</span> <span class="wh">in</span> <span class="wh">the</span> <span class="wh">book</span> <span class="wh">together</span> <span class="wh">is</span> <span class="wh">about</span> <span class="wh">King</span> <span class="wh">Shahryar</span> <span class="wh">and</span> <span class="wh">his</span> <span class="wh">wife.</span> <span class="wh">The</span> <span class="wh">king</span> <span class="wh">discovers</span> <span class="wh">that</span> <span class="wh">his</span> <span class="wh">wife</span> <span class="wh">has</span> <span class="wh">wronged</span> <span class="wh">him,</span> <span class="wh">so</span> <span class="wh">he</span> <span class="wh">has</span> <span class="wh">her</span> <span class="wh">killed.</span> <span class="wh">He</span> <span class="wh">later</span> <span class="wh">marries</span> <span class="wh">other</span> <span class="wh">women</span> <span class="wh">and</span> <span class="wh">has</span> <span class="wh">them</span> <span class="wh">killed</span> <span class="wh">too</span> <span class="wh">until</span> <span class="wh">he</span> <span class="wh">marries</span> <span class="wh">Shahrazad,</span> <span class="wh">who</span> <span class="wh">is</span> <span class="wh">an</span> <span class="wh">amazing</span> <span class="wh">storyteller.</span> <span class="wh">She</span> <span class="wh">protects</span> <span class="wh">herself</span> <span class="wh">by</span> <span class="wh">telling</span> <span class="wh">the</span> <span class="wh">king</span> <span class="wh">a</span> <span class="wh">different</span> <span class="wh">story</span> <span class="wh">every</span> <span class="wh">night,</span> <span class="wh">but</span> <span class="wh">she</span> <span class="wh">stops</span> <span class="wh">right</span> <span class="wh">before</span> <span class="wh">the</span> <span class="wh">ending.</span></p></div>
+    <div class="whDoan" data-qn="129"><p><span class="wh">He</span> <span class="wh">later</span> <span class="wh">marries</span> <span class="wh">other</span> <span class="wh">women</span> <span class="wh">and</span> <span class="wh">has</span> <span class="wh">them</span> <span class="wh">killed</span> <span class="wh">too</span> <span class="wh">until</span> <span class="wh">he</span> <span class="wh">marries</span> <span class="wh">Shahrazad,</span> <span class="wh">who</span> <span class="wh">is</span> <span class="wh">an</span> <span class="wh">amazing</span> <span class="wh">storyteller.</span> <span class="wh">She</span> <span class="wh">protects</span> <span class="wh">herself</span> <span class="wh">by</span> <span class="wh">telling</span> <span class="wh">the</span> <span class="wh">king</span> <span class="wh">a</span> <span class="wh">different</span> <span class="wh">story</span> <span class="wh">every</span> <span class="wh">night,</span> <span class="wh">but</span> <span class="wh">she</span> <span class="wh">stops</span> <span class="wh">right</span> <span class="wh">before</span> <span class="wh">the</span> <span class="wh">ending.</span> <span class="wh">She</span> <span class="wh">then</span> <span class="wh">promises</span> <span class="wh">to</span> <span class="wh">finish</span> <span class="wh">the</span> <span class="wh">story</span> <span class="wh">the</span> <span class="wh">next</span> <span class="wh">evening.</span> <span class="wh">Because</span> <span class="wh">the</span> <span class="wh">king</span> <span class="wh">wants</span> <span class="wh">to</span> <span class="wh">hear</span> <span class="wh">the</span> <span class="wh">rest</span> <span class="wh">of</span> <span class="wh">the</span> <span class="wh">tale,</span> <span class="wh">he</span> <span class="wh">doesn’t</span> <span class="wh">have</span> <span class="wh">her</span> <span class="wh">killed.</span> <span class="wh">Instead,</span> <span class="wh">he</span> <span class="wh">has</span> <span class="wh">her</span> <span class="wh">return</span> <span class="wh">to</span> <span class="wh">complete</span> <span class="wh">the</span> <span class="wh">story</span> <span class="wh">and</span> <span class="wh">begin</span> <span class="wh">a</span> <span class="wh">new</span> <span class="wh">one</span> <span class="wh">for</span> <span class="wh">1,001</span> <span class="wh">nights.</span> <span class="wh">One</span> <span class="wh">of</span> <span class="wh">her</span> <span class="wh">tales</span> <span class="wh">is</span> <span class="wh">called</span> <span class="wh">The</span> <span class="wh">Fisherman</span> <span class="wh">and</span> <span class="wh">the</span> <span class="wh">Genie.</span></p></div></div>
+<div class="ket"></div>
+<div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
+</section>
 <section class="phan" id="btvn"><div class="phead">✍️ Bài về nhà</div><div class="kick k-amber"><span class="dot"></span>📚 Bài tập về nhà · Lesson 4</div>
   <h2>Trước buổi học sau…</h2>
-  <div class="btvnDs"><div class="btvnTieu">📚 Bắt buộc · Required</div><div class="btvnDong">🔁 Làm lại các câu em làm sai</div><div class="btvnDong">⭐ Làm phần Extra</div><div class="btvnDong">🎯 Bài riêng của em: 5 câu</div><div class="btvnTieu">Tự chọn · Optional</div><div class="btvnDong">📒 Ghi vào vở: từ vựng (chép tay)</div><div class="btvnDong">🃏 Học từ vựng bài mới</div></div>
+  <div class="btvnDs"><div class="btvnTieu">📚 Bắt buộc · Required</div><div class="btvnDong">🔁 Làm lại các câu em làm sai</div><div class="btvnDong">🎯 Bài riêng của em: 5 câu</div><div class="btvnDong">⭐ Extra: read (2) + can / could (2) + vocabulary (6)</div><div class="btvnTieu">Tự chọn · Optional</div><div class="btvnDong">📒 Ghi vào vở: từ vựng (chép tay)</div><div class="btvnDong">🃏 Học từ vựng bài mới</div></div>
   <div class="sub">👋 Hẹn gặp em ở <span class="glow">Chương 4</span>! ✍️</div>
 </section>
 </main>
@@ -287,7 +495,7 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
   var MA = 'A2RWC3L4', PRE = 'A2-';
   var NHA = /[?&]nha=1\b/.test(location.search);
   var LESSON = MA + (NHA ? '-NHA' : '');
-  var LG = {"cg10": {"cau": "Which sentence is correct? (Tie-ming can (to) speak four languages.)", "dung": "Tie-ming can speak four languages.", "nhieu": "Tie-ming can to speak four languages.", "buoc": ["Modal: <b>can</b>.", "can + nguyên mẫu trần.", "→ can speak."], "vi_sao_sai": "<b>can to speak</b>: cùng lỗi với câu trước. Bốn câu của phần này chỉ kiểm MỘT điều — có \"to\" sau can/could hay không. Câu trả lời luôn là: không."}, "cg12": {"cau": "Which sentence is correct? (She can’t (to) go to the movies with us.)", "dung": "She can’t go to the movies with us.", "nhieu": "She can’t to go to the movies with us.", "buoc": ["Modal phủ định: <b>can’t</b>.", "Phủ định không đổi luật: can’t + nguyên mẫu trần.", "→ can’t go."], "vi_sao_sai": "<b>can’t to go</b>: có thể em nhớ \"don’t want to go\" rồi ghép sang. Nhưng can’t là modal, don’t want là động từ thường + to. Khác họ."}, "cg16": {"cau": "Which sentence is correct? (He couldn’t (to) walk until he was two years old.)", "dung": "He couldn’t walk until he was two years old.", "nhieu": "He couldn’t to walk until he was two years old.", "buoc": ["Modal: couldn’t.", "+ nguyên mẫu trần.", "→ couldn’t walk."], "vi_sao_sai": "<b>couldn’t to walk</b> — cùng lỗi. Tổng kết cả phần: can · can’t · could · couldn’t, khẳng định hay câu hỏi, đều + động từ trần. Không có ngoại lệ."}, "cg9": {"cau": "Which sentence is correct? (I could (to) play the piano when I was young.)", "dung": "I could play the piano when I was young.", "nhieu": "I could to play the piano when I was young.", "buoc": ["Tìm modal: <b>could</b>.", "Sau modal là nguyên mẫu KHÔNG to.", "→ could play."], "vi_sao_sai": "<b>could to play</b> lây từ \"was able to play\" — cụm \"be able to\" có to, còn could thì không. Hai cách nói cùng nghĩa nhưng khác khuôn."}};
+  var LG = {"cg10": {"cau": "Which sentence is correct? (Tie-ming can (to) speak four languages.)", "dung": "Tie-ming can speak four languages.", "nhieu": "Tie-ming can to speak four languages.", "buoc": ["Modal: <b>can</b>.", "can + nguyên mẫu trần.", "→ can speak."], "vi_sao_sai": "<b>can to speak</b>: cùng lỗi với câu trước. Bốn câu của phần này chỉ kiểm MỘT điều — có \"to\" sau can/could hay không. Câu trả lời luôn là: không."}, "cg12": {"cau": "Which sentence is correct? (She can’t (to) go to the movies with us.)", "dung": "She can’t go to the movies with us.", "nhieu": "She can’t to go to the movies with us.", "buoc": ["Modal phủ định: <b>can’t</b>.", "Phủ định không đổi luật: can’t + nguyên mẫu trần.", "→ can’t go."], "vi_sao_sai": "<b>can’t to go</b>: có thể em nhớ \"don’t want to go\" rồi ghép sang. Nhưng can’t là modal, don’t want là động từ thường + to. Khác họ."}, "cg16": {"cau": "Which sentence is correct? (He couldn’t (to) walk until he was two years old.)", "dung": "He couldn’t walk until he was two years old.", "nhieu": "He couldn’t to walk until he was two years old.", "buoc": ["Modal: couldn’t.", "+ nguyên mẫu trần.", "→ couldn’t walk."], "vi_sao_sai": "<b>couldn’t to walk</b> — cùng lỗi. Tổng kết cả phần: can · can’t · could · couldn’t, khẳng định hay câu hỏi, đều + động từ trần. Không có ngoại lệ."}, "cg9": {"cau": "Which sentence is correct? (I can / could play the piano when I was young.)", "dung": "I could play the piano when I was young.", "nhieu": "I can play the piano when I was young.", "buoc": ["Tìm mốc thời gian: <b>when I was young</b> — chuyện đã qua.", "Quá khứ → <b>could</b>; bây giờ → <b>can</b>.", "→ I could play the piano when I was young."], "vi_sao_sai": "<b>can</b> nói khả năng BÂY GIỜ, mà câu có <b>when I was young</b> (hồi nhỏ). Chuyện hồi nhỏ thì dùng could."}};
   function sbHead(){ return { apikey: SB_KEY, Authorization: 'Bearer ' + SB_KEY, 'Content-Type': 'application/json' }; }
   function lay(k){ try{ return localStorage.getItem(k) || ''; }catch(_){ return ''; } }
   function ghi(k, v){ try{ if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); }catch(_){} }

@@ -99,7 +99,7 @@ button.nop{font:inherit;font-weight:700;padding:12px 22px;border-radius:24px;bor
         /* thầy 08/11: «chỉ nên hiện các buổi trong gói» — buổi sau ngày hết gói ẩn (trừ buổi đã đăng ký / đã mua) */
         var ds = (j.cac_buoi || []).filter(function(b){ return b.dang_ky || b.mua || !han || Date.parse(b.luc) <= Date.parse(han); });
         if (j.__st >= 400){ o2.textContent = 'Chưa tải được lịch — mở lại hộp này sau nhé.'; return; }
-        if (!ds.length){ o2.textContent = 'Chưa có buổi Nói IELTS nào trong hạn gói — xem lại sau nhé.'; return; }
+        if (!ds.length){ o2.textContent = 'Chưa có buổi Chủ Nhật nào trong hạn gói — xem lại sau nhé. (Gói: mỗi tháng 1 buổi Chủ Nhật tuần riêng cùng lớp trả phí · buổi thứ 2 trong tháng 75.000đ)' /* VA-GOITUANRIENG-07-12 */ + ''; return; }
         var canTen = false, h = ds.map(function(b){
           var dau = '<div style="padding:6px 0;border-top:1px solid #f0e2b6"><b>📅 ' + esc(ngayVN(b.luc)) + '</b> ';
           if (b.nghi) return dau + '· 🚫 nghỉ</div>';

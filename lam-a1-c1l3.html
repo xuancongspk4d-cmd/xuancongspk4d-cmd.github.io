@@ -1,7 +1,152 @@
 <!DOCTYPE html>
 <html lang="en"><head><script>/* ==VA-DUPHONGGH-05-12== ban du phong GitHub: tieng -> kho tieng-1/tieng-2 */(function(){var T1="https://xuancongspk4d-cmd.github.io/tieng-1/",T2="https://xuancongspk4d-cmd.github.io/tieng-2/";function map(u){try{if(!u||typeof u!=="string")return u;var x=new URL(u,location.href),k=null;if(x.hostname==="audio.thaycong.com")k=x.pathname.slice(1);else if(x.origin===location.origin&&/^\/audio\//i.test(x.pathname))k=x.pathname.slice(7);if(k===null)return u;var d=decodeURIComponent(k);if(/^(USA1|USA2|USOC|assess)/i.test(d.split("/").pop()))return u;if(d.indexOf("/")<0)return T1+k+x.search;if(d.indexOf("luyen-noi/")===0)return "https://audio.thaycong.com/"+k;return T2+k+x.search;}catch(e){return u;}}window.__duPhongTieng=map;function boc(P){var d=Object.getOwnPropertyDescriptor(P,"src");if(d&&d.set)Object.defineProperty(P,"src",{get:d.get,set:function(v){d.set.call(this,map(v));},configurable:true});}boc(HTMLMediaElement.prototype);boc(HTMLSourceElement.prototype);var sa=Element.prototype.setAttribute;Element.prototype.setAttribute=function(n,v){if((this instanceof HTMLMediaElement||this instanceof HTMLSourceElement)&&String(n).toLowerCase()==="src")v=map(v);return sa.call(this,n,v);};var A=window.Audio;if(A){var N=function(s){return arguments.length?new A(map(s)):new A();};N.prototype=A.prototype;window.Audio=N;}var f=window.fetch;if(f)window.fetch=function(i,o){try{if(typeof i==="string")i=map(i);else if(i instanceof URL)i=map(String(i));else if(typeof Request!=="undefined"&&i instanceof Request){var m=map(i.url);if(m!==i.url)i=new Request(m,i);}}catch(_){}return f.call(this,i,o);};var xo=XMLHttpRequest.prototype.open;XMLHttpRequest.prototype.open=function(m,u){arguments[1]=map(u);return xo.apply(this,arguments);};function quet(){try{var e=document.querySelectorAll("audio[src],source[src],video[src]");for(var i=0;i<e.length;i++){var s=e[i].getAttribute("src"),m=map(s);if(m!==s)sa.call(e[i],"src",m);}}catch(_){}}var n=0,t=setInterval(function(){quet();if(++n>40)clearInterval(t);},500);document.addEventListener("DOMContentLoaded",quet);})();</script><meta name="robots" content="noindex,nofollow"><meta charset="utf-8"><!--VA-LAMNHE-25-09 · trang làm bài nhẹ — SINH TỪ trang học bằng sinh_lam_nhe.py, đừng sửa tay-->
+<script id="VA-HANGCHONOP-09-12">
+/* ==VA-HANGCHONOP-09-12== · HÀNG CHỜ NỘP BÀI KHI SUPABASE / MẠNG HỎNG (thầy 09/12: «làm thêm lớp đó cho khi supabase hỏng»).
+   Bọc window.fetch, CHỈ nhìn POST tới /rest/v1/submissions (bài làm). Gửi hỏng vì MẠNG (fetch ném lỗi) hoặc MÁY CHỦ 5xx / 408 / 429
+   → cất nguyên yêu cầu vào localStorage['hangChoNop'] + báo em «bài đã giữ trên máy, sẽ tự gửi lại».
+   KHÔNG đổi kết quả trả về: mã nộp vẫn nhận đúng lỗi như cũ (vẫn hiện nút nộp lại, sổ lỗi VA-SOLOI vẫn ghi).
+   Tự gửi lại: 4 giây sau khi mở trang · khi có mạng lại (online) · khi quay lại tab · mỗi 60 giây khi còn bài chờ.
+   2xx → xoá khỏi hàng · 4xx (409 trùng, 400 hồ sơ không còn…) → bỏ (gửi lại cũng vô ích) · mạng/5xx → giữ, thử sau. Quá 7 ngày → bỏ.
+   Chống trùng: cùng nội dung (body) chỉ giữ một bản; em bấm nộp lại mà lần ấy vào được → xoá bản đang chờ trùng nội dung.
+   Không giữ: BOARD-… (tín hiệu trên lớp), GAME-…, phiếu bình chọn (poll) — gửi muộn vô nghĩa.
+   Chèn ở VÙNG NGOÀI gói, ngay sau <head>, TRƯỚC mọi lớp bọc fetch khác → thấy body cuối cùng; gửi lại bằng fetch gốc. Nguồn: va_hangchonop.py */
+(function () {
+  var W = window;
+  if (W.__hangChoNop) return; W.__hangChoNop = 1;
+  var goc = W.fetch;
+  if (typeof goc !== 'function') return;
+  var KHOA = 'hangChoNop', TOI_DA = 40, HAN = 7 * 864e5, CO_BAN = 300000;
+  function doc() {
+    try { var a = JSON.parse(W.localStorage.getItem(KHOA) || '[]'); return Array.isArray(a) ? a : []; } catch (_) { return []; }
+  }
+  function luu(a) {
+    try {
+      if (!a.length) W.localStorage.removeItem(KHOA);
+      else W.localStorage.setItem(KHOA, JSON.stringify(a));
+      return true;
+    } catch (_) { return false; }
+  }
+  function laNop(u, o) {
+    try {
+      if (typeof u !== 'string' || !o || typeof o.body !== 'string') return false;
+      if (String(o.method || '').toUpperCase() !== 'POST') return false;
+      return /\/rest\/v1\/submissions(\?|$)/.test(u);
+    } catch (_) { return false; }
+  }
+  function nenGiu(body) {
+    try {
+      var g = JSON.parse(body); if (!g || typeof g !== 'object' || Array.isArray(g)) return false;
+      var ls = String(g.lesson || '');
+      if (/^(BOARD|GAME)-/.test(ls)) return false;
+      var it = g.items;
+      if (Array.isArray(it) && it[0] && (it[0].q === 'poll' || it[0].q === 'here')) return false;
+      return true;
+    } catch (_) { return false; }
+  }
+  function layDau(o) {
+    var h = {}, src = o.headers;
+    try {
+      if (src && typeof src.forEach === 'function' && !Array.isArray(src)) src.forEach(function (v, k) { h[k] = v; });
+      else if (Array.isArray(src)) src.forEach(function (p) { h[p[0]] = p[1]; });
+      else if (src) for (var k in src) if (Object.prototype.hasOwnProperty.call(src, k)) h[k] = src[k];
+    } catch (_) {}
+    return h;
+  }
+  function loiTam(st) { return st >= 500 || st === 408 || st === 429; }
+  var hop = null, hen = 0;
+  function bao(chu, mau) {
+    try {
+      var D = W.document; if (!D || !D.body) return;
+      if (!hop) {
+        hop = D.createElement('div'); hop.id = 'hangChoNopBao';
+        hop.style.cssText = 'position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:2147482000;max-width:92vw;'
+          + 'box-sizing:border-box;padding:12px 16px;border-radius:12px;font:600 15px/1.4 system-ui,sans-serif;'
+          + 'box-shadow:0 6px 24px rgba(0,0,0,.35);text-align:center;';
+        D.body.appendChild(hop);
+      }
+      hop.style.background = mau || '#7a4b00'; hop.style.color = '#fff'; hop.textContent = chu; hop.style.display = 'block';
+      clearTimeout(hen); hen = setTimeout(function () { if (hop) hop.style.display = 'none'; }, 9000);
+    } catch (_) {}
+  }
+  function giu(u, o) {
+    var a = doc(), b = o.body;
+    if (b.length > CO_BAN) return false;
+    for (var i = 0; i < a.length; i++) if (a[i].b === b) return true;
+    a.push({ luc: Date.now(), u: u, h: layDau(o), b: b, n: 0 });
+    while (a.length > TOI_DA) a.shift();
+    return luu(a);
+  }
+  function boTrung(b) {
+    var a = doc(), c = a.filter(function (x) { return x.b !== b; });
+    if (c.length !== a.length) luu(c);
+  }
+  var dangGui = false;
+  function guiLai() {
+    if (dangGui) return;
+    var a = doc(); if (!a.length) return;
+    var bay = Date.now();
+    a = a.filter(function (x) { return x && x.u && typeof x.b === 'string' && bay - (x.luc || 0) < HAN; });
+    luu(a);
+    var x = null;
+    for (var i = 0; i < a.length; i++) if (!a[i].dang || bay - a[i].dang > 30000) { x = a[i]; break; }
+    if (!x) return;
+    x.dang = bay; luu(a);
+    dangGui = true;
+    var xong = function (bo) {
+      dangGui = false;
+      var c = doc(), con = [];
+      for (var j = 0; j < c.length; j++) {
+        if (c[j].b === x.b) { if (!bo) { c[j].dang = 0; c[j].n = (c[j].n || 0) + 1; con.push(c[j]); } }
+        else con.push(c[j]);
+      }
+      luu(con);
+      if (bo === 'ok') {
+        if (!con.length) bao('✅ Đã gửi xong bài đang chờ lên máy chủ.', '#1f6b3a');
+        setTimeout(guiLai, 300);
+      }
+    };
+    try {
+      goc.call(W, x.u, { method: 'POST', headers: x.h, body: x.b }).then(function (r) {
+        var st = (r && r.status) || 0;
+        if (r && r.ok) xong('ok');
+        else if (st && !loiTam(st)) xong('bo');
+        else xong(false);
+      }, function () { xong(false); });
+    } catch (_) { xong(false); }
+  }
+  W.fetch = function (u, o) {
+    var nop = laNop(u, o);
+    var p = goc.apply(this, arguments);
+    if (!nop) return p;
+    var b = o.body;
+    return p.then(function (r) {
+      try {
+        if (r && r.ok) boTrung(b);
+        else if (r && loiTam(r.status) && nenGiu(b) && giu(u, o))
+          bao('📶 Máy chủ đang trục trặc — bài của em đã được GIỮ TRÊN MÁY và sẽ tự gửi lại. Đừng xoá dữ liệu trình duyệt nhé.');
+      } catch (_) {}
+      return r;
+    }, function (e) {
+      try {
+        if (nenGiu(b) && giu(u, o))
+          bao('📶 Mạng đang trục trặc — bài của em đã được GIỮ TRÊN MÁY và sẽ tự gửi lại khi có mạng.');
+      } catch (_) {}
+      throw e;
+    });
+  };
+  W.fetch.__daBocHangCho = 1;
+  W.__hangChoNopXem = function () { return doc(); };
+  W.__hangChoNopGui = guiLai;
+  try {
+    setTimeout(guiLai, 4000);
+    setInterval(function () { if (doc().length) guiLai(); }, 60000);
+    W.addEventListener('online', function () { setTimeout(guiLai, 1500); });
+    W.document.addEventListener('visibilitychange', function () { if (!W.document.hidden) setTimeout(guiLai, 1000); });
+  } catch (_) {}
+})();
+</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>A1-C1L3 · Vertical Gardens &amp; Finding a Place to Live · làm bài</title>
+<title>A1-C1L3 · Vertical Gardens · làm bài</title>
 <style>
 :root{ --teal:#3ee8d3; --amber:#f8c95c; --green:#4fdd80; --red:#ff5f6d; --bg:#10202b; --card:#172c3a; }
 *{ box-sizing:border-box; }
@@ -60,11 +205,33 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <body data-lesson="A1LSC1L3">
 <main>
 <div class="kick">Làm bài · bản nhẹ</div>
-<h1>A1-C1L3 · Vertical Gardens &amp; Finding a Place to Live</h1>
+<h1>A1-C1L3 · Vertical Gardens</h1>
 <div class="vi">Trang này dùng khi trang học trên máy không mở được. Số câu giống hệt trang học. Làm xong phần nào bấm «📤 Nộp phần này» — biết điểm ngay.</div>
 <div id="vao"></div>
-<section class="phan" data-si="8" data-p="1">
-<div class="phead"><span class="pso">Phần 1/5</span> · 🎧 Listen · Vertical Gardens · Q1 · câu 1</div>
+<section class="phan" data-si="7" data-p="1">
+<div class="phead"><span class="pso">Phần 1/7</span> · ✍ Skill check · the bottle garden · câu 1–3</div>
+<details class="hoc"><summary>📘 Học trước khi làm · 🌱 Think visually</summary><div class="kick"><span class="dot"></span>Listening skill</div>
+  <h2>Think <span class="glow">visually</span> 🌱</h2>
+  <div class="sub">A diagram shows the parts of something and where they are. For this diagram, start at the bottom.</div>
+  <div class="vi">Sơ đồ cho thấy các phần của một vật và vị trí của chúng. Sơ đồ này: đọc từ dưới lên.</div>
+  <div class="sub">Here is a small vertical garden you can make at home. 🪴</div></details>
+<div class="cham"><div class="kick k-sky"><span class="dot"></span>✍ Skill check · read the diagram</div>
+  <h2>How to make an indoor vertical garden</h2>
+  <div class="vi">Đọc sơ đồ từ dưới lên rồi chọn đáp án đúng.</div>
+  <div class="qrule">Multiple choice · read the diagram, choose ONE answer for each</div>
+  <div class="grid">
+    <div class="crow" data-qn="15"><span class="qno">1</span> Where does the dirt go?
+      <span class="qopt inline" data-q="v15">into the water bottle</span><span class="qopt inline" data-q="v15" data-ok="">into the cup</span><span class="qopt inline" data-q="v15">on top of the plant</span></div>
+    <div class="crow" data-qn="16"><span class="qno">2</span> Where is the plant?
+      <span class="qopt inline" data-q="v16">at the bottom</span><span class="qopt inline" data-q="v16" data-ok="">at the top</span><span class="qopt inline" data-q="v16">under the dirt</span></div>
+    <div class="crow" data-qn="17"><span class="qno">3</span> Which part is below the cup?
+      <span class="qopt inline" data-q="v17" data-ok="">the water bottle</span><span class="qopt inline" data-q="v17">the plant</span><span class="qopt inline" data-q="v17">the dirt</span></div>
+  </div></div>
+<div class="ket"></div>
+<div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
+</section>
+<section class="phan" data-si="9" data-p="2">
+<div class="phead"><span class="pso">Phần 2/7</span> · 🎧 Listen 1 · Section 1 · câu 4–6</div>
 <details class="hoc"><summary>📘 Học trước khi làm · Predict the lecture</summary><div class="kick k-lav"><span class="dot"></span>🔮 Predict · think for 30 seconds</div>
   <h2>What will you hear this time?</h2>
   <div class="vi">Dùng kỹ năng của Bài 1: nhìn ảnh, đoán 4 điều trước khi nghe.</div>
@@ -77,27 +244,121 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
   <div><details><summary>💡 Show ideas</summary><div>Possible ideas: a <b>professor</b> · a <b>class lecture</b> · <b>gardens, cities</b> · <i>building, garden, plant, city…</i></div></details></div></details>
 <div class="cham"><div class="rws-body">
     <div class="rws-left">
-      <div class="rhead">Audio · Question 1</div>
+      <div class="rhead">Audio · Questions 4–6</div>
       <div class="lws-player">
-        <audio controls preload="none" src="audio/USA1_OC_SB_aud_ARCH_Ch1_03a.mp3"></audio>
-        <div><div>Play the whole lecture · 2:40</div>
-             <div class="lbl">one continuous play</div></div>
+        <audio controls preload="none" src="audio/USA1_OC_SB_aud_ARCH_Ch1_03b.mp3"></audio>
+        <div><div>▶ Section 1 · 1:00</div>
+             <div class="lbl">dirty air in big cities</div></div>
       </div>
       <div class="lws-player">
       </div>
       <div class="rtext">
-        <p class="rp" data-p="1"><span class="pn">💡</span><span><span class="rs">First: were your predictions correct? 👍</span> <span class="rs">Listen to the whole lecture once, then choose the main idea.</span></span></p>
+        <p class="rp" data-p="1"><span class="pn">💡</span><span><span class="rs">Play Section 1 twice.</span></span></p>
       </div>
     </div>
     <div class="rws-right">
-      <div class="rhead">Question 1</div>
+      <div class="rhead">Questions 4–6</div>
             <div class="rqs">
         <div class="qgroup">
-          <div class="qhead">Question 1 · Multiple choice</div>
-          <span class="qrule">Choose the correct letter, <b>A</b>, <b>B</b> or <b>C</b></span>
-          <div class="qvi">Listen to the whole lecture once. What is the main idea?</div>
-          <div class="qvi-vi">👉 Nghe cả bài một lượt rồi chọn ý chính.</div>
-          <div class="qitem" data-qn="1" data-loi="17" id="q1"><div class="qt"><span class="qno">1</span>What is the main idea of the lecture?</div>
+          <div class="qhead">Question 4 · Multiple choice</div>
+          <span class="qrule">Choose <b>A</b>, <b>B</b> or <b>C</b></span>
+          <div class="qvi-vi">👉 Chọn A, B hoặc C.</div>
+          <div class="qitem" data-qn="41" data-loi="7" id="q41" data-cum="7:dirty air" data-cum-t="28.91-38.95"><div class="qt"><span class="qno">4</span>What does the professor say is a big problem in big cities? <b>S1</b></div>
+            <div class="qopt" data-q="M41">A · too many parks</div><div class="qopt" data-q="M41" data-ok="">B · dirty air</div><div class="qopt" data-q="M41">C · not enough buildings</div>
+</div>
+        </div>
+        <div class="qgroup">
+          <div class="qhead">Questions 5–6 · Complete the notes</div>
+          <span class="qrule">Write <b>ONE WORD ONLY</b></span>
+          <div class="qvi-vi">👉 Nghe rồi điền MỘT từ. Viết đúng chính tả.</div>
+          <div class="qitem" data-qn="46" data-loi="10" id="q46" data-cum="10:so paulo in brazil" data-cum-t="45.05-54.38"><div class="qline"><span class="qno">5</span>• Example: São Paulo in <input class="gap" data-a="Brazil" placeholder="ONE WORD"> and Shanghai in China</div></div>
+          <div class="qitem" data-qn="47" data-loi="11" id="q47" data-cum="11:but not many green spaces with trees and plants" data-cum-t="54.71-59.28"><div class="qline"><span class="qno">6</span>• Many buildings, cars and people — but not many green <input class="gap" data-a="spaces" placeholder="ONE WORD"> with trees and plants</div></div>
+        </div>
+      </div>
+    </div>
+  </div></div>
+<div class="ket"></div>
+<div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
+</section>
+<section class="phan" data-si="10" data-p="3">
+<div class="phead"><span class="pso">Phần 3/7</span> · 🎧 Listen 2 · Section 2 · câu 7–10</div>
+
+<div class="cham"><div class="rws-body">
+    <div class="rws-left">
+      <div class="rhead">Audio · Questions 7–10</div>
+      <div class="lws-player">
+        <audio controls preload="none" src="audio/USA1_OC_SB_aud_ARCH_Ch1_03c.mp3"></audio>
+        <div><div>▶ Section 2 · 1:08</div>
+             <div class="lbl">what a vertical garden is</div></div>
+      </div>
+      <div class="lws-player">
+      </div>
+      <div class="rtext">
+        <p class="rp" data-p="1"><span class="pn">💡</span><span><span class="rs">Play Section 2 twice.</span></span></p>
+      </div>
+    </div>
+    <div class="rws-right">
+      <div class="rhead">Questions 7–10</div>
+            <div class="rqs">
+        <div class="qgroup">
+          <div class="qhead">Question 7 · Complete the note</div>
+          <span class="qrule">Write <b>ONE WORD ONLY</b></span>
+          <div class="qvi-vi">👉 Nghe rồi điền MỘT từ. Viết đúng chính tả.</div>
+          <div class="qitem" data-qn="48" data-loi="12" id="q48" data-cum="12:make oxygen" data-cum-t="2.21-38.26"><div class="qline"><span class="qno">7</span>They take out bad gases and make <input class="gap" data-a="oxygen" placeholder="ONE WORD">.</div></div>
+        </div>
+        <div class="qgroup">
+          <div class="qhead">Questions 8–10 · Multiple choice</div>
+          <span class="qrule">Choose <b>A</b>, <b>B</b> or <b>C</b></span>
+          <div class="qvi-vi">👉 Chọn A, B hoặc C.</div>
+          <div class="qitem" data-qn="42" data-loi="12" id="q42" data-cum="12:put more trees and plants in cities" data-cum-t="2.21-38.26"><div class="qt"><span class="qno">8</span>What are architects finding ways to do? <b>S2</b></div>
+            <div class="qopt" data-q="M42">A · build taller buildings</div><div class="qopt" data-q="M42" data-ok="">B · put more trees and plants in cities</div><div class="qopt" data-q="M42">C · make bigger roads</div>
+</div>
+          <div class="qitem" data-qn="43" data-loi="14" id="q43" data-cum="14:on the side of a building" data-cum-t="42.75-66.2"><div class="qt"><span class="qno">9</span>Where does a vertical garden grow? <b>S2</b></div>
+            <div class="qopt" data-q="M43">A · on the ground</div><div class="qopt" data-q="M43">B · on the roof</div><div class="qopt" data-q="M43" data-ok="">C · on the side of a building</div>
+</div>
+          <div class="qitem" data-qn="44" data-loi="14" id="q44" data-cum="14:does not use any living space" data-cum-t="42.75-66.2"><div class="qt"><span class="qno">10</span>Why is a vertical garden good for a big city? <b>S2</b></div>
+            <div class="qopt" data-q="M44" data-ok="">A · It does not use any living space.</div><div class="qopt" data-q="M44">B · It is cheap to build.</div><div class="qopt" data-q="M44">C · It needs no water.</div>
+</div>
+        </div>
+      </div>
+    </div>
+  </div></div>
+<div class="ket"></div>
+<div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
+</section>
+<section class="phan" data-si="11" data-p="4">
+<div class="phead"><span class="pso">Phần 4/7</span> · 🎧 Listen 3 · Section 3 + the main idea · câu 11–12</div>
+
+<div class="cham"><div class="rws-body">
+    <div class="rws-left">
+      <div class="rhead">Audio · Questions 11–12</div>
+      <div class="lws-player">
+        <audio controls preload="none" src="audio/USA1_OC_SB_aud_ARCH_Ch1_03d.mp3"></audio>
+        <div><div>▶ Section 3 · 0:30</div>
+             <div class="lbl">gardens around the world</div></div>
+      </div>
+      <div class="lws-player">
+      </div>
+      <div class="rtext">
+        <p class="rp" data-p="1"><span class="pn">💡</span><span><span class="rs">Play Section 3 twice. Then think about the whole lecture.</span></span></p>
+      </div>
+    </div>
+    <div class="rws-right">
+      <div class="rhead">Questions 11–12</div>
+            <div class="rqs">
+        <div class="qgroup">
+          <div class="qhead">Question 11 · Multiple choice</div>
+          <span class="qrule">Choose <b>A</b>, <b>B</b> or <b>C</b></span>
+          <div class="qvi-vi">👉 Chọn A, B hoặc C.</div>
+          <div class="qitem" data-qn="45" data-loi="17" id="q45"><div class="qt"><span class="qno">11</span>Where are vertical gardens now? <b>S3</b></div>
+            <div class="qopt" data-q="M45">A · in only one country</div><div class="qopt" data-q="M45">B · only in small towns</div><div class="qopt" data-q="M45" data-ok="">C · in cities all over the world</div>
+</div>
+        </div>
+        <div class="qgroup">
+          <div class="qhead">Question 12 · Think about the whole lecture</div>
+          <span class="qrule">Choose <b>A</b>, <b>B</b> or <b>C</b></span>
+          <div class="qvi-vi">👉 Nghĩ về CẢ bài giảng (Section 1–3) rồi chọn ý chính.</div>
+          <div class="qitem" data-qn="1" data-loi="17" id="q1" data-cum="17:vertical gardens" data-cum-t="2.01-28.66"><div class="qt"><span class="qno">12</span>What is the main idea of the lecture?</div>
             <div class="qopt" data-q="M1" data-ok="">A · Vertical gardens can help clean the air in big cities.</div><div class="qopt" data-q="M1">B · Big cities have many cars and buses.</div><div class="qopt" data-q="M1">C · There are no trees or flowers in big cities.</div>
 </div>
         </div>
@@ -107,149 +368,34 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
-<section class="phan" data-si="9" data-p="2">
-<div class="phead"><span class="pso">Phần 2/5</span> · ✔ Listen · Multiple choice (2–6) · câu 2–6</div>
-
-<div class="cham"><div class="rws-body">
-    <div class="rws-left">
-      <div class="rhead">Audio · Questions 2–6</div>
-      <div class="lws-player">
-        <audio controls preload="none" src="audio/USA1_OC_SB_aud_ARCH_Ch1_03b.mp3"></audio>
-        <div><div>▶ Section 1 · 1:00</div>
-             <div class="lbl">dirty air in big cities</div></div>
-      </div>
-      <div class="lws-player">
-        <audio controls preload="none" src="audio/USA1_OC_SB_aud_ARCH_Ch1_03c.mp3"></audio>
-        <div><div>▶ Section 2 · 1:08</div>
-             <div class="lbl">what a vertical garden is</div></div>
-      </div>
-      <div class="lws-player">
-        <audio controls preload="none" src="audio/USA1_OC_SB_aud_ARCH_Ch1_03d.mp3"></audio>
-        <div><div>▶ Section 3 · 0:30</div>
-             <div class="lbl">gardens around the world</div></div>
-      </div>
-      <div class="lws-player">
-      </div>
-      <div class="rtext">
-        <p class="rp" data-p="1"><span class="pn">💡</span><span><span class="rs">Listen to each section again.</span> <span class="rs">Choose the correct answer for each question.</span></span></p>
-      </div>
-    </div>
-    <div class="rws-right">
-      <div class="rhead">Questions 2–6</div>
-            <div class="rqs">
-        <div class="qgroup">
-          <div class="qhead">Questions 2–6 · Multiple choice</div>
-          <span class="qrule">Choose the correct letter, <b>A</b>, <b>B</b> or <b>C</b></span>
-          <div class="qvi-vi">👉 Nghe từng đoạn, chọn một đáp án cho mỗi câu.</div>
-          <div class="qitem" data-qn="41" data-loi="7" id="q41"><div class="qt"><span class="qno">2</span>What does the professor say is a big problem in big cities? <b>S1</b></div>
-            <div class="qopt" data-q="M41">A · too many parks</div><div class="qopt" data-q="M41" data-ok="">B · dirty air</div><div class="qopt" data-q="M41">C · not enough buildings</div>
-</div>
-          <div class="qitem" data-qn="42" data-loi="12" id="q42"><div class="qt"><span class="qno">3</span>What are architects finding ways to do? <b>S2</b></div>
-            <div class="qopt" data-q="M42">A · build taller buildings</div><div class="qopt" data-q="M42" data-ok="">B · put more trees and plants in cities</div><div class="qopt" data-q="M42">C · make bigger roads</div>
-</div>
-          <div class="qitem" data-qn="43" data-loi="14" id="q43"><div class="qt"><span class="qno">4</span>Where does a vertical garden grow? <b>S2</b></div>
-            <div class="qopt" data-q="M43">A · on the ground</div><div class="qopt" data-q="M43">B · on the roof</div><div class="qopt" data-q="M43" data-ok="">C · on the side of a building</div>
-</div>
-          <div class="qitem" data-qn="44" data-loi="14" id="q44"><div class="qt"><span class="qno">5</span>Why is a vertical garden good for a big city? <b>S2</b></div>
-            <div class="qopt" data-q="M44" data-ok="">A · It does not use any living space.</div><div class="qopt" data-q="M44">B · It is cheap to build.</div><div class="qopt" data-q="M44">C · It needs no water.</div>
-</div>
-          <div class="qitem" data-qn="45" data-loi="17" id="q45"><div class="qt"><span class="qno">6</span>Where are vertical gardens now? <b>S3</b></div>
-            <div class="qopt" data-q="M45">A · in only one country</div><div class="qopt" data-q="M45">B · only in small towns</div><div class="qopt" data-q="M45" data-ok="">C · in cities all over the world</div>
-</div>
-        </div>
-      </div>
-    </div>
-  </div></div>
-<div class="ket"></div>
-<div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
-</section>
-<section class="phan" data-si="10" data-p="3">
-<div class="phead"><span class="pso">Phần 3/5</span> · ✍ Listen again · Notes (7–11) · câu 7–11</div>
-
-<div class="cham"><div class="rws-body">
-    <div class="rws-left">
-      <div class="rhead">Audio · Questions 7–11</div>
-      <div class="lws-player">
-        <audio controls preload="none" src="audio/USA1_OC_SB_aud_ARCH_Ch1_03e.mp3"></audio>
-        <div><div>Listen again · 2:40</div>
-             <div class="lbl">listen a third time if you need it</div></div>
-      </div>
-      <div class="lws-player">
-      </div>
-      <div class="rtext">
-        <p class="rp" data-p="1"><span class="pn">💡</span><span><span class="rs">Listen again and complete the notes with ONE word.</span></span></p>
-      </div>
-    </div>
-    <div class="rws-right">
-      <div class="rhead">Questions 7–11</div>
-            <div class="rqs">
-        <div class="qgroup">
-          <div class="qhead">Questions 7–11 · Complete the notes</div>
-          <span class="qrule">Write <b>ONE WORD ONLY</b> for each answer</span>
-          <div class="qvi-vi">👉 Nghe rồi điền MỘT từ vào ghi chú. Viết đúng chính tả.</div>
-          <div class="qvi"><b>Vertical gardens — lecture notes</b></div>
-          <div class="qvi"><i>Big cities</i></div>
-          <div class="qitem" data-qn="46" data-loi="10" id="q46"><div class="qline"><span class="qno">7</span>• Example: São Paulo in <input class="gap" data-a="Brazil" placeholder="ONE WORD"> and Shanghai in China</div></div>
-          <div class="qitem" data-qn="47" data-loi="11" id="q47"><div class="qline"><span class="qno">8</span>• Many buildings, cars and people — but not many green <input class="gap" data-a="spaces" placeholder="ONE WORD"> with trees and plants</div></div>
-          <div class="qvi"><i>Trees and plants</i></div>
-          <div class="qitem" data-qn="48" data-loi="12" id="q48"><div class="qline"><span class="qno">9</span>• Clean the dirty air and make <input class="gap" data-a="oxygen" placeholder="ONE WORD"></div></div>
-          <div class="qvi"><i>Vertical gardens</i></div>
-          <div class="qitem" data-qn="49" data-loi="14" id="q49"><div class="qline"><span class="qno">10</span>• “Vertical” means up and <input class="gap" data-a="down" placeholder="ONE WORD"></div></div>
-          <div class="qitem" data-qn="50" data-loi="17" id="q50"><div class="qline"><span class="qno">11</span>• They are very <input class="gap" data-a="beautiful" placeholder="ONE WORD"> and make cities cleaner.</div></div>
-        </div>
-      </div>
-    </div>
-  </div></div>
-<div class="ket"></div>
-<div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
-</section>
-<section class="phan" data-si="12" data-p="4">
-<div class="phead"><span class="pso">Phần 4/5</span> · 🌱 Think visually · câu 12–15</div>
-<details class="hoc"><summary>📘 Học trước khi làm · 💬 Discuss + your questions</summary><div class="kick k-coral"><span class="dot"></span>💬 Think + ask</div>
-  <h2>Think + ask · Your turn 🌱</h2>
-  <div class="grid twocol">
-    <div class="card"><div class="big">💬 Think and answer</div>
-      <div class="sub">1 · How do trees and plants <b>help</b> us?<br>2 · How are vertical gardens good for a city? How are artificial islands good for a city?<br>3 · What do <b>you</b> think of vertical gardens?</div>
-      <div class="vi">Em tự nghĩ 30 giây mỗi câu, thầy gọi 2–3 em trả lời.</div></div>
-    <div class="card"><div class="big">❓ Write ONE wh-question</div>
-      <div class="sub">About vertical gardens, your home, or your city — use <b>Who, What, Where, When, Why, How</b>. Type it in the chat.</div>
-      </div>
-  </div></details>
-<div class="cham"><div class="kick k-sky"><span class="dot"></span>🌱 Think visually · read the diagram</div>
-  <h2>How to make an indoor vertical garden</h2>
-  <div class="vi">Đọc sơ đồ từ dưới lên rồi chọn đáp án đúng.</div>
-  <div class="qrule">Multiple choice · read the diagram, choose ONE answer for each</div>
-  <div class="grid">
-    <div class="crow" data-qn="15"><span class="qno">12</span> Where does the dirt go?
-      <span class="qopt inline" data-q="v15">into the water bottle</span><span class="qopt inline" data-q="v15" data-ok="">into the cup</span><span class="qopt inline" data-q="v15">on top of the plant</span></div>
-    <div class="crow" data-qn="16"><span class="qno">13</span> Where is the plant?
-      <span class="qopt inline" data-q="v16">at the bottom</span><span class="qopt inline" data-q="v16" data-ok="">at the top</span><span class="qopt inline" data-q="v16">under the dirt</span></div>
-    <div class="crow" data-qn="17"><span class="qno">14</span> Which part is below the cup?
-      <span class="qopt inline" data-q="v17" data-ok="">the water bottle</span><span class="qopt inline" data-q="v17">the plant</span><span class="qopt inline" data-q="v17">the dirt</span></div>
-    <div class="crow" data-qn="18"><span class="qno">15</span> How many steps are there?
-      <span class="qopt inline" data-q="v18" data-ok="">four</span><span class="qopt inline" data-q="v18">five</span><span class="qopt inline" data-q="v18">six</span></div>
-  </div>
-  <div class="pill amber">💡 Bonus: design YOUR own vertical garden at home — draw it and show us next class!</div></div>
-<div class="ket"></div>
-<div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
-</section>
-<section class="phan" data-si="18" data-p="5" id="extra">
-<div class="phead"><span class="pso">Phần 5/5 · EXTRA</span> · 🗂 Vocabulary review · câu 16–23</div>
-<details class="hoc"><summary>📘 Học trước khi làm · 🧩 Grammar · Unscramble</summary><div class="kick k-amber"><span class="dot"></span>🧩 Grammar · unscramble</div>
-  <h2>Build the wh-question — fast! ⚡</h2>
-  <div class="vi">Em tự xếp trong 30 giây, thầy gọi 2–3 em đọc câu.</div>
-  <div class="grid twocol">
-    <div class="card"><div class="sub">1 · is / vertical garden / what / a <details><summary>✓</summary><div>What is a vertical garden?</div></details></div></div>
-    <div class="card"><div class="sub">2 · do / people / why / gardens / plant <details><summary>✓</summary><div>Why do people plant gardens?</div></details></div></div>
-    <div class="card"><div class="sub">3 · trees / plants / do / how / and / the air / clean / make <details><summary>✓</summary><div>How do trees and plants make the air clean?</div></details></div></div>
-    <div class="card"><div class="sub">4 · grow / a / where / vertical garden / does <details><summary>✓</summary><div>Where does a vertical garden grow?</div></details></div></div>
-    <div class="card"><div class="sub">5 · are / some / big problems / what / the city / in <details><summary>✓</summary><div>What are some big problems in the city?</div></details></div></div>
-    <div class="card"><div class="sub">6 · does / the air / get dirty / how / in / the city <details><summary>✓</summary><div>How does the air get dirty in the city?</div></details></div></div>
-  </div></details><details class="hoc"><summary>📘 Học trước khi làm · ㉚ Bài tập về nhà</summary><div class="kick k-amber"><span class="dot"></span>📚 Bài tập về nhà · Lesson 3</div>
+<section class="phan" data-si="17" data-p="5">
+<div class="phead"><span class="pso">Phần 5/7</span> · 🎧 Dictation · Round 1 · câu 13–15</div>
+<details class="hoc"><summary>📘 Học trước khi làm · ✍ Use what you heard</summary><div class="kick k-amber"><span class="dot"></span>✍ Use what you heard · not graded</div>
+  <h2>Why are vertical gardens good? 🌿</h2>
+  <div class="vi">Dùng ghi chú của em. Viết 2 câu, thầy gọi 2–3 em đọc — em khá đọc thêm câu ⭐.</div>
+  <div class="sub"><b>Use the lecture.</b></div>
+  <div class="note"><div class="big">Vertical gardens help big cities because ___.</div><div class="big">They grow ___.</div><div class="sub">⭐ In my city, a vertical garden could grow on ___.</div></div>
+  <div class="sub goiY">💡 Use your notes from Listen 1 and Listen 2.</div></details><details class="hoc"><summary>📘 Học trước khi làm · ㉚ Bài tập về nhà</summary><div class="kick k-amber"><span class="dot"></span>📚 Bài tập về nhà · Lesson 3</div>
   <h2>Bài tập về nhà 📚</h2>
   <div class="vi">Trước buổi sau: làm lại các câu sai, hoàn thành Extra. Em có thể xem trước từ vựng bài mới ở phần Tùy chọn. Việc hoàn thành sau hạn ⏰ chỉ được tính một nửa số điểm tương ứng; nếu thầy đã duyệt gia hạn, em làm theo hạn mới.</div>
-  <div class="btvnDs"><div class="btvnTieu">📚 Bắt buộc · Required</div><a class="btvnNut" data-btvn="lai" href="#">🔁 Làm lại các câu em làm sai →</a><a class="btvnNut" data-btvn="extra" href="#">⭐ Làm phần Extra →</a><a class="btvnNut" data-va="VA-KDA1-24-11" href="https://xuancongspk4d-cmd.github.io/khoi-dong-a1.html?nha=1&bai=A1LSC1L3" target="_blank" rel="noopener">🎯 Bài riêng của em: 5 câu →</a><div class="btvnBao" aria-live="polite"></div><div class="btvnTieu">Tự chọn · Optional</div><a class="btvnNut" href="https://xuancongspk4d-cmd.github.io/ghi-vo-a1.html?bai=A1LSC1L3" target="_blank" rel="noopener">📒 Ghi vào vở: từ vựng (chép tay) →</a><a class="btvnNut" data-btvn="tu" href="https://xuancongspk4d-cmd.github.io/hoc-a1-c1l4.html?nha=1#5" target="_blank" rel="noopener">🃏 Xem trước từ vựng bài mới →</a></div>
+  <div class="btvnDs"><div class="btvnTieu">📚 Bắt buộc · Required</div><div class="btvnDong">✍ Keep your two «Use what you heard» sentences. · 💡 Bonus: design your own vertical garden.</div><div class="btvnDong">🎧 Dictation Round 1 (3 câu, cuối bài)</div><a class="btvnNut" data-btvn="lai" href="#">🔁 Làm lại các câu em làm sai →</a><a class="btvnNut" data-btvn="extra" href="#">⭐ Làm phần Extra →</a><a class="btvnNut" data-va="VA-KDA1-24-11" href="https://xuancongspk4d-cmd.github.io/khoi-dong-a1.html?nha=1&bai=A1LSC1L3" target="_blank" rel="noopener">🎯 Bài riêng của em: 5 câu →</a><div class="btvnBao" aria-live="polite"></div><div class="btvnTieu">Tự chọn · Optional</div><a class="btvnNut" href="https://xuancongspk4d-cmd.github.io/ghi-vo-a1.html?bai=A1LSC1L3" target="_blank" rel="noopener">📒 Ghi vào vở: từ vựng (chép tay) →</a><a class="btvnNut" data-btvn="tu" href="https://xuancongspk4d-cmd.github.io/hoc-a1-c1l4.html?nha=1#5" target="_blank" rel="noopener">🃏 Xem trước từ vựng bài mới →</a></div>
   <div class="sub">👋 Next: <span class="glow">Lesson 4 · Soft Skills &amp; Review</span></div></details>
+<div class="cham"><div class="kick k-sky"><span class="dot"></span>🎮 Game cuối buổi · Dictation · Round 1</div>
+  <h2>Listen twice and fill the gap 🎧</h2>
+<div class="vi">Nghe câu 2 lần, rồi điền 1 từ còn thiếu trước khi hết giờ ⏱. Không phân biệt chữ hoa, chữ thường.</div>
+  <div class="dictBar"><span class="dictSo">Câu tiếp: 1/3</span><span class="dictDem"></span></div>
+  <div class="dictGhi">📌 Bắt buộc ở nhà (3 câu · 1 từ) — Bấm ▶ ở từng câu để nghe lại thoải mái, không giới hạn thời gian.</div>
+  <div class="grid">
+    <div class="crow dictRow" data-qn="120" data-dt-a="6.57" data-dt-b="10.56"><span class="dictDau"><span class="qno">13</span><audio controls preload="none" src="audio/USA1_OC_SB_aud_ARCH_Ch1_03a.mp3#t=6.57,10.56"></audio></span>When you think of a big <input class="gap" data-a="city" placeholder="1 word">, what do you think of?</div>
+    <div class="crow dictRow" data-qn="121" data-dt-a="91.50" data-dt-b="94.71"><span class="dictDau"><span class="qno">14</span><audio controls preload="none" src="audio/USA1_OC_SB_aud_ARCH_Ch1_03a.mp3#t=91.50,94.71"></audio></span>Look at this <input class="gap" data-a="picture" placeholder="1 word">. What do you see?</div>
+    <div class="crow dictRow" data-qn="122" data-dt-a="137.02" data-dt-b="139.05"><span class="dictDau"><span class="qno">15</span><audio controls preload="none" src="audio/USA1_OC_SB_aud_ARCH_Ch1_03a.mp3#t=137.02,139.05"></audio></span>Look at these other <input class="gap" data-a="photos" placeholder="1 word">.</div>
+  </div></div>
+<div class="ket"></div>
+<div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
+</section>
+<section class="phan" data-si="18" data-p="6" id="extra">
+<div class="phead"><span class="pso">Phần 6/7 · EXTRA</span> · 🗂 Vocabulary review · câu 16–23</div>
+
 <div class="cham"><div class="kick k-amber"><span class="dot"></span>🗂 Vocabulary review · tap a word, then a blank</div>
   <h2>Complete the sentences </h2>
   <div class="vi">Bấm chọn từ, rồi bấm vào chỗ trống. Đặt đủ các từ rồi xem kết quả.</div>
@@ -263,6 +409,21 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
     <div class="sub"><span class="qno">21</span>So people put a garden on the <select class="blank" data-qn="24" data-w="side"><option value="">— chọn —</option><option>air</option><option>beautiful</option><option>dirty</option><option>grow</option><option>plants</option><option>problem</option><option>side</option><option>space</option></select> of a building.</div>
     <div class="sub"><span class="qno">22</span>The plants <select class="blank" data-qn="25" data-w="grow"><option value="">— chọn —</option><option>air</option><option>beautiful</option><option>dirty</option><option>grow</option><option>plants</option><option>problem</option><option>side</option><option>space</option></select> up the wall, not out.</div>
     <div class="sub"><span class="qno">23</span>A vertical garden is useful and <select class="blank" data-qn="26" data-w="beautiful"><option value="">— chọn —</option><option>air</option><option>beautiful</option><option>dirty</option><option>grow</option><option>plants</option><option>problem</option><option>side</option><option>space</option></select> .</div>
+  </div></div>
+<div class="ket"></div>
+<div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
+</section>
+<section class="phan" data-si="19" data-p="7">
+<div class="phead"><span class="pso">Phần 7/7</span> · 🎧 Dictation · Round 2 · câu 24–25</div>
+
+<div class="cham"><div class="kick k-sky"><span class="dot"></span>🎮 Game cuối buổi · Dictation · Round 2</div>
+  <h2>Listen twice and fill the gap 🎧</h2>
+<div class="vi">Nghe câu 2 lần, rồi điền 1 từ còn thiếu trước khi hết giờ ⏱. Không phân biệt chữ hoa, chữ thường.</div>
+  <div class="dictBar"><span class="dictSo">Câu tiếp: 1/2</span><span class="dictDem"></span></div>
+  <div class="dictGhi">⭐ Tự chọn ở nhà (2 câu · 1 từ) — Thử thách thêm để luyện nghe, không giới hạn thời gian.</div>
+  <div class="grid">
+    <div class="crow dictRow" data-qn="125" data-dt-a="2.43" data-dt-b="5.40"><span class="dictDau"><span class="qno">24</span><audio controls preload="none" src="audio/USA1_OC_SB_aud_ARCH_Ch1_03a.mp3#t=2.43,5.40"></audio></span>Please sit down. Let’s <input class="gap" data-a="begin" placeholder="1 word">.</div>
+    <div class="crow dictRow" data-qn="126" data-dt-a="122.54" data-dt-b="123.71"><span class="dictDau"><span class="qno">25</span><audio controls preload="none" src="audio/USA1_OC_SB_aud_ARCH_Ch1_03a.mp3#t=122.54,123.71"></audio></span>Yes, I <input class="gap" data-a="think" placeholder="1 word"> so, too.</div>
   </div></div>
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>

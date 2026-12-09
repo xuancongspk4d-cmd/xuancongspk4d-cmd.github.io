@@ -3,7 +3,7 @@
 (function(W){
   var KHO = [{"so":1,"ten":"➕ will + V","luat":"will + động từ nguyên mẫu, mọi chủ ngữ cùng dạng: maybe · she / win → will win (nhận cả 'll win).","tu":[["rain","rain",0],["win","win",0],["help","help",0],["pass","pass",0],["carry","carry",0],["close","close",0],["get","get",0],["open","open",0],["be","be",0],["snow","snow",0],["call","call",0],["see","see",0]]},{"so":2,"ten":"➖ won't + V","luat":"won't (= will not) + động từ nguyên mẫu: not · they / come → won't come (nhận cả will not come).","tu":[["come","come",0],["go","go",0],["play","play",0],["buy","buy",0],["watch","watch",0],["need","need",0],["forget","forget",0],["finish","finish",0],["sleep","sleep",0],["stay","stay",0],["eat","eat",0],["like","like",0]]}], TRONG_BAI = ["rain", "win", "help", "carry", "close", "get", "be", "come", "go", "see"];
   var TY = {1: 10, 2: 10}, TY12 = {1: 7, 2: 5};   /* VA-CHIANHANH09-23-11: nhóm 1 = will + V · nhóm 2 = won’t + V */   /* VA-GIASOI8: lượt trên lớp 12 từ (thầy chốt 19/11) */
-  var CHU = ['I', 'you', 'she', 'he', 'it', 'Tom', 'my mum', 'we', 'they', 'my friends'];
+  var CHU = ['I', 'you', 'she', 'he', 'it', 'Tom', 'my mom', 'we', 'they', 'my friends'];
   var CON_VAT = {}, MOC1 = ['I think', 'maybe', 'probably', 'tomorrow', 'next year'], MOC2 = ['not', 'not \u00b7 tomorrow', 'not \u00b7 next week'];
   function tronMix(a, daRa){   /* ==VA-CHIAMIX-23-11== lượt 2–3: thẻ đã ra thay bằng từ chưa ra CÙNG nhóm, lập thẻ bằng chính rut() của file này */
     daRa = daRa || {}; var dung = {}; a.forEach(function(x){ dung[x.v] = 1; });

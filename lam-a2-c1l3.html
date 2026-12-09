@@ -1,5 +1,150 @@
 <!DOCTYPE html>
 <html lang="en"><head><script>/* ==VA-DUPHONGGH-05-12== ban du phong GitHub: tieng -> kho tieng-1/tieng-2 */(function(){var T1="https://xuancongspk4d-cmd.github.io/tieng-1/",T2="https://xuancongspk4d-cmd.github.io/tieng-2/";function map(u){try{if(!u||typeof u!=="string")return u;var x=new URL(u,location.href),k=null;if(x.hostname==="audio.thaycong.com")k=x.pathname.slice(1);else if(x.origin===location.origin&&/^\/audio\//i.test(x.pathname))k=x.pathname.slice(7);if(k===null)return u;var d=decodeURIComponent(k);if(/^(USA1|USA2|USOC|assess)/i.test(d.split("/").pop()))return u;if(d.indexOf("/")<0)return T1+k+x.search;if(d.indexOf("luyen-noi/")===0)return "https://audio.thaycong.com/"+k;return T2+k+x.search;}catch(e){return u;}}window.__duPhongTieng=map;function boc(P){var d=Object.getOwnPropertyDescriptor(P,"src");if(d&&d.set)Object.defineProperty(P,"src",{get:d.get,set:function(v){d.set.call(this,map(v));},configurable:true});}boc(HTMLMediaElement.prototype);boc(HTMLSourceElement.prototype);var sa=Element.prototype.setAttribute;Element.prototype.setAttribute=function(n,v){if((this instanceof HTMLMediaElement||this instanceof HTMLSourceElement)&&String(n).toLowerCase()==="src")v=map(v);return sa.call(this,n,v);};var A=window.Audio;if(A){var N=function(s){return arguments.length?new A(map(s)):new A();};N.prototype=A.prototype;window.Audio=N;}var f=window.fetch;if(f)window.fetch=function(i,o){try{if(typeof i==="string")i=map(i);else if(i instanceof URL)i=map(String(i));else if(typeof Request!=="undefined"&&i instanceof Request){var m=map(i.url);if(m!==i.url)i=new Request(m,i);}}catch(_){}return f.call(this,i,o);};var xo=XMLHttpRequest.prototype.open;XMLHttpRequest.prototype.open=function(m,u){arguments[1]=map(u);return xo.apply(this,arguments);};function quet(){try{var e=document.querySelectorAll("audio[src],source[src],video[src]");for(var i=0;i<e.length;i++){var s=e[i].getAttribute("src"),m=map(s);if(m!==s)sa.call(e[i],"src",m);}}catch(_){}}var n=0,t=setInterval(function(){quet();if(++n>40)clearInterval(t);},500);document.addEventListener("DOMContentLoaded",quet);})();</script><meta name="robots" content="noindex,nofollow"><meta charset="utf-8"><!--VA-LAMNHE-25-09 · trang làm bài nhẹ — SINH TỪ trang học bằng sinh_lam_nhe.py, đừng sửa tay-->
+<script id="VA-HANGCHONOP-09-12">
+/* ==VA-HANGCHONOP-09-12== · HÀNG CHỜ NỘP BÀI KHI SUPABASE / MẠNG HỎNG (thầy 09/12: «làm thêm lớp đó cho khi supabase hỏng»).
+   Bọc window.fetch, CHỈ nhìn POST tới /rest/v1/submissions (bài làm). Gửi hỏng vì MẠNG (fetch ném lỗi) hoặc MÁY CHỦ 5xx / 408 / 429
+   → cất nguyên yêu cầu vào localStorage['hangChoNop'] + báo em «bài đã giữ trên máy, sẽ tự gửi lại».
+   KHÔNG đổi kết quả trả về: mã nộp vẫn nhận đúng lỗi như cũ (vẫn hiện nút nộp lại, sổ lỗi VA-SOLOI vẫn ghi).
+   Tự gửi lại: 4 giây sau khi mở trang · khi có mạng lại (online) · khi quay lại tab · mỗi 60 giây khi còn bài chờ.
+   2xx → xoá khỏi hàng · 4xx (409 trùng, 400 hồ sơ không còn…) → bỏ (gửi lại cũng vô ích) · mạng/5xx → giữ, thử sau. Quá 7 ngày → bỏ.
+   Chống trùng: cùng nội dung (body) chỉ giữ một bản; em bấm nộp lại mà lần ấy vào được → xoá bản đang chờ trùng nội dung.
+   Không giữ: BOARD-… (tín hiệu trên lớp), GAME-…, phiếu bình chọn (poll) — gửi muộn vô nghĩa.
+   Chèn ở VÙNG NGOÀI gói, ngay sau <head>, TRƯỚC mọi lớp bọc fetch khác → thấy body cuối cùng; gửi lại bằng fetch gốc. Nguồn: va_hangchonop.py */
+(function () {
+  var W = window;
+  if (W.__hangChoNop) return; W.__hangChoNop = 1;
+  var goc = W.fetch;
+  if (typeof goc !== 'function') return;
+  var KHOA = 'hangChoNop', TOI_DA = 40, HAN = 7 * 864e5, CO_BAN = 300000;
+  function doc() {
+    try { var a = JSON.parse(W.localStorage.getItem(KHOA) || '[]'); return Array.isArray(a) ? a : []; } catch (_) { return []; }
+  }
+  function luu(a) {
+    try {
+      if (!a.length) W.localStorage.removeItem(KHOA);
+      else W.localStorage.setItem(KHOA, JSON.stringify(a));
+      return true;
+    } catch (_) { return false; }
+  }
+  function laNop(u, o) {
+    try {
+      if (typeof u !== 'string' || !o || typeof o.body !== 'string') return false;
+      if (String(o.method || '').toUpperCase() !== 'POST') return false;
+      return /\/rest\/v1\/submissions(\?|$)/.test(u);
+    } catch (_) { return false; }
+  }
+  function nenGiu(body) {
+    try {
+      var g = JSON.parse(body); if (!g || typeof g !== 'object' || Array.isArray(g)) return false;
+      var ls = String(g.lesson || '');
+      if (/^(BOARD|GAME)-/.test(ls)) return false;
+      var it = g.items;
+      if (Array.isArray(it) && it[0] && (it[0].q === 'poll' || it[0].q === 'here')) return false;
+      return true;
+    } catch (_) { return false; }
+  }
+  function layDau(o) {
+    var h = {}, src = o.headers;
+    try {
+      if (src && typeof src.forEach === 'function' && !Array.isArray(src)) src.forEach(function (v, k) { h[k] = v; });
+      else if (Array.isArray(src)) src.forEach(function (p) { h[p[0]] = p[1]; });
+      else if (src) for (var k in src) if (Object.prototype.hasOwnProperty.call(src, k)) h[k] = src[k];
+    } catch (_) {}
+    return h;
+  }
+  function loiTam(st) { return st >= 500 || st === 408 || st === 429; }
+  var hop = null, hen = 0;
+  function bao(chu, mau) {
+    try {
+      var D = W.document; if (!D || !D.body) return;
+      if (!hop) {
+        hop = D.createElement('div'); hop.id = 'hangChoNopBao';
+        hop.style.cssText = 'position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:2147482000;max-width:92vw;'
+          + 'box-sizing:border-box;padding:12px 16px;border-radius:12px;font:600 15px/1.4 system-ui,sans-serif;'
+          + 'box-shadow:0 6px 24px rgba(0,0,0,.35);text-align:center;';
+        D.body.appendChild(hop);
+      }
+      hop.style.background = mau || '#7a4b00'; hop.style.color = '#fff'; hop.textContent = chu; hop.style.display = 'block';
+      clearTimeout(hen); hen = setTimeout(function () { if (hop) hop.style.display = 'none'; }, 9000);
+    } catch (_) {}
+  }
+  function giu(u, o) {
+    var a = doc(), b = o.body;
+    if (b.length > CO_BAN) return false;
+    for (var i = 0; i < a.length; i++) if (a[i].b === b) return true;
+    a.push({ luc: Date.now(), u: u, h: layDau(o), b: b, n: 0 });
+    while (a.length > TOI_DA) a.shift();
+    return luu(a);
+  }
+  function boTrung(b) {
+    var a = doc(), c = a.filter(function (x) { return x.b !== b; });
+    if (c.length !== a.length) luu(c);
+  }
+  var dangGui = false;
+  function guiLai() {
+    if (dangGui) return;
+    var a = doc(); if (!a.length) return;
+    var bay = Date.now();
+    a = a.filter(function (x) { return x && x.u && typeof x.b === 'string' && bay - (x.luc || 0) < HAN; });
+    luu(a);
+    var x = null;
+    for (var i = 0; i < a.length; i++) if (!a[i].dang || bay - a[i].dang > 30000) { x = a[i]; break; }
+    if (!x) return;
+    x.dang = bay; luu(a);
+    dangGui = true;
+    var xong = function (bo) {
+      dangGui = false;
+      var c = doc(), con = [];
+      for (var j = 0; j < c.length; j++) {
+        if (c[j].b === x.b) { if (!bo) { c[j].dang = 0; c[j].n = (c[j].n || 0) + 1; con.push(c[j]); } }
+        else con.push(c[j]);
+      }
+      luu(con);
+      if (bo === 'ok') {
+        if (!con.length) bao('✅ Đã gửi xong bài đang chờ lên máy chủ.', '#1f6b3a');
+        setTimeout(guiLai, 300);
+      }
+    };
+    try {
+      goc.call(W, x.u, { method: 'POST', headers: x.h, body: x.b }).then(function (r) {
+        var st = (r && r.status) || 0;
+        if (r && r.ok) xong('ok');
+        else if (st && !loiTam(st)) xong('bo');
+        else xong(false);
+      }, function () { xong(false); });
+    } catch (_) { xong(false); }
+  }
+  W.fetch = function (u, o) {
+    var nop = laNop(u, o);
+    var p = goc.apply(this, arguments);
+    if (!nop) return p;
+    var b = o.body;
+    return p.then(function (r) {
+      try {
+        if (r && r.ok) boTrung(b);
+        else if (r && loiTam(r.status) && nenGiu(b) && giu(u, o))
+          bao('📶 Máy chủ đang trục trặc — bài của em đã được GIỮ TRÊN MÁY và sẽ tự gửi lại. Đừng xoá dữ liệu trình duyệt nhé.');
+      } catch (_) {}
+      return r;
+    }, function (e) {
+      try {
+        if (nenGiu(b) && giu(u, o))
+          bao('📶 Mạng đang trục trặc — bài của em đã được GIỮ TRÊN MÁY và sẽ tự gửi lại khi có mạng.');
+      } catch (_) {}
+      throw e;
+    });
+  };
+  W.fetch.__daBocHangCho = 1;
+  W.__hangChoNopXem = function () { return doc(); };
+  W.__hangChoNopGui = guiLai;
+  try {
+    setTimeout(guiLai, 4000);
+    setInterval(function () { if (doc().length) guiLai(); }, 60000);
+    W.addEventListener('online', function () { setTimeout(guiLai, 1500); });
+    W.document.addEventListener('visibilitychange', function () { if (!W.document.hidden) setTimeout(guiLai, 1000); });
+  } catch (_) {}
+})();
+</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>A2 LS Ch1 L3 · New Ways to Do Business · làm bài</title>
 <style>
@@ -64,10 +209,10 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <div class="vi">Trang này dùng khi trang học trên máy không mở được. Số câu giống hệt trang học. Làm xong phần nào bấm «📤 Nộp phần này» — biết điểm ngay.</div>
 <div id="vao"></div>
 <section class="phan" data-si="7" data-p="1">
-<div class="phead"><span class="pso">Phần 1/7</span> · ✍ Flashcard check · câu 1–3</div>
+<div class="phead"><span class="pso">Phần 1/6</span> · ✍ Flashcard check · câu 1–3</div>
 <details class="hoc"><summary>📘 Học trước khi làm · Today&#x27;s plan</summary><div class="kick k-sky"><span class="dot"></span>Lesson 3 · Apply and Soft Skills</div>
   <h2>Today’s plan · 60 minutes</h2>
-  <div class="vi">Năm chặng của buổi hôm nay.</div>
+  <div class="vi">Sáu chặng của buổi hôm nay.</div>
   <div class="road">
     <div class="stop here"><div class="ic">📊</div><div class="lb">Start</div><div class="n">Poll · 5&nbsp;min</div></div>
     <div class="stop"><div class="ic">🗂</div><div class="lb">Words</div><div class="n">Words &amp; flashcards · 12&nbsp;min</div></div>
@@ -76,39 +221,34 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
     <div class="stop"><div class="ic">✍</div><div class="lb">Use it</div><div class="n">Shops in the future · 8&nbsp;min</div></div>
     <div class="stop"><div class="ic">🏁</div><div class="lb">Wrap-up</div><div class="n">Review + homework · 5&nbsp;min</div></div>
   </div>
-  <div class="sub vBuffer">⏳ Buffer: 3&nbsp;min</div></details><details class="hoc"><summary>📘 Học trước khi làm · 🗂 Vocabulary strategy · flashcards</summary><div class="kick"><span class="dot"></span>Vocabulary strategy · flashcards</div>
-  <h2>Make a flashcard 🗂</h2>
-  <div class="vi">Mặt trước: từ. Mặt sau: nghĩa trong câu, từ loại, ví dụ của em.</div>
-  <div class="grid">
-    <div class="card"><div class="big">📇 Front</div><div class="sub">event</div></div>
-    <div class="card"><div class="big">📇 Back</div><div class="sub"><b>Meaning in this sentence:</b> a special thing that happens<br><b>Word class:</b> noun<br><b>Your example:</b> Our school party is a big event.</div></div>
-  </div></details>
+  <div class="sub vBuffer">⏳ Buffer: 3&nbsp;min</div></details>
 <div class="cham"><div class="kick k-sky"><span class="dot"></span>Flashcard check · 3 questions</div>
   <h2>Check your flashcard skills ✍</h2>
+  <div class="sub fcLenh">Choose A, B, or C.</div>
   <div class="vi">Thầy đọc từng câu. Em chọn đáp án trên máy rồi nộp. 🔑 chấm điểm.</div>
   <div class="rqs">
         <div class="qgroup">
           <div class="qhead">Questions 1–3 · Multiple choice</div>
           <span class="qrule">Choose the correct letter, <b>A</b>, <b>B</b> or <b>C</b></span>
-          <div class="qitem" data-qn="150" id="rq1"><div class="qt"><span class="qno">1</span>“Packing my schoolbag is part of my daily <b>routine</b>.” What does <b>routine</b> mean here?</div>
-            <div class="qopt" data-q="fc1" data-ok="">A · something you do regularly</div>
-            <div class="qopt" data-q="fc1">B · a special party</div>
-            <div class="qopt" data-q="fc1">C · a kind of shop</div></div>
-          <div class="qitem" data-qn="151" id="rq2"><div class="qt"><span class="qno">2</span>“We had a <b>pleasant</b> afternoon.” What is <b>pleasant</b> here?</div>
-            <div class="qopt" data-q="fc2">A · noun</div>
-            <div class="qopt" data-q="fc2" data-ok="">B · adjective</div>
-            <div class="qopt" data-q="fc2">C · verb</div></div>
-          <div class="qitem" data-qn="152" id="rq3"><div class="qt"><span class="qno">3</span>Which sentence helps you remember <b>display</b> as a noun?</div>
-            <div class="qopt" data-q="fc3">A · Display is a word.</div>
-            <div class="qopt" data-q="fc3" data-ok="">B · The shop has a beautiful display of shoes.</div>
-            <div class="qopt" data-q="fc3">C · I know this word.</div></div>
+          <div class="qitem" data-qn="150" id="rq1"><div class="qt"><span class="qno">1</span>“Packing my schoolbag is part of my daily <b>routine</b>.”<br>What does <b>routine</b> mean here?</div>
+            <div class="qopt nobox" data-q="fc1" data-ok=""><span class="fcChu">A</span> <span class="qtx">something you do regularly</span></div>
+            <div class="qopt nobox" data-q="fc1"><span class="fcChu">B</span> <span class="qtx">something you do only once</span></div>
+            <div class="qopt nobox" data-q="fc1"><span class="fcChu">C</span> <span class="qtx">something you want to do later</span></div></div>
+          <div class="qitem" data-qn="151" id="rq2"><div class="qt"><span class="qno">2</span>“We had a <b>pleasant</b> afternoon.”<br>Is <b>pleasant</b> a noun, an adjective, or a verb?</div>
+            <div class="qopt nobox" data-q="fc2"><span class="fcChu">A</span> <span class="qtx">noun</span></div>
+            <div class="qopt nobox" data-q="fc2" data-ok=""><span class="fcChu">B</span> <span class="qtx">adjective</span></div>
+            <div class="qopt nobox" data-q="fc2"><span class="fcChu">C</span> <span class="qtx">verb</span></div></div>
+          <div class="qitem" data-qn="152" id="rq3"><div class="qt"><span class="qno">3</span>Which sentence shows what <b>display</b> means as a noun?</div>
+            <div class="qopt nobox" data-q="fc3"><span class="fcChu">A</span> <span class="qtx">Please display your pictures here.</span></div>
+            <div class="qopt nobox" data-q="fc3" data-ok=""><span class="fcChu">B</span> <span class="qtx">There is a display of shoes in the shop window.</span></div>
+            <div class="qopt nobox" data-q="fc3"><span class="fcChu">C</span> <span class="qtx">I learned the word display today.</span></div></div>
         </div>
   </div></div>
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
 <section class="phan" data-si="9" data-p="2">
-<div class="phead"><span class="pso">Phần 2/7</span> · 🎧 Listen 1 · Understand the situation · câu 4–6</div>
+<div class="phead"><span class="pso">Phần 2/6</span> · 🎧 Listen 1 · Understand the situation · câu 4–6</div>
 
 <div class="cham"><div class="rws-body">
     <div class="rws-left">
@@ -154,7 +294,7 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
 <section class="phan" data-si="10" data-p="3">
-<div class="phead"><span class="pso">Phần 3/7</span> · 🎧 Listen 2 · Complete the notes · câu 7–12</div>
+<div class="phead"><span class="pso">Phần 3/6</span> · 🎧 Listen 2 · Complete the notes · câu 7–12</div>
 
 <div class="cham"><div class="rws-body">
     <div class="rws-left">
@@ -186,7 +326,7 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
           <div class="qvi-vi">👉 Phần 1 (the survey) → câu 7–10 · Phần 2 (ideas for shops) → câu 11–12. Đọc các ô trước khi nghe. <span>Số viết bằng chữ số hoặc bằng chữ đều được.</span></div>
           <div class="qitem" data-qn="156" id="rq7" data-loi="1" data-cum="1:He asked forty students in our school about shopping" data-cum-t="0.01-9.82"><div class="qline"><span class="qno">7</span>Students in Khoa’s survey: <input class="gap" data-a="40|forty" placeholder="number"></div></div>
           <div class="qitem" data-qn="157" id="rq8" data-loi="6" data-cum="6:play games or watch a film" data-cum-t="32.69-41.72"><div class="qline"><span class="qno">8</span>One activity: watch a <input class="gap" data-a="film" placeholder="noun"></div></div>
-          <div class="qitem" data-qn="158" id="rq9" data-loi="8" data-cum="8:Twenty-six students said they visit the mall every weekend" data-cum-t="47.01-56.0"><div class="qline"><span class="qno">9</span>Weekend visitors: <input class="gap" data-a="26|twenty-six" placeholder="number"> students</div></div>
+          <div class="qitem" data-qn="158" id="rq9" data-loi="8" data-cum="8:Twenty-six students said they visit the mall every weekend" data-cum-t="47.01-56.0"><div class="qline"><span class="qno">9</span>Weekend visitors: <input class="gap" data-a="26|twenty-six|twenty six" placeholder="number"> students</div></div>
           <div class="qitem" data-qn="159" id="rq10" data-loi="10" data-cum="10:Only nine of those twenty-six students buy something every time" data-cum-t="59.87-69.72"><div class="qline"><span class="qno">10</span>Only <input class="gap" data-a="9|nine" placeholder="number"> of the weekend visitors buy something every time.</div></div>
           <div class="qitem" data-qn="160" id="rq11" data-loi="12" data-cum="12:so people want to take photos" data-cum-t="74.69-98.94"><div class="qline"><span class="qno">11</span>Attractive displays: people want to take <input class="gap" data-a="photos" placeholder="noun">.</div></div>
           <div class="qitem" data-qn="161" id="rq12" data-loi="14" data-cum="14:they stay longer and come back" data-cum-t="102.83-111.08"><div class="qline"><span class="qno">12</span>Enjoyable shops: people stay <input class="gap" data-a="longer" placeholder="word">.</div></div>
@@ -198,68 +338,48 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
 <section class="phan" data-si="16" data-p="4" id="extra">
-<div class="phead"><span class="pso">Phần 4/7 · EXTRA</span> · 🎧 Dictation · Round 1 · câu 13–17</div>
+<div class="phead"><span class="pso">Phần 4/6 · EXTRA</span> · 🎧 Dictation · Round 1 · câu 13–17</div>
 <details class="hoc"><summary>📘 Học trước khi làm · ✍ Use what you heard</summary><div class="kick k-amber"><span class="dot"></span>✍ Use what you heard · not graded</div>
-  <h2>Shops in the future 🛍</h2>
+  <h2>Shops in the future</h2>
+  <div class="sub"><b>Use your notes. Write two sentences. Then listen and check.</b></div>
   <div class="vi">Dùng ghi chú của em. Viết hai câu theo khung.</div>
-  <div class="sub"><b>Use your notes. Type two sentences below.</b></div>
-  <div class="note"><div class="big">In the future, shops will ___ because students ___.</div><div class="big">For example, they will have ___.</div></div>
-  <div class="grid">
-    <div class="card"><div class="big">🏬 Shops</div><div class="sub">add activities · become more attractive · play music</div></div>
-    <div class="card"><div class="big">🧑‍🎓 Students</div><div class="sub">enjoy games · like meeting friends · like taking photos</div></div>
-    <div class="card"><div class="big">💡 Examples</div><div class="sub">a game corner · a small café · bright lights · short classes</div></div>
-  </div></details>
+  <div class="cauKhung"><div class="big">1. In the future, shops will ______ because students ______.</div></div>
+  <div class="cauKhung"><div class="big">2. For example, these shops will have ______.</div></div>
+  <div class="vi">🎙 When your teacher opens the recorder, read your two sentences and submit.</div>
+  <div class="note">💡 Help</div><div class="goiY"><b>Sentence 1</b> — <i>shops will …</i> add activities · become more attractive · play music<br><span><i>because students …</i> enjoy games · like meeting friends · like taking photos</span><br><b>Sentence 2</b> — <i>these shops will have …</i> a game corner · a small café · bright lights · short classes</div></details>
 <div class="cham"><div class="kick k-sky"><span class="dot"></span>🎮 End-of-lesson game · Dictation</div><div class="vgHang"></div>
   <h2>Listen twice and fill the gap 🎧</h2>
 <div class="vi">Nghe câu 2 lần, rồi điền 1 từ còn thiếu trước khi hết giờ ⏱. Không phân biệt chữ hoa, chữ thường.</div>
   <div class="dictBar"><span class="dictSo">Next: 1/5</span><span class="dictDem"></span></div>
-  <div class="dictGhi">📌 Bắt buộc ở nhà (5 câu · 1 từ) — Bấm ▶ ×2 để nghe lại thoải mái, không giới hạn thời gian.</div>
+  <div class="dictGhi">📌 Bắt buộc ở nhà (5 câu · 1 từ) — Bấm ▶ ở từng câu để nghe lại thoải mái, không giới hạn thời gian.</div>
   <div class="grid">
-    <div class="crow dictRow" data-qn="120" data-dt-a="4.70" data-dt-b="8.55"><span class="dictDau"><span class="qno">13</span></span>He asked forty students in our school about <input class="gap" data-a="shopping" placeholder="1 word">.</div>
-    <div class="crow dictRow" data-qn="121" data-dt-a="22.60" data-dt-b="26.10"><span class="dictDau"><span class="qno">14</span></span>For many students, it is more than a <input class="gap" data-a="routine" placeholder="1 word">.</div>
-    <div class="crow dictRow" data-qn="122" data-dt-a="26.29" data-dt-b="30.15"><span class="dictDau"><span class="qno">15</span></span>They want each visit to feel like a special <input class="gap" data-a="event" placeholder="1 word">.</div>
-    <div class="crow dictRow" data-qn="123" data-dt-a="48.43" data-dt-b="52.77"><span class="dictDau"><span class="qno">16</span></span>Twenty-six students said they visit the <input class="gap" data-a="mall" placeholder="1 word"> every weekend.</div>
-    <div class="crow dictRow" data-qn="124" data-dt-a="76.25" data-dt-b="79.15"><span class="dictDau"><span class="qno">17</span></span>First, make the shop <input class="gap" data-a="pleasant" placeholder="1 word">.</div>
+    <div class="crow dictRow" data-qn="120" data-dt-a="10.31" data-dt-b="12.66"><span class="dictDau"><span class="qno">13</span><audio controls preload="none" src="audio/a2/a2-c1l3-nghe.mp3#t=10.31,12.66"></audio></span>Hi, Mai. Thanks for <input class="gap" data-a="having" placeholder="1 word"> me.</div>
+    <div class="crow dictRow" data-qn="121" data-dt-a="22.60" data-dt-b="26.10"><span class="dictDau"><span class="qno">14</span><audio controls preload="none" src="audio/a2/a2-c1l3-nghe.mp3#t=22.60,26.10"></audio></span>For many students, it is more than a <input class="gap" data-a="routine" placeholder="1 word">.</div>
+    <div class="crow dictRow" data-qn="122" data-dt-a="26.29" data-dt-b="30.15"><span class="dictDau"><span class="qno">15</span><audio controls preload="none" src="audio/a2/a2-c1l3-nghe.mp3#t=26.29,30.15"></audio></span>They want each visit to feel like a special <input class="gap" data-a="event" placeholder="1 word">.</div>
+    <div class="crow dictRow" data-qn="123" data-dt-a="56.57" data-dt-b="59.28"><span class="dictDau"><span class="qno">16</span><audio controls preload="none" src="audio/a2/a2-c1l3-nghe.mp3#t=56.57,59.28"></audio></span>Do all of those students <input class="gap" data-a="buy" placeholder="1 word"> something?</div>
+    <div class="crow dictRow" data-qn="124" data-dt-a="76.25" data-dt-b="79.15"><span class="dictDau"><span class="qno">17</span><audio controls preload="none" src="audio/a2/a2-c1l3-nghe.mp3#t=76.25,79.15"></audio></span>First, make the shop <input class="gap" data-a="pleasant" placeholder="1 word">.</div>
   </div></div>
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
 <section class="phan" data-si="17" data-p="5">
-<div class="phead"><span class="pso">Phần 5/7 · EXTRA</span> · ✍ Vocabulary B · fill the gap · câu 23–27</div>
+<div class="phead"><span class="pso">Phần 5/6 · EXTRA</span> · ✍ Vocabulary B · fill the gap · câu 18–22</div>
 
 <div class="cham"><div class="kick k-green"><span class="dot"></span>✍ Vocabulary · complete the sentences</div>
   <h2>Which word fits? 🎉</h2>
   <div class="sub">Choose ONE word or phrase from each menu.</div><div class="vi">Bấm ô «— choose —» và chọn từ phù hợp cho từng câu.</div>
   <div class="grid">
-    <div class="crow" data-qn="86"><span class="qno">23</span>The school's music night is a special <select class="gap" data-a="event"><option value="">— choose —</option><option value="success">success</option><option value="event">event</option><option value="account">account</option><option value="mobile device">mobile device</option></select> that happens every June.</div>
-    <div class="crow" data-qn="87"><span class="qno">24</span>The weather was warm and the music was soft — it was a very <select class="gap" data-a="pleasant"><option value="">— choose —</option><option value="crowded">crowded</option><option value="expensive">expensive</option><option value="pleasant">pleasant</option><option value="difficult">difficult</option></select> evening.</div>
-    <div class="crow" data-qn="88"><span class="qno">25</span>The shop’s bright colors make it <select class="gap" data-a="attractive"><option value="">— choose —</option><option value="dangerous">dangerous</option><option value="broken">broken</option><option value="attractive">attractive</option><option value="empty">empty</option></select> to customers.</div>
-    <div class="crow" data-qn="89"><span class="qno">26</span>There is a <select class="gap" data-a="display"><option value="">— choose —</option><option value="display">display</option><option value="receipt">receipt</option><option value="refund">refund</option><option value="payment">payment</option></select> of winter coats in the shop window.</div>
-    <div class="crow" data-qn="90"><span class="qno">27</span>After months of work the new shop is doing well — the owners are happy with its <select class="gap" data-a="success"><option value="">— choose —</option><option value="event">event</option><option value="success">success</option><option value="account">account</option><option value="mobile device">mobile device</option></select>.</div>
+    <div class="crow" data-qn="86"><span class="qno">18</span>The school's music night is a special <select class="gap" data-a="event"><option value="">— choose —</option><option value="success">success</option><option value="event">event</option><option value="account">account</option><option value="mobile device">mobile device</option></select> that happens every June.</div>
+    <div class="crow" data-qn="87"><span class="qno">19</span>The weather was warm and the music was soft — it was a very <select class="gap" data-a="pleasant"><option value="">— choose —</option><option value="crowded">crowded</option><option value="expensive">expensive</option><option value="pleasant">pleasant</option><option value="difficult">difficult</option></select> evening.</div>
+    <div class="crow" data-qn="88"><span class="qno">20</span>The shop’s bright colors make it <select class="gap" data-a="attractive"><option value="">— choose —</option><option value="dangerous">dangerous</option><option value="broken">broken</option><option value="attractive">attractive</option><option value="empty">empty</option></select> to customers.</div>
+    <div class="crow" data-qn="89"><span class="qno">21</span>There is a <select class="gap" data-a="display"><option value="">— choose —</option><option value="display">display</option><option value="receipt">receipt</option><option value="refund">refund</option><option value="payment">payment</option></select> of winter coats in the shop window.</div>
+    <div class="crow" data-qn="90"><span class="qno">22</span>After months of work the new shop is doing well — the owners are happy with its <select class="gap" data-a="success"><option value="">— choose —</option><option value="event">event</option><option value="success">success</option><option value="account">account</option><option value="mobile device">mobile device</option></select>.</div>
   </div></div>
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
 <section class="phan" data-si="18" data-p="6">
-<div class="phead"><span class="pso">Phần 6/7 · EXTRA</span> · ✍ Vocabulary review · câu 28–31</div>
-
-<div class="cham"><div class="kick k-green"><span class="dot"></span>✍ Luyện thêm · four words from the lesson</div>
-  <h2>Complete each sentence 📁</h2>
-  <div class="vi">Bấm một từ rồi bấm vào chỗ trống. Mỗi từ dùng một lần. 🔑 chấm điểm.</div>
-  <div id="chips">
-    <span class="tuchip">display</span><span class="tuchip">pleasant</span><span class="tuchip">attractive</span><span class="tuchip">success</span>
-  </div>
-  <div class="grid twocol">
-    <div class="qitem card" data-qn="29"><div class="sub"><span class="qno">28</span> Shop owners want to turn shopping into a <select class="blank" data-w="pleasant"><option value="">— chọn —</option><option>display</option><option>pleasant</option><option>attractive</option><option>success</option></select>, enjoyable thing to do.</div></div>
-    <div class="qitem card" data-qn="30"><div class="sub"><span class="qno">29</span> The shop offers <select class="blank" data-w="attractive"><option value="">— chọn —</option><option>display</option><option>pleasant</option><option>attractive</option><option>success</option></select> discounts: every item is half price.</div></div>
-    <div class="qitem card" data-qn="31"><div class="sub"><span class="qno">30</span> The museum has a <select class="blank" data-w="display"><option value="">— chọn —</option><option>display</option><option>pleasant</option><option>attractive</option><option>success</option></select> of ancient coins in its main hall.</div></div>
-    <div class="qitem card" data-qn="32"><div class="sub"><span class="qno">31</span> Many retailers have seen <select class="blank" data-w="success"><option value="">— chọn —</option><option>display</option><option>pleasant</option><option>attractive</option><option>success</option></select> among young people.</div></div>
-  </div></div>
-<div class="ket"></div>
-<div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
-</section>
-<section class="phan" data-si="19" data-p="7">
-<div class="phead"><span class="pso">Phần 7/7 · EXTRA</span> · 🎧 Dictation · Round 2 · câu 18–22</div>
+<div class="phead"><span class="pso">Phần 6/6 · EXTRA</span> · 🎧 Dictation · Round 2 · câu 23–27</div>
 
 <div class="cham"><div class="kick k-sky"><span class="dot"></span>🎮 End-of-lesson game · Dictation</div><div class="vgHang"></div>
   <h2>Listen twice and fill the gap 🎧</h2>
@@ -267,11 +387,11 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
   <div class="dictBar"><span class="dictSo">Next: 1/5</span><span class="dictDem"></span></div>
   <div class="dictGhi">⭐ Tự chọn ở nhà (5 câu · 1 từ) — Thử thách thêm để luyện nghe, không giới hạn thời gian.</div>
   <div class="grid">
-    <div class="crow dictRow" data-qn="125" data-dt-a="38.44" data-dt-b="41.74"><span class="dictDau"><span class="qno">18</span></span>They can enjoy different things in one <input class="gap" data-a="place" placeholder="1 word">.</div>
-    <div class="crow dictRow" data-qn="126" data-dt-a="66.82" data-dt-b="69.68"><span class="dictDau"><span class="qno">19</span></span>The others sometimes just look <input class="gap" data-a="around" placeholder="1 word">.</div>
-    <div class="crow dictRow" data-qn="127" data-dt-a="82.49" data-dt-b="87.81"><span class="dictDau"><span class="qno">20</span></span>Second, make the displays <input class="gap" data-a="attractive" placeholder="1 word">, so people want to take photos.</div>
-    <div class="crow dictRow" data-qn="128" data-dt-a="91.00" data-dt-b="94.95"><span class="dictDau"><span class="qno">21</span></span>Students could play a game or join a short <input class="gap" data-a="class" placeholder="1 word">.</div>
-    <div class="crow dictRow" data-qn="129" data-dt-a="108.47" data-dt-b="111.09"><span class="dictDau"><span class="qno">22</span></span>This can bring the shop more <input class="gap" data-a="success" placeholder="1 word">.</div>
+    <div class="crow dictRow" data-qn="125" data-dt-a="38.44" data-dt-b="41.74"><span class="dictDau"><span class="qno">23</span><audio controls preload="none" src="audio/a2/a2-c1l3-nghe.mp3#t=38.44,41.74"></audio></span>They can enjoy different things in one <input class="gap" data-a="place" placeholder="1 word">.</div>
+    <div class="crow dictRow" data-qn="126" data-dt-a="66.82" data-dt-b="69.68"><span class="dictDau"><span class="qno">24</span><audio controls preload="none" src="audio/a2/a2-c1l3-nghe.mp3#t=66.82,69.68"></audio></span>The others sometimes just look <input class="gap" data-a="around" placeholder="1 word">.</div>
+    <div class="crow dictRow" data-qn="127" data-dt-a="99.39" data-dt-b="102.34"><span class="dictDau"><span class="qno">25</span><audio controls preload="none" src="audio/a2/a2-c1l3-nghe.mp3#t=99.39,102.34"></audio></span>And why does this <input class="gap" data-a="matter" placeholder="1 word"> for the shops?</div>
+    <div class="crow dictRow" data-qn="128" data-dt-a="91.00" data-dt-b="94.95"><span class="dictDau"><span class="qno">26</span><audio controls preload="none" src="audio/a2/a2-c1l3-nghe.mp3#t=91.00,94.95"></audio></span>Students could play a game or join a short <input class="gap" data-a="class" placeholder="1 word">.</div>
+    <div class="crow dictRow" data-qn="129" data-dt-a="108.47" data-dt-b="111.09"><span class="dictDau"><span class="qno">27</span><audio controls preload="none" src="audio/a2/a2-c1l3-nghe.mp3#t=108.47,111.09"></audio></span>This can bring the shop more <input class="gap" data-a="success" placeholder="1 word">.</div>
   </div></div>
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
@@ -279,7 +399,7 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <section class="phan" id="btvn"><div class="phead">✍️ Bài về nhà</div><div class="kick k-amber"><span class="dot"></span>📚 Bài tập về nhà · Lesson 3</div>
   <h2>Bài tập về nhà 📚</h2>
 <div class="vi">Trước buổi sau: sửa câu sai, làm Dictation Round 1 và phần Extra. Nộp sau giờ hạn ⏰ ghi trên slide này thì chỉ được một nửa điểm (điểm đội và điểm học bổng).</div>
-<div class="btvnDs"><div class="btvnTieu">📚 Bắt buộc · Required</div><div class="btvnTieu">Bắt buộc · Required</div><div class="btvnDong">🔁 Làm lại các câu em làm sai</div><div class="btvnNut">🎧 Dictation · Round 1 (5 câu)</div><div class="btvnDong">⭐ Làm phần Extra</div><div class="btvnDong">🎯 Bài riêng của em: 5 câu</div><div class="btvnTieu">Tự chọn · Optional</div><div class="btvnNut">🗂 Make one flashcard for <b>attractive</b> or <b>pleasant</b>: meaning · word class · example</div><div class="btvnNut">🎧 Dictation · Round 2</div><div class="btvnDong">📒 Ghi vào vở: từ vựng + kỹ năng (chép tay)</div><div class="btvnDong">🃏 Học từ vựng bài mới</div></div>
+<div class="btvnDs"><div class="btvnTieu">📚 Bắt buộc · Required</div><div class="btvnDong">🔁 Làm lại các câu em làm sai</div><div class="btvnNut">🎧 Dictation · Round 1 (5 câu)</div><div class="btvnDong">⭐ Làm phần Extra</div><div class="btvnDong">🎯 Bài riêng của em: 5 câu</div><div class="btvnTieu">Tự chọn · Optional</div><div class="btvnNut">🗂 Make one flashcard for <b>attractive</b> or <b>pleasant</b>: meaning · word class · example</div><div class="btvnNut">🎧 Dictation · Round 2</div><div class="btvnDong">📒 Ghi vào vở: từ vựng + kỹ năng (chép tay)</div><div class="btvnDong">🃏 Học từ vựng bài mới</div></div>
 </section>
 </main>
 <div id="tong">Chưa nộp phần nào</div>

@@ -1,5 +1,150 @@
 <!DOCTYPE html>
 <html lang="en"><head><script>/* ==VA-DUPHONGGH-05-12== ban du phong GitHub: tieng -> kho tieng-1/tieng-2 */(function(){var T1="https://xuancongspk4d-cmd.github.io/tieng-1/",T2="https://xuancongspk4d-cmd.github.io/tieng-2/";function map(u){try{if(!u||typeof u!=="string")return u;var x=new URL(u,location.href),k=null;if(x.hostname==="audio.thaycong.com")k=x.pathname.slice(1);else if(x.origin===location.origin&&/^\/audio\//i.test(x.pathname))k=x.pathname.slice(7);if(k===null)return u;var d=decodeURIComponent(k);if(/^(USA1|USA2|USOC|assess)/i.test(d.split("/").pop()))return u;if(d.indexOf("/")<0)return T1+k+x.search;if(d.indexOf("luyen-noi/")===0)return "https://audio.thaycong.com/"+k;return T2+k+x.search;}catch(e){return u;}}window.__duPhongTieng=map;function boc(P){var d=Object.getOwnPropertyDescriptor(P,"src");if(d&&d.set)Object.defineProperty(P,"src",{get:d.get,set:function(v){d.set.call(this,map(v));},configurable:true});}boc(HTMLMediaElement.prototype);boc(HTMLSourceElement.prototype);var sa=Element.prototype.setAttribute;Element.prototype.setAttribute=function(n,v){if((this instanceof HTMLMediaElement||this instanceof HTMLSourceElement)&&String(n).toLowerCase()==="src")v=map(v);return sa.call(this,n,v);};var A=window.Audio;if(A){var N=function(s){return arguments.length?new A(map(s)):new A();};N.prototype=A.prototype;window.Audio=N;}var f=window.fetch;if(f)window.fetch=function(i,o){try{if(typeof i==="string")i=map(i);else if(i instanceof URL)i=map(String(i));else if(typeof Request!=="undefined"&&i instanceof Request){var m=map(i.url);if(m!==i.url)i=new Request(m,i);}}catch(_){}return f.call(this,i,o);};var xo=XMLHttpRequest.prototype.open;XMLHttpRequest.prototype.open=function(m,u){arguments[1]=map(u);return xo.apply(this,arguments);};function quet(){try{var e=document.querySelectorAll("audio[src],source[src],video[src]");for(var i=0;i<e.length;i++){var s=e[i].getAttribute("src"),m=map(s);if(m!==s)sa.call(e[i],"src",m);}}catch(_){}}var n=0,t=setInterval(function(){quet();if(++n>40)clearInterval(t);},500);document.addEventListener("DOMContentLoaded",quet);})();</script><meta name="robots" content="noindex,nofollow"><meta charset="utf-8"><!--VA-LAMNHE-25-09 · trang làm bài nhẹ — SINH TỪ trang học bằng sinh_lam_nhe.py, đừng sửa tay-->
+<script id="VA-HANGCHONOP-09-12">
+/* ==VA-HANGCHONOP-09-12== · HÀNG CHỜ NỘP BÀI KHI SUPABASE / MẠNG HỎNG (thầy 09/12: «làm thêm lớp đó cho khi supabase hỏng»).
+   Bọc window.fetch, CHỈ nhìn POST tới /rest/v1/submissions (bài làm). Gửi hỏng vì MẠNG (fetch ném lỗi) hoặc MÁY CHỦ 5xx / 408 / 429
+   → cất nguyên yêu cầu vào localStorage['hangChoNop'] + báo em «bài đã giữ trên máy, sẽ tự gửi lại».
+   KHÔNG đổi kết quả trả về: mã nộp vẫn nhận đúng lỗi như cũ (vẫn hiện nút nộp lại, sổ lỗi VA-SOLOI vẫn ghi).
+   Tự gửi lại: 4 giây sau khi mở trang · khi có mạng lại (online) · khi quay lại tab · mỗi 60 giây khi còn bài chờ.
+   2xx → xoá khỏi hàng · 4xx (409 trùng, 400 hồ sơ không còn…) → bỏ (gửi lại cũng vô ích) · mạng/5xx → giữ, thử sau. Quá 7 ngày → bỏ.
+   Chống trùng: cùng nội dung (body) chỉ giữ một bản; em bấm nộp lại mà lần ấy vào được → xoá bản đang chờ trùng nội dung.
+   Không giữ: BOARD-… (tín hiệu trên lớp), GAME-…, phiếu bình chọn (poll) — gửi muộn vô nghĩa.
+   Chèn ở VÙNG NGOÀI gói, ngay sau <head>, TRƯỚC mọi lớp bọc fetch khác → thấy body cuối cùng; gửi lại bằng fetch gốc. Nguồn: va_hangchonop.py */
+(function () {
+  var W = window;
+  if (W.__hangChoNop) return; W.__hangChoNop = 1;
+  var goc = W.fetch;
+  if (typeof goc !== 'function') return;
+  var KHOA = 'hangChoNop', TOI_DA = 40, HAN = 7 * 864e5, CO_BAN = 300000;
+  function doc() {
+    try { var a = JSON.parse(W.localStorage.getItem(KHOA) || '[]'); return Array.isArray(a) ? a : []; } catch (_) { return []; }
+  }
+  function luu(a) {
+    try {
+      if (!a.length) W.localStorage.removeItem(KHOA);
+      else W.localStorage.setItem(KHOA, JSON.stringify(a));
+      return true;
+    } catch (_) { return false; }
+  }
+  function laNop(u, o) {
+    try {
+      if (typeof u !== 'string' || !o || typeof o.body !== 'string') return false;
+      if (String(o.method || '').toUpperCase() !== 'POST') return false;
+      return /\/rest\/v1\/submissions(\?|$)/.test(u);
+    } catch (_) { return false; }
+  }
+  function nenGiu(body) {
+    try {
+      var g = JSON.parse(body); if (!g || typeof g !== 'object' || Array.isArray(g)) return false;
+      var ls = String(g.lesson || '');
+      if (/^(BOARD|GAME)-/.test(ls)) return false;
+      var it = g.items;
+      if (Array.isArray(it) && it[0] && (it[0].q === 'poll' || it[0].q === 'here')) return false;
+      return true;
+    } catch (_) { return false; }
+  }
+  function layDau(o) {
+    var h = {}, src = o.headers;
+    try {
+      if (src && typeof src.forEach === 'function' && !Array.isArray(src)) src.forEach(function (v, k) { h[k] = v; });
+      else if (Array.isArray(src)) src.forEach(function (p) { h[p[0]] = p[1]; });
+      else if (src) for (var k in src) if (Object.prototype.hasOwnProperty.call(src, k)) h[k] = src[k];
+    } catch (_) {}
+    return h;
+  }
+  function loiTam(st) { return st >= 500 || st === 408 || st === 429; }
+  var hop = null, hen = 0;
+  function bao(chu, mau) {
+    try {
+      var D = W.document; if (!D || !D.body) return;
+      if (!hop) {
+        hop = D.createElement('div'); hop.id = 'hangChoNopBao';
+        hop.style.cssText = 'position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:2147482000;max-width:92vw;'
+          + 'box-sizing:border-box;padding:12px 16px;border-radius:12px;font:600 15px/1.4 system-ui,sans-serif;'
+          + 'box-shadow:0 6px 24px rgba(0,0,0,.35);text-align:center;';
+        D.body.appendChild(hop);
+      }
+      hop.style.background = mau || '#7a4b00'; hop.style.color = '#fff'; hop.textContent = chu; hop.style.display = 'block';
+      clearTimeout(hen); hen = setTimeout(function () { if (hop) hop.style.display = 'none'; }, 9000);
+    } catch (_) {}
+  }
+  function giu(u, o) {
+    var a = doc(), b = o.body;
+    if (b.length > CO_BAN) return false;
+    for (var i = 0; i < a.length; i++) if (a[i].b === b) return true;
+    a.push({ luc: Date.now(), u: u, h: layDau(o), b: b, n: 0 });
+    while (a.length > TOI_DA) a.shift();
+    return luu(a);
+  }
+  function boTrung(b) {
+    var a = doc(), c = a.filter(function (x) { return x.b !== b; });
+    if (c.length !== a.length) luu(c);
+  }
+  var dangGui = false;
+  function guiLai() {
+    if (dangGui) return;
+    var a = doc(); if (!a.length) return;
+    var bay = Date.now();
+    a = a.filter(function (x) { return x && x.u && typeof x.b === 'string' && bay - (x.luc || 0) < HAN; });
+    luu(a);
+    var x = null;
+    for (var i = 0; i < a.length; i++) if (!a[i].dang || bay - a[i].dang > 30000) { x = a[i]; break; }
+    if (!x) return;
+    x.dang = bay; luu(a);
+    dangGui = true;
+    var xong = function (bo) {
+      dangGui = false;
+      var c = doc(), con = [];
+      for (var j = 0; j < c.length; j++) {
+        if (c[j].b === x.b) { if (!bo) { c[j].dang = 0; c[j].n = (c[j].n || 0) + 1; con.push(c[j]); } }
+        else con.push(c[j]);
+      }
+      luu(con);
+      if (bo === 'ok') {
+        if (!con.length) bao('✅ Đã gửi xong bài đang chờ lên máy chủ.', '#1f6b3a');
+        setTimeout(guiLai, 300);
+      }
+    };
+    try {
+      goc.call(W, x.u, { method: 'POST', headers: x.h, body: x.b }).then(function (r) {
+        var st = (r && r.status) || 0;
+        if (r && r.ok) xong('ok');
+        else if (st && !loiTam(st)) xong('bo');
+        else xong(false);
+      }, function () { xong(false); });
+    } catch (_) { xong(false); }
+  }
+  W.fetch = function (u, o) {
+    var nop = laNop(u, o);
+    var p = goc.apply(this, arguments);
+    if (!nop) return p;
+    var b = o.body;
+    return p.then(function (r) {
+      try {
+        if (r && r.ok) boTrung(b);
+        else if (r && loiTam(r.status) && nenGiu(b) && giu(u, o))
+          bao('📶 Máy chủ đang trục trặc — bài của em đã được GIỮ TRÊN MÁY và sẽ tự gửi lại. Đừng xoá dữ liệu trình duyệt nhé.');
+      } catch (_) {}
+      return r;
+    }, function (e) {
+      try {
+        if (nenGiu(b) && giu(u, o))
+          bao('📶 Mạng đang trục trặc — bài của em đã được GIỮ TRÊN MÁY và sẽ tự gửi lại khi có mạng.');
+      } catch (_) {}
+      throw e;
+    });
+  };
+  W.fetch.__daBocHangCho = 1;
+  W.__hangChoNopXem = function () { return doc(); };
+  W.__hangChoNopGui = guiLai;
+  try {
+    setTimeout(guiLai, 4000);
+    setInterval(function () { if (doc().length) guiLai(); }, 60000);
+    W.addEventListener('online', function () { setTimeout(guiLai, 1500); });
+    W.document.addEventListener('visibilitychange', function () { if (!W.document.hidden) setTimeout(guiLai, 1000); });
+  } catch (_) {}
+})();
+</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>A1-RW-C1L3 · Mars… on Earth 🚀 · làm bài</title>
 <style>
@@ -63,8 +208,8 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <h1>A1-RW-C1L3 · Mars… on Earth 🚀</h1>
 <div class="vi">Trang này dùng khi trang học trên máy không mở được. Số câu giống hệt trang học. Làm xong phần nào bấm «📤 Nộp phần này» — biết điểm ngay.</div>
 <div id="vao"></div>
-<section class="phan" data-si="8" data-p="1">
-<div class="phead"><span class="pso">Phần 1/3</span> · 📖 HI-SEAS · Mars Living on Earth · câu 1–11</div>
+<section class="phan" data-si="7" data-p="1">
+<div class="phead"><span class="pso">Phần 1/4</span> · 🏷 Matching headings · HI-SEAS · câu 1–4</div>
 <details class="hoc"><summary>📘 Học trước khi làm · Predict the text</summary><div class="kick k-lav"><span class="dot"></span>🔮 Predict · before you read</div>
   <h2>Title: <i>HI-SEAS: Mars Living on Earth</i> 🚀</h2>
   <div class="vi">Xem tiêu đề và hai ảnh. Bấm chọn dự đoán của em, rồi đọc xong quay lại kiểm.</div>
@@ -74,7 +219,7 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
   </div>
   <div class="grid">
     <div class="card"><div class="sub">HI-SEAS is in Hawaii</div></div>
-    <div class="card"><div class="sub">A big round building</div></div>
+    <div class="card"><div class="sub">A building in Hawaii</div></div>
   </div>
   <div><details><summary>💡 Show ideas</summary><div>The text is about <b>b · learning to live on Mars</b> — but the place is <b>in Hawaii</b>! Both pictures help.</div></details></div></details>
 <div class="cham"><div class="rws-body">
@@ -90,7 +235,7 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
       </div>
     </div>
     <div class="rws-right">
-      <div class="rhead">Questions 1–11</div>
+      <div class="rhead">Questions 1–4</div>
       <div class="rqs">
       <div class="qgroup">
         <div class="qhead">Questions 1–4 · Matching headings</div>
@@ -102,9 +247,33 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
         <div class="qitem" data-qn="33"><div class="qt"><span class="qno">3</span>Paragraph <b>3</b></div><div class="qopt inline" data-q="mh33" data-ok="">i</div><div class="qopt inline" data-q="mh33">ii</div><div class="qopt inline" data-q="mh33">iii</div><div class="qopt inline" data-q="mh33">iv</div><div class="qopt inline" data-q="mh33">v</div><div class="qopt inline" data-q="mh33">vi</div></div>
         <div class="qitem" data-qn="34"><div class="qt"><span class="qno">4</span>Paragraph <b>4</b></div><div class="qopt inline" data-q="mh34">i</div><div class="qopt inline" data-q="mh34">ii</div><div class="qopt inline" data-q="mh34" data-ok="">iii</div><div class="qopt inline" data-q="mh34">iv</div><div class="qopt inline" data-q="mh34">v</div><div class="qopt inline" data-q="mh34">vi</div></div>
       </div>
+      </div>
+    </div>
+  </div></div>
+<div class="ket"></div>
+<div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
+</section>
+<section class="phan" data-si="8" data-p="2">
+<div class="phead"><span class="pso">Phần 2/4</span> · 📖 HI-SEAS · details + TRUE / FALSE · câu 5–10</div>
+
+<div class="cham"><div class="rws-body">
+    <div class="rws-left">
+      <div class="rhead">📖 HI-SEAS: Mars Living on Earth</div>
+      <div class="rtext">
+        <div class="rbanner">
+        </div>
+        <p class="rp" data-p="1"><span class="pn">1</span><span><span class="rs">When you hear the word <i>Hawaii</i>, you probably think about beautiful beaches and good weather.</span> <span class="rs">For some people, Hawaii is the <b class="rw" data-nghia="very good, not having any mistakes or problems">perfect</b> place to live.</span> <span class="rs">But what about the word <i>Mars</i>?</span> <span class="rs">You probably think about <b class="rw" data-nghia="hot, dry places with few plants and lots of sand">deserts</b> and cold air.</span> <span class="rs">No one lives on Mars.</span> <span class="rs">But on the Big Island of Hawaii, there is a place that looks like Mars.</span> <span class="rs">In that place, there is a big <b class="rw" data-nghia="in the shape of a circle or ball">round</b> building.</span> <span class="rs">The people inside are learning how we could live on Mars.</span></span></p>
+        <p class="rp" data-p="2"><span class="pn">2</span><span><span class="rs">The building is called the Hawaii Space Exploration Analog and Simulation, or HI-SEAS.</span> <span class="rs">(You say it like “hi sees.”)</span> <span class="rs">It is not very big.</span> <span class="rs">There are only two floors.</span> <span class="rs">When you walk in on the first floor, there is a kitchen at the back, in the middle of the space.</span> <span class="rs">To the right of the kitchen, there is a table for eating.</span> <span class="rs">In front of the table, there are desks.</span> <span class="rs">To the left of the kitchen, there is a laboratory (a special room where <b class="rw" data-nghia="people who study or work in science">scientists</b> do tests).</span> <span class="rs">There’s a bathroom in front of the laboratory.</span></span></p>
+        <p class="rp" data-p="3"><span class="pn">3</span><span><span class="rs">On the second floor, there are six bedrooms and another bathroom.</span> <span class="rs">The bedrooms are very small, and there aren’t any windows.</span> <span class="rs">Each bedroom has a bed, a small table, and a storage cart with drawers.</span> <span class="rs">It is a very small space for a person to live in.</span></span></p>
+        <p class="rp" data-p="4"><span class="pn">4</span><span><span class="rs">The people at HI-SEAS are scientists.</span> <span class="rs">They study living on Mars.</span> <span class="rs">They wear spacesuits when they go <b class="rw" data-nghia="not inside a building">outside</b>.</span> <span class="rs">They eat and cook food like they are living on Mars.</span> <span class="rs">They have solar panels to get <b class="rw" data-nghia="energy that makes machines work">electricity</b>.</span> <span class="rs">They want to know: Can people be <b class="rw" data-nghia="not sick, in good condition">healthy</b> and happy living on Mars?</span></span></p>
+      </div>
+    </div>
+    <div class="rws-right">
+      <div class="rhead">Questions 5–10</div>
+      <div class="rqs">
       <div class="qgroup">
         <div class="qhead">Questions 5–7 · Complete the sentences</div>
-        <span class="qrule">Write <b>ONE WORD ONLY</b> from the text for each answer</span>
+        <span class="qrule">Write <b>ONE WORD</b> for each answer</span>
         <div class="qvi-vi">👉 Đọc lại bài rồi điền vào mỗi câu. Chỉ <b>một từ</b>.</div>
         <div class="qitem" data-qn="35"><div class="qline"><span class="qno">5</span>The HI-SEAS building has a
           <input class="gap" data-a="round" placeholder="ONE WORD"> shape.</div></div>
@@ -114,13 +283,12 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
           <input class="gap" data-a="windows|window" placeholder="ONE WORD">.</div></div>
       </div>
       <div class="qgroup">
-        <div class="qhead">Questions 8–11 · True / False</div>
+        <div class="qhead">Questions 8–10 · True / False</div>
         <span class="qrule">Choose <b>TRUE</b> if the statement agrees with the text, <b>FALSE</b> if it disagrees.</span>
         <div class="qvi-vi">👉 TRUE = bài nói vậy · FALSE = bài nói ngược lại.</div>
         <div class="qitem" data-qn="38"><div class="tfrow tfcheck"><div class="qt"><span class="qno">8</span>Some people live on Mars now.</div><div class="tfwrap"><div class="qopt" data-q="tf38">True</div><div class="qopt" data-q="tf38" data-ok="">False</div></div><span class="fix">✓ <b>No one</b> lives on Mars.</span></div></div>
         <div class="qitem" data-qn="39"><div class="tfrow tfcheck"><div class="qt"><span class="qno">9</span>The HI-SEAS building has three floors.</div><div class="tfwrap"><div class="qopt" data-q="tf39">True</div><div class="qopt" data-q="tf39" data-ok="">False</div></div><span class="fix">✓ There are only <b>two</b> floors.</span></div></div>
         <div class="qitem" data-qn="40"><div class="tfrow tfcheck"><div class="qt"><span class="qno">10</span>When the scientists go out of the building, they wear spacesuits.</div><div class="tfwrap"><div class="qopt" data-q="tf40" data-ok="">True</div><div class="qopt" data-q="tf40">False</div></div><span class="fix"></span></div></div>
-        <div class="qitem" data-qn="81"><div class="tfrow tfcheck"><div class="qt"><span class="qno">11</span>The scientists cook food at HI-SEAS.</div><div class="tfwrap"><div class="qopt" data-q="tf81" data-ok="">True</div><div class="qopt" data-q="tf81">False</div></div><span class="fix">✓ They eat and <b>cook</b> food like they are living on Mars.</span></div></div>
       </div>
       <div class="qgroup">
         <div class="qhead">Back to your prediction 🔮</div>
@@ -134,8 +302,8 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
-<section class="phan" data-si="10" data-p="2">
-<div class="phead"><span class="pso">Phần 2/3</span> · 🧩 Grammar · there is / it is · câu 12–16</div>
+<section class="phan" data-si="10" data-p="3">
+<div class="phead"><span class="pso">Phần 3/4</span> · 🧩 Grammar · there is / it is · câu 11–12</div>
 <details class="hoc"><summary>📘 Học trước khi làm · 📊 Think visually · the floor plan</summary><div class="kick k-sky"><span class="dot"></span>📊 Think visually · draw the floor plan</div>
   <h2>Where is everything on floor 1? 🏠</h2>
   <div class="vi">Đọc lại đoạn 2 rồi nói vị trí từng thứ. Toà nhà <b>tròn</b>, cửa vào ở phía dưới.</div>
@@ -159,43 +327,29 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
   <h2>Complete the description of the room 🛏</h2>
   <div class="vi">Nhìn ảnh rồi hoàn thành đoạn tả phòng. Chỉ gõ phần còn thiếu. 🔑 chấm điểm.</div>
   <div class="card">
-    <div class="sub">there is (not) · there are (not) · it is (not) · they are (not)</div>
+    <div class="sub">there is · it is</div>
   </div>
   <div class="grid twocol">
     <div class="grid">
-      <div class="crow" data-qn="15"><span class="qno">12</span> <input class="gap" data-a="there aren’t|there are not|there arent" placeholder="1–3 WORDS"> any chairs in the room.</div>
-      <div class="crow" data-qn="16"><span class="qno">13</span> <input class="gap" data-a="there is|there’s|theres" placeholder="1–2 WORDS"> a blue bench (ghế băng). <span class="qno">14</span><input class="gap" data-a="it is|it’s|its" placeholder="1–2 WORDS"> in front of the bed.</div>
-      <div class="crow" data-qn="17"><span class="qno">15</span> <input class="gap" data-a="there are" placeholder="1–2 WORDS"> two lights. <span class="qno">16</span><input class="gap" data-a="they are|they’re|theyre" placeholder="1–2 WORDS"> above the bed and the small bedside table.</div>
+      <div class="sub">There aren’t any chairs in the room.</div>
+      <div class="crow" data-qn="16"><span class="qno">11</span> <input class="gap" data-a="there is|there’s" placeholder="1–2 WORDS"> a blue bench (ghế băng).</div>
+    <div class="crow" data-qn="143"><span class="qno">12</span><input class="gap" data-a="it is|it’s" placeholder="1–2 WORDS"> in front of the bed.</div>
     </div>
     <div class="card"></div>
   </div></div>
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
-<section class="phan" data-si="18" data-p="3" id="extra">
-<div class="phead"><span class="pso">Phần 3/3 · EXTRA</span> · ✍ Vocabulary review · câu 17–22</div>
-<details class="hoc"><summary>📘 Học trước khi làm · 🗂 Prepare to write · draw it</summary><div class="kick k-sky"><span class="dot"></span>🗂 Prepare to write · a room in your home</div>
-  <h2>Draw the floor plan ✏️</h2>
-  <div class="card">
-      <div class="big">✏️ On paper</div>
-      <div class="sub">Think about <b>one room</b> in your home. What’s in it? Are there chairs? Is there a desk or a bed?<br><b>Draw the floor plan</b> on paper.<br><br>Get ready to describe your room. The teacher will call 2–3 students.</div>
-      <div class="vi">Vẽ sơ đồ phòng ra giấy — thầy sẽ gọi 2–3 em mô tả.</div>
-    </div></details><details class="hoc"><summary>📘 Học trước khi làm · 🗂 Prepare to write · my chart</summary><div class="kick k-sky"><span class="dot"></span>🗂 Prepare to write · fill the chart</div>
-  <h2>Object and location 🗒</h2>
-  <div class="card">
-      <div class="big">🗒 My chart</div>
-      <table>
-        <tbody><tr><th>Object</th><th>Location</th></tr>
-        <tr><td></td><td></td></tr>
-        <tr><td></td><td></td></tr>
-        <tr><td></td><td></td></tr>
-        <tr><td></td><td></td></tr>
-        <tr><td></td><td></td></tr>
-      </tbody></table>
-    </div></details><details class="hoc"><summary>📘 Học trước khi làm · ㉚ Bài tập về nhà</summary><div class="kick k-amber"><span class="dot"></span>📚 Bài tập về nhà · Lesson 3</div>
+<section class="phan" data-si="16" data-p="4" id="extra">
+<div class="phead"><span class="pso">Phần 4/4 · EXTRA</span> · ✍ Vocabulary review · câu 13–18</div>
+<details class="hoc"><summary>📘 Học trước khi làm · ✍ Use the text</summary><div class="kick k-amber"><span class="dot"></span>✍ Use the text · not graded</div>
+  <h2>Life at HI-SEAS 🔴</h2>
+  <div class="vi">Dùng bài đọc. Viết 2 câu, thầy gọi 2–3 em đọc — em khá đọc thêm câu ⭐.</div>
+  <div class="sub"><b>Use the text.</b></div>
+  <div class="note"><div class="big">At HI-SEAS, there is ___.</div><div class="big">The building is ___.</div><div class="sub">⭐ I would / wouldn’t like to live at HI-SEAS because ___.</div></div></details><details class="hoc"><summary>📘 Học trước khi làm · ㉚ Bài tập về nhà</summary><div class="kick k-amber"><span class="dot"></span>📚 Bài tập về nhà · Lesson 3</div>
   <h2>Bài tập về nhà 📚</h2>
   <div class="vi">Trước buổi sau: làm lại các câu sai, hoàn thành Extra. Em có thể xem trước từ vựng bài mới ở phần Tùy chọn. Việc hoàn thành sau hạn ⏰ chỉ được tính một nửa số điểm tương ứng; nếu thầy đã duyệt gia hạn, em làm theo hạn mới.</div>
-  <div class="btvnDs"><div class="btvnTieu">📚 Bắt buộc · Required</div><a class="btvnNut" data-btvn="lai" href="#">🔁 Làm lại các câu em làm sai →</a><a class="btvnNut" data-btvn="extra" href="#">⭐ Làm phần Extra →</a><a class="btvnNut" data-va="VA-KDA1-24-11" href="https://xuancongspk4d-cmd.github.io/khoi-dong-a1.html?nha=1&bai=A1RWC1L3" target="_blank" rel="noopener">🎯 Bài riêng của em: 5 câu →</a><div class="btvnBao" aria-live="polite"></div><div class="btvnTieu">Tự chọn · Optional</div><a class="btvnNut" href="https://xuancongspk4d-cmd.github.io/ghi-vo-a1.html?bai=A1RWC1L3" target="_blank" rel="noopener">📒 Ghi vào vở: từ vựng + ngữ pháp (chép tay) →</a><a class="btvnNut" data-btvn="tu" href="https://xuancongspk4d-cmd.github.io/hoc-a1-rw-c1l4.html?nha=1#5" target="_blank" rel="noopener">🃏 Xem trước từ vựng bài mới →</a></div>
+  <div class="btvnDs"><div class="btvnTieu">📚 Bắt buộc · Required</div><div class="btvnDong">✍ Keep your two «Use the text» sentences.</div><a class="btvnNut" data-btvn="lai" href="#">🔁 Làm lại các câu em làm sai →</a><a class="btvnNut" data-btvn="extra" href="#">⭐ Làm phần Extra →</a><a class="btvnNut" data-va="VA-KDA1-24-11" href="https://xuancongspk4d-cmd.github.io/khoi-dong-a1.html?nha=1&bai=A1RWC1L3" target="_blank" rel="noopener">🎯 Bài riêng của em: 5 câu →</a><div class="btvnBao" aria-live="polite"></div><div class="btvnTieu">Tự chọn · Optional</div><a class="btvnNut" href="https://xuancongspk4d-cmd.github.io/ghi-vo-a1.html?bai=A1RWC1L3" target="_blank" rel="noopener">📒 Ghi vào vở: từ vựng + ngữ pháp (chép tay) →</a><a class="btvnNut" data-btvn="tu" href="https://xuancongspk4d-cmd.github.io/hoc-a1-rw-c1l4.html?nha=1#5" target="_blank" rel="noopener">🃏 Xem trước từ vựng bài mới →</a></div>
   <div class="sub">👋 Next: <span class="glow">Lesson 4 · Soft Skills &amp; Review</span></div></details>
 <div class="cham"><div class="kick k-amber"><span class="dot"></span>⭐ Extra · Vocabulary review · 6 questions</div>
   <h2>Complete the sentences 🔤</h2>
@@ -204,12 +358,12 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
     <span class="tuchip">outside</span><span class="tuchip">planets</span><span class="tuchip">healthy</span><span class="tuchip">scientists</span><span class="tuchip">round</span><span class="tuchip">perfect</span><span class="tuchip">electricity</span><span class="tuchip">deserts</span>
   </div>
   <div class="grid">
-    <div class="crow" data-qn="7"><span class="qno">17</span> Not many people live in <select class="blank" data-w="deserts"><option value="">— chọn —</option><option>outside</option><option>planets</option><option>healthy</option><option>scientists</option><option>round</option><option>perfect</option><option>electricity</option><option>deserts</option></select>.</div>
-    <div class="crow" data-qn="8"><span class="qno">18</span> Mark is not very <select class="blank" data-w="healthy"><option value="">— chọn —</option><option>outside</option><option>planets</option><option>healthy</option><option>scientists</option><option>round</option><option>perfect</option><option>electricity</option><option>deserts</option></select>. He doesn’t exercise, and he eats a lot of sugar and chocolate.</div>
-    <div class="crow" data-qn="9"><span class="qno">19</span> You need <select class="blank" data-w="electricity"><option value="">— chọn —</option><option>outside</option><option>planets</option><option>healthy</option><option>scientists</option><option>round</option><option>perfect</option><option>electricity</option><option>deserts</option></select> to use your computer.</div>
-    <div class="crow" data-qn="10"><span class="qno">20</span> Mars is one of the <select class="blank" data-w="planets"><option value="">— chọn —</option><option>outside</option><option>planets</option><option>healthy</option><option>scientists</option><option>round</option><option>perfect</option><option>electricity</option><option>deserts</option></select> next to Earth.</div>
-    <div class="crow" data-qn="11"><span class="qno">21</span> The <select class="blank" data-w="scientists"><option value="">— chọn —</option><option>outside</option><option>planets</option><option>healthy</option><option>scientists</option><option>round</option><option>perfect</option><option>electricity</option><option>deserts</option></select> at HI-SEAS study life on Mars.</div>
-    <div class="crow" data-qn="13"><span class="qno">22</span> This apartment is <select class="blank" data-w="perfect"><option value="">— chọn —</option><option>outside</option><option>planets</option><option>healthy</option><option>scientists</option><option>round</option><option>perfect</option><option>electricity</option><option>deserts</option></select> for me. It has everything I need.</div>
+    <div class="crow" data-qn="7"><span class="qno">13</span> Not many people live in <select class="blank" data-w="deserts"><option value="">— chọn —</option><option>outside</option><option>planets</option><option>healthy</option><option>scientists</option><option>round</option><option>perfect</option><option>electricity</option><option>deserts</option></select>.</div>
+    <div class="crow" data-qn="8"><span class="qno">14</span> Mark is not very <select class="blank" data-w="healthy"><option value="">— chọn —</option><option>outside</option><option>planets</option><option>healthy</option><option>scientists</option><option>round</option><option>perfect</option><option>electricity</option><option>deserts</option></select>. He doesn’t exercise, and he eats a lot of sugar and chocolate.</div>
+    <div class="crow" data-qn="9"><span class="qno">15</span> You need <select class="blank" data-w="electricity"><option value="">— chọn —</option><option>outside</option><option>planets</option><option>healthy</option><option>scientists</option><option>round</option><option>perfect</option><option>electricity</option><option>deserts</option></select> to use your computer.</div>
+    <div class="crow" data-qn="10"><span class="qno">16</span> Mars is one of the <select class="blank" data-w="planets"><option value="">— chọn —</option><option>outside</option><option>planets</option><option>healthy</option><option>scientists</option><option>round</option><option>perfect</option><option>electricity</option><option>deserts</option></select> next to Earth.</div>
+    <div class="crow" data-qn="11"><span class="qno">17</span> The <select class="blank" data-w="scientists"><option value="">— chọn —</option><option>outside</option><option>planets</option><option>healthy</option><option>scientists</option><option>round</option><option>perfect</option><option>electricity</option><option>deserts</option></select> at HI-SEAS study life on Mars.</div>
+    <div class="crow" data-qn="13"><span class="qno">18</span> This apartment is <select class="blank" data-w="perfect"><option value="">— chọn —</option><option>outside</option><option>planets</option><option>healthy</option><option>scientists</option><option>round</option><option>perfect</option><option>electricity</option><option>deserts</option></select> for me. It has everything I need.</div>
   </div></div>
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>

@@ -1,5 +1,150 @@
 <!DOCTYPE html>
 <html lang="en"><head><script>/* ==VA-DUPHONGGH-05-12== ban du phong GitHub: tieng -> kho tieng-1/tieng-2 */(function(){var T1="https://xuancongspk4d-cmd.github.io/tieng-1/",T2="https://xuancongspk4d-cmd.github.io/tieng-2/";function map(u){try{if(!u||typeof u!=="string")return u;var x=new URL(u,location.href),k=null;if(x.hostname==="audio.thaycong.com")k=x.pathname.slice(1);else if(x.origin===location.origin&&/^\/audio\//i.test(x.pathname))k=x.pathname.slice(7);if(k===null)return u;var d=decodeURIComponent(k);if(/^(USA1|USA2|USOC|assess)/i.test(d.split("/").pop()))return u;if(d.indexOf("/")<0)return T1+k+x.search;if(d.indexOf("luyen-noi/")===0)return "https://audio.thaycong.com/"+k;return T2+k+x.search;}catch(e){return u;}}window.__duPhongTieng=map;function boc(P){var d=Object.getOwnPropertyDescriptor(P,"src");if(d&&d.set)Object.defineProperty(P,"src",{get:d.get,set:function(v){d.set.call(this,map(v));},configurable:true});}boc(HTMLMediaElement.prototype);boc(HTMLSourceElement.prototype);var sa=Element.prototype.setAttribute;Element.prototype.setAttribute=function(n,v){if((this instanceof HTMLMediaElement||this instanceof HTMLSourceElement)&&String(n).toLowerCase()==="src")v=map(v);return sa.call(this,n,v);};var A=window.Audio;if(A){var N=function(s){return arguments.length?new A(map(s)):new A();};N.prototype=A.prototype;window.Audio=N;}var f=window.fetch;if(f)window.fetch=function(i,o){try{if(typeof i==="string")i=map(i);else if(i instanceof URL)i=map(String(i));else if(typeof Request!=="undefined"&&i instanceof Request){var m=map(i.url);if(m!==i.url)i=new Request(m,i);}}catch(_){}return f.call(this,i,o);};var xo=XMLHttpRequest.prototype.open;XMLHttpRequest.prototype.open=function(m,u){arguments[1]=map(u);return xo.apply(this,arguments);};function quet(){try{var e=document.querySelectorAll("audio[src],source[src],video[src]");for(var i=0;i<e.length;i++){var s=e[i].getAttribute("src"),m=map(s);if(m!==s)sa.call(e[i],"src",m);}}catch(_){}}var n=0,t=setInterval(function(){quet();if(++n>40)clearInterval(t);},500);document.addEventListener("DOMContentLoaded",quet);})();</script><meta name="robots" content="noindex,nofollow"><meta charset="utf-8"><!--VA-LAMNHE-25-09 · trang làm bài nhẹ — SINH TỪ trang học bằng sinh_lam_nhe.py, đừng sửa tay-->
+<script id="VA-HANGCHONOP-09-12">
+/* ==VA-HANGCHONOP-09-12== · HÀNG CHỜ NỘP BÀI KHI SUPABASE / MẠNG HỎNG (thầy 09/12: «làm thêm lớp đó cho khi supabase hỏng»).
+   Bọc window.fetch, CHỈ nhìn POST tới /rest/v1/submissions (bài làm). Gửi hỏng vì MẠNG (fetch ném lỗi) hoặc MÁY CHỦ 5xx / 408 / 429
+   → cất nguyên yêu cầu vào localStorage['hangChoNop'] + báo em «bài đã giữ trên máy, sẽ tự gửi lại».
+   KHÔNG đổi kết quả trả về: mã nộp vẫn nhận đúng lỗi như cũ (vẫn hiện nút nộp lại, sổ lỗi VA-SOLOI vẫn ghi).
+   Tự gửi lại: 4 giây sau khi mở trang · khi có mạng lại (online) · khi quay lại tab · mỗi 60 giây khi còn bài chờ.
+   2xx → xoá khỏi hàng · 4xx (409 trùng, 400 hồ sơ không còn…) → bỏ (gửi lại cũng vô ích) · mạng/5xx → giữ, thử sau. Quá 7 ngày → bỏ.
+   Chống trùng: cùng nội dung (body) chỉ giữ một bản; em bấm nộp lại mà lần ấy vào được → xoá bản đang chờ trùng nội dung.
+   Không giữ: BOARD-… (tín hiệu trên lớp), GAME-…, phiếu bình chọn (poll) — gửi muộn vô nghĩa.
+   Chèn ở VÙNG NGOÀI gói, ngay sau <head>, TRƯỚC mọi lớp bọc fetch khác → thấy body cuối cùng; gửi lại bằng fetch gốc. Nguồn: va_hangchonop.py */
+(function () {
+  var W = window;
+  if (W.__hangChoNop) return; W.__hangChoNop = 1;
+  var goc = W.fetch;
+  if (typeof goc !== 'function') return;
+  var KHOA = 'hangChoNop', TOI_DA = 40, HAN = 7 * 864e5, CO_BAN = 300000;
+  function doc() {
+    try { var a = JSON.parse(W.localStorage.getItem(KHOA) || '[]'); return Array.isArray(a) ? a : []; } catch (_) { return []; }
+  }
+  function luu(a) {
+    try {
+      if (!a.length) W.localStorage.removeItem(KHOA);
+      else W.localStorage.setItem(KHOA, JSON.stringify(a));
+      return true;
+    } catch (_) { return false; }
+  }
+  function laNop(u, o) {
+    try {
+      if (typeof u !== 'string' || !o || typeof o.body !== 'string') return false;
+      if (String(o.method || '').toUpperCase() !== 'POST') return false;
+      return /\/rest\/v1\/submissions(\?|$)/.test(u);
+    } catch (_) { return false; }
+  }
+  function nenGiu(body) {
+    try {
+      var g = JSON.parse(body); if (!g || typeof g !== 'object' || Array.isArray(g)) return false;
+      var ls = String(g.lesson || '');
+      if (/^(BOARD|GAME)-/.test(ls)) return false;
+      var it = g.items;
+      if (Array.isArray(it) && it[0] && (it[0].q === 'poll' || it[0].q === 'here')) return false;
+      return true;
+    } catch (_) { return false; }
+  }
+  function layDau(o) {
+    var h = {}, src = o.headers;
+    try {
+      if (src && typeof src.forEach === 'function' && !Array.isArray(src)) src.forEach(function (v, k) { h[k] = v; });
+      else if (Array.isArray(src)) src.forEach(function (p) { h[p[0]] = p[1]; });
+      else if (src) for (var k in src) if (Object.prototype.hasOwnProperty.call(src, k)) h[k] = src[k];
+    } catch (_) {}
+    return h;
+  }
+  function loiTam(st) { return st >= 500 || st === 408 || st === 429; }
+  var hop = null, hen = 0;
+  function bao(chu, mau) {
+    try {
+      var D = W.document; if (!D || !D.body) return;
+      if (!hop) {
+        hop = D.createElement('div'); hop.id = 'hangChoNopBao';
+        hop.style.cssText = 'position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:2147482000;max-width:92vw;'
+          + 'box-sizing:border-box;padding:12px 16px;border-radius:12px;font:600 15px/1.4 system-ui,sans-serif;'
+          + 'box-shadow:0 6px 24px rgba(0,0,0,.35);text-align:center;';
+        D.body.appendChild(hop);
+      }
+      hop.style.background = mau || '#7a4b00'; hop.style.color = '#fff'; hop.textContent = chu; hop.style.display = 'block';
+      clearTimeout(hen); hen = setTimeout(function () { if (hop) hop.style.display = 'none'; }, 9000);
+    } catch (_) {}
+  }
+  function giu(u, o) {
+    var a = doc(), b = o.body;
+    if (b.length > CO_BAN) return false;
+    for (var i = 0; i < a.length; i++) if (a[i].b === b) return true;
+    a.push({ luc: Date.now(), u: u, h: layDau(o), b: b, n: 0 });
+    while (a.length > TOI_DA) a.shift();
+    return luu(a);
+  }
+  function boTrung(b) {
+    var a = doc(), c = a.filter(function (x) { return x.b !== b; });
+    if (c.length !== a.length) luu(c);
+  }
+  var dangGui = false;
+  function guiLai() {
+    if (dangGui) return;
+    var a = doc(); if (!a.length) return;
+    var bay = Date.now();
+    a = a.filter(function (x) { return x && x.u && typeof x.b === 'string' && bay - (x.luc || 0) < HAN; });
+    luu(a);
+    var x = null;
+    for (var i = 0; i < a.length; i++) if (!a[i].dang || bay - a[i].dang > 30000) { x = a[i]; break; }
+    if (!x) return;
+    x.dang = bay; luu(a);
+    dangGui = true;
+    var xong = function (bo) {
+      dangGui = false;
+      var c = doc(), con = [];
+      for (var j = 0; j < c.length; j++) {
+        if (c[j].b === x.b) { if (!bo) { c[j].dang = 0; c[j].n = (c[j].n || 0) + 1; con.push(c[j]); } }
+        else con.push(c[j]);
+      }
+      luu(con);
+      if (bo === 'ok') {
+        if (!con.length) bao('✅ Đã gửi xong bài đang chờ lên máy chủ.', '#1f6b3a');
+        setTimeout(guiLai, 300);
+      }
+    };
+    try {
+      goc.call(W, x.u, { method: 'POST', headers: x.h, body: x.b }).then(function (r) {
+        var st = (r && r.status) || 0;
+        if (r && r.ok) xong('ok');
+        else if (st && !loiTam(st)) xong('bo');
+        else xong(false);
+      }, function () { xong(false); });
+    } catch (_) { xong(false); }
+  }
+  W.fetch = function (u, o) {
+    var nop = laNop(u, o);
+    var p = goc.apply(this, arguments);
+    if (!nop) return p;
+    var b = o.body;
+    return p.then(function (r) {
+      try {
+        if (r && r.ok) boTrung(b);
+        else if (r && loiTam(r.status) && nenGiu(b) && giu(u, o))
+          bao('📶 Máy chủ đang trục trặc — bài của em đã được GIỮ TRÊN MÁY và sẽ tự gửi lại. Đừng xoá dữ liệu trình duyệt nhé.');
+      } catch (_) {}
+      return r;
+    }, function (e) {
+      try {
+        if (nenGiu(b) && giu(u, o))
+          bao('📶 Mạng đang trục trặc — bài của em đã được GIỮ TRÊN MÁY và sẽ tự gửi lại khi có mạng.');
+      } catch (_) {}
+      throw e;
+    });
+  };
+  W.fetch.__daBocHangCho = 1;
+  W.__hangChoNopXem = function () { return doc(); };
+  W.__hangChoNopGui = guiLai;
+  try {
+    setTimeout(guiLai, 4000);
+    setInterval(function () { if (doc().length) guiLai(); }, 60000);
+    W.addEventListener('online', function () { setTimeout(guiLai, 1500); });
+    W.document.addEventListener('visibilitychange', function () { if (!W.document.hidden) setTimeout(guiLai, 1000); });
+  } catch (_) {}
+})();
+</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>B1-C5L3 · Getting ready for the flood season · làm bài</title>
 <style>
@@ -64,7 +209,7 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <div class="vi">Trang này dùng khi trang học trên máy không mở được. Số câu giống hệt trang học. Làm xong phần nào bấm «📤 Nộp phần này» — biết điểm ngay.</div>
 <div id="vao"></div>
 <section class="phan" data-si="7" data-p="1">
-<div class="phead"><span class="pso">Phần 1/5</span> · 🎧 Listen 1 · school radio · câu 1–5</div>
+<div class="phead"><span class="pso">Phần 1/6</span> · 🎧 Listen 1 · school radio · câu 1–5</div>
 <details class="hoc"><summary>📘 Học trước khi làm · Today&#x27;s plan</summary><div class="kick k-sky"><span class="dot"></span>Lesson 3 · Apply &amp; soft skills</div>
   <h2>Today’s plan · 60 minutes</h2>
 <div class="vi">Các chặng của buổi hôm nay.</div>
@@ -128,27 +273,27 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
           <div class="qhead">Questions 1–5 · Multiple choice</div>
           <span class="qrule">Choose the correct answer, <b>A</b>, <b>B</b> or <b>C</b></span>
           <div class="qvi-vi">👉 Nghe toàn bộ bản tin. Chọn đáp án đúng A, B hoặc C.</div>
-          <div class="qitem" data-qn="1" id="rq1" data-loi="2" data-loi-tay="1" data-cum="2:Last year, heavy rain flooded the road outside our school for two days, so this year we want every family to be ready early."><div class="qt"><span class="qno">1</span>Why does the school want families to be ready early this year?</div>
+          <div class="qitem" data-qn="1" id="rq1" data-loi="2" data-loi-tay="1" data-cum="2:Last year, heavy rain flooded the road outside our school for two days, so this year we want every family to be ready early." data-cum-t="17.79-28.79"><div class="qt"><span class="qno">1</span>Why does the school want families to be ready early this year?</div>
             <div class="qopt" data-q="q1">A · The school is moving to a new building.</div>
             <div class="qopt" data-q="q1" data-ok="">B · Heavy rain closed the road near the school last year.</div>
             <div class="qopt" data-q="q1">C · The forecast says it won’t rain this year.</div>
           </div>
-          <div class="qitem" data-qn="2" id="rq2" data-loi="4" data-loi-tay="1" data-cum="4:First, check the weather forecast every evening, especially in October and November."><div class="qt"><span class="qno">2</span>How often should students check the weather forecast?</div>
+          <div class="qitem" data-qn="2" id="rq2" data-loi="4" data-loi-tay="1" data-cum="4:First, check the weather forecast every evening, especially in October and November." data-cum-t="31.01-40.86"><div class="qt"><span class="qno">2</span>How often should students check the weather forecast?</div>
             <div class="qopt" data-q="q2">A · once a week</div>
             <div class="qopt" data-q="q2">B · only during a storm</div>
             <div class="qopt" data-q="q2" data-ok="">C · every evening</div>
           </div>
-          <div class="qitem" data-qn="3" id="rq3" data-loi="9,10" data-loi-tay="1" data-cum="9:Do we have to buy anything special?|10:No, you don't have to buy expensive things. Most of what you need is already at home."><div class="qt"><span class="qno">3</span>Does Mr Quân say families need to buy expensive things?</div>
+          <div class="qitem" data-qn="3" id="rq3" data-loi="9,10" data-loi-tay="1" data-cum="9:Do we have to buy anything special?|10:No, you don't have to buy expensive things. Most of what you need is already at home." data-cum-t="69.33-82.17"><div class="qt"><span class="qno">3</span>Does Mr Quân say families need to buy expensive things?</div>
             <div class="qopt" data-q="q3" data-ok="">A · No, most things are already at home.</div>
             <div class="qopt" data-q="q3">B · Yes, a special kit from a shop.</div>
             <div class="qopt" data-q="q3">C · Only a new phone.</div>
           </div>
-          <div class="qitem" data-qn="4" id="rq4" data-loi="12" data-loi-tay="1" data-cum="12:you mustn't walk or ride a bike through moving water. Just fifteen centimetres of fast water can knock a person over."><div class="qt"><span class="qno">4</span>Why mustn’t people walk through moving water?</div>
+          <div class="qitem" data-qn="4" id="rq4" data-loi="12" data-loi-tay="1" data-cum="12:you mustn't walk or ride a bike through moving water. Just fifteen centimetres of fast water can knock a person over." data-cum-t="85.33-103.3"><div class="qt"><span class="qno">4</span>Why mustn’t people walk through moving water?</div>
             <div class="qopt" data-q="q4">A · The school doesn’t let students ride bikes.</div>
             <div class="qopt" data-q="q4">B · The water is always very cold.</div>
             <div class="qopt" data-q="q4" data-ok="">C · Fast water can make a person fall.</div>
           </div>
-          <div class="qitem" data-qn="5" id="rq5" data-loi="18" data-loi-tay="1" data-cum="18:Throw away any food that touched the flood water, because it isn't safe to eat."><div class="qt"><span class="qno">5</span>What should families do with food that touched flood water?</div>
+          <div class="qitem" data-qn="5" id="rq5" data-loi="18" data-loi-tay="1" data-cum="18:Throw away any food that touched the flood water, because it isn't safe to eat." data-cum-t="128.75-137.9"><div class="qt"><span class="qno">5</span>What should families do with food that touched flood water?</div>
             <div class="qopt" data-q="q5" data-ok="">A · get rid of it</div>
             <div class="qopt" data-q="q5">B · cook it for longer</div>
             <div class="qopt" data-q="q5">C · keep it in the fridge</div>
@@ -161,7 +306,7 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
 <section class="phan" data-si="8" data-p="2">
-<div class="phead"><span class="pso">Phần 2/5</span> · 🎧 Listen 2 · flood checklist · câu 6–11</div>
+<div class="phead"><span class="pso">Phần 2/6</span> · 🎧 Listen 2 · flood checklist · câu 6–11</div>
 
 <div class="cham"><div class="rws-body">
     <div class="rws-left">
@@ -185,14 +330,14 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
           <div class="qvi-vi">👉 Nghe lại, điền checklist. Mỗi chỗ trống viết MỘT TỪ VÀ/HOẶC MỘT SỐ. Câu chữ trên checklist dùng lời khác với bài nghe.</div>
           <div class="qt">OUR FLOOD CHECKLIST</div>
           <div class="qt">⏮ BEFORE</div>
-          <div class="qitem" data-qn="6" id="rq6" data-loi="6" data-loi-tay="1" data-cum="6:some food that doesn't need cooking"><div class="qt"><span class="qno">6</span>• Pack food you can eat without <input class="gap" data-a="cooking" placeholder="ONE WORD"> </div></div>
-          <div class="qitem" data-qn="7" id="rq7" data-loi="6" data-loi-tay="1" data-cum="6:a torch"><div class="qt"><span class="qno">7</span>• Pack a <input class="gap" data-a="torch" placeholder="ONE WORD"> for light at night</div></div>
-          <div class="qitem" data-qn="8" id="rq8" data-loi="8" data-loi-tay="1" data-cum="8:Put your ID cards, birth certificates and school records in a waterproof bag."><div class="qt"><span class="qno">8</span>• Keep ID cards and school papers in a <input class="gap" data-a="waterproof" placeholder="ONE WORD"> bag</div></div>
+          <div class="qitem" data-qn="6" id="rq6" data-loi="6" data-loi-tay="1" data-cum="6:some food that doesn't need cooking" data-cum-t="43.63-57.47"><div class="qt"><span class="qno">6</span>• Pack food you can eat without <input class="gap" data-a="cooking" placeholder="ONE WORD"> </div></div>
+          <div class="qitem" data-qn="7" id="rq7" data-loi="6" data-loi-tay="1" data-cum="6:a torch" data-cum-t="43.63-57.47"><div class="qt"><span class="qno">7</span>• Pack a <input class="gap" data-a="torch" placeholder="ONE WORD"> for light at night</div></div>
+          <div class="qitem" data-qn="8" id="rq8" data-loi="8" data-loi-tay="1" data-cum="8:Put your ID cards, birth certificates and school records in a waterproof bag." data-cum-t="59.57-69.26"><div class="qt"><span class="qno">8</span>• Keep ID cards and school papers in a <input class="gap" data-a="waterproof" placeholder="ONE WORD"> bag</div></div>
           <div class="qt">⏯ DURING</div>
-          <div class="qitem" data-qn="9" id="rq9" data-loi="12" data-loi-tay="1" data-cum="12:Move to a higher place"><div class="qt"><span class="qno">9</span>• Go to a <input class="gap" data-a="higher" placeholder="ONE WORD"> place</div></div>
-          <div class="qitem" data-qn="10" id="rq10" data-loi="14" data-loi-tay="1" data-cum="14:cut down on games and videos on your phone during a storm, so your battery lasts for important messages."><div class="qt"><span class="qno">10</span>• Use your <input class="gap" data-a="phone" placeholder="ONE WORD"> less for games and videos</div></div>
+          <div class="qitem" data-qn="9" id="rq9" data-loi="12" data-loi-tay="1" data-cum="12:Move to a higher place" data-cum-t="85.33-103.3"><div class="qt"><span class="qno">9</span>• Go to a <input class="gap" data-a="higher" placeholder="ONE WORD"> place</div></div>
+          <div class="qitem" data-qn="10" id="rq10" data-loi="14" data-loi-tay="1" data-cum="14:cut down on games and videos on your phone during a storm, so your battery lasts for important messages." data-cum-t="106.97-115.61"><div class="qt"><span class="qno">10</span>• Use your <input class="gap" data-a="phone" placeholder="ONE WORD"> less for games and videos</div></div>
           <div class="qt">⏭ AFTER</div>
-          <div class="qitem" data-qn="11" id="rq11" data-loi="18" data-loi-tay="1" data-cum="18:don't come back to school until we send a message to your parents."><div class="qt"><span class="qno">11</span>• Stay home until the school messages your <input class="gap" data-a="parents" placeholder="ONE WORD"> </div></div>
+          <div class="qitem" data-qn="11" id="rq11" data-loi="18" data-loi-tay="1" data-cum="18:don't come back to school until we send a message to your parents." data-cum-t="128.75-137.9"><div class="qt"><span class="qno">11</span>• Stay home until the school messages your <input class="gap" data-a="parents" placeholder="ONE WORD"> </div></div>
         </div>
       </div>
     </div>
@@ -201,7 +346,7 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
 <section class="phan" data-si="9" data-p="3">
-<div class="phead"><span class="pso">Phần 3/5</span> · ✍ should, mustn’t or don’t have to? · câu 12–15</div>
+<div class="phead"><span class="pso">Phần 3/6</span> · ✍ should, mustn’t or don’t have to? · câu 12–15</div>
 
 <div class="cham"><div class="kick k-sky"><span class="dot"></span>✍ Review · 4 questions</div>
   <h2>should, mustn’t or don’t have to? ✍</h2>
@@ -217,8 +362,8 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
-<section class="phan" data-si="16" data-p="4" id="extra">
-<div class="phead"><span class="pso">Phần 4/5 · EXTRA</span> · ✍ Vocabulary · fill the gap · câu 16–21</div>
+<section class="phan" data-si="12" data-p="4">
+<div class="phead"><span class="pso">Phần 4/6</span> · 🎧 Dictation · câu 16–20</div>
 <details class="hoc"><summary>📘 Học trước khi làm · Chuẩn bị · our family checklist</summary><div class="grid">
     <div>1 · prepare</div>
     <div>2 · our checklist · 3 students</div>
@@ -245,6 +390,24 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
     <div class="card"><div class="big">➕ Class adds one</div><div class="sub">You could add … because …</div></div>
   </div>
   <div class="bigq">⏱ <b>About 40 seconds each</b> · keywords · start with a verb · one reason</div></details>
+<div class="cham"><div class="kick k-sky"><span class="dot"></span>🎮 Game cuối buổi · Dictation</div>
+  <h2>Listen twice and fill the gap 🎧</h2>
+<div class="vi">Nghe câu 2 lần, rồi điền 1 từ còn thiếu trước khi hết giờ ⏱. Không phân biệt chữ hoa, chữ thường.</div>
+  <div class="dictBar"><span class="dictSo">Câu tiếp: 1/5</span><span class="dictDem"></span></div>
+  <div class="dictGhi">📌 Bắt buộc ở nhà (5 câu · 1 từ) — Bấm ▶ ở từng câu để nghe lại thoải mái, không giới hạn thời gian.</div>
+  <div class="grid">
+    <div class="crow dictRow" data-qn="120" data-dt-a="1.59" data-dt-b="4.44"><span class="dictDau"><span class="qno">16</span><audio controls preload="none" src="audio/b1/b1-c5-ls3-nghe.mp3#t=1.59,4.44"></audio></span>This is Thảo from the <input class="gap" data-a="school" placeholder="1 word"> radio club.</div>
+    <div class="crow dictRow" data-qn="121" data-dt-a="37.19" data-dt-b="40.96"><span class="dictDau"><span class="qno">17</span><audio controls preload="none" src="audio/b1/b1-c5-ls3-nghe.mp3#t=37.19,40.96"></audio></span>When you hear a flood warning, tell your parents <input class="gap" data-a="straight" placeholder="1 word"> away.</div>
+    <div class="crow dictRow" data-qn="122" data-dt-a="85.33" data-dt-b="89.20"><span class="dictDau"><span class="qno">18</span><audio controls preload="none" src="audio/b1/b1-c5-ls3-nghe.mp3#t=85.33,89.20"></audio></span>Move to a higher place, and listen to local <input class="gap" data-a="officials" placeholder="1 word">.</div>
+    <div class="crow dictRow" data-qn="123" data-dt-a="98.89" data-dt-b="103.42"><span class="dictDau"><span class="qno">19</span><audio controls preload="none" src="audio/b1/b1-c5-ls3-nghe.mp3#t=98.89,103.42"></audio></span>Just <input class="gap" data-a="fifteen" placeholder="1 word"> centimetres of fast water can knock a person over.</div>
+    <div class="crow dictRow" data-qn="124" data-dt-a="118.63" data-dt-b="121.42"><span class="dictDau"><span class="qno">20</span><audio controls preload="none" src="audio/b1/b1-c5-ls3-nghe.mp3#t=118.63,121.42"></audio></span>Stay with your class and follow your <input class="gap" data-a="teacher" placeholder="1 word">.</div>
+  </div></div>
+<div class="ket"></div>
+<div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
+</section>
+<section class="phan" data-si="17" data-p="5" id="extra">
+<div class="phead"><span class="pso">Phần 5/6 · EXTRA</span> · ✍ Vocabulary · fill the gap · câu 21–26</div>
+
 <div class="cham"><div class="kick k-green"><span class="dot"></span>✍ Vocabulary · 9 words, 6 gaps</div>
   <h2>Fill the gap 🗂</h2>
   <div class="sub wbLenh">Tap a word, then tap a gap. Use each word once. 3 words are extra.</div>
@@ -253,27 +416,27 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
     <span class="tuchip">flood</span><span class="tuchip">forecast</span><span class="tuchip">waterproof</span><span class="tuchip">emergency kit</span><span class="tuchip">evacuate</span><span class="tuchip">get ready for</span><span class="tuchip">throw away</span><span class="tuchip">sort out</span><span class="tuchip">cut down on</span>
   </div>
   <div class="grid">
-    <div class="qitem card" data-qn="16"><div class="sub"><span class="qno">16</span> After three days of rain, there was a <select class="blank" data-w="flood"><option value="">— chọn —</option><option>flood</option><option>forecast</option><option>waterproof</option><option>emergency kit</option><option>evacuate</option><option>get ready for</option><option>throw away</option><option>sort out</option><option>cut down on</option></select> in the town centre.</div></div>
-    <div class="qitem card" data-qn="17"><div class="sub"><span class="qno">17</span> The <select class="blank" data-w="forecast"><option value="">— chọn —</option><option>flood</option><option>forecast</option><option>waterproof</option><option>emergency kit</option><option>evacuate</option><option>get ready for</option><option>throw away</option><option>sort out</option><option>cut down on</option></select> says it will be sunny tomorrow.</div></div>
-    <div class="qitem card" data-qn="18"><div class="sub"><span class="qno">18</span> My new jacket is <select class="blank" data-w="waterproof"><option value="">— chọn —</option><option>flood</option><option>forecast</option><option>waterproof</option><option>emergency kit</option><option>evacuate</option><option>get ready for</option><option>throw away</option><option>sort out</option><option>cut down on</option></select>, so I stay dry in the rain.</div></div>
-    <div class="qitem card" data-qn="19"><div class="sub"><span class="qno">19</span> When the river rose, people had to <select class="blank" data-w="evacuate"><option value="">— chọn —</option><option>flood</option><option>forecast</option><option>waterproof</option><option>emergency kit</option><option>evacuate</option><option>get ready for</option><option>throw away</option><option>sort out</option><option>cut down on</option></select> their homes.</div></div>
-    <div class="qitem card" data-qn="20"><div class="sub"><span class="qno">20</span> Let’s <select class="blank" data-w="sort out"><option value="">— chọn —</option><option>flood</option><option>forecast</option><option>waterproof</option><option>emergency kit</option><option>evacuate</option><option>get ready for</option><option>throw away</option><option>sort out</option><option>cut down on</option></select> our school bags tonight, not in the morning.</div></div>
-    <div class="qitem card" data-qn="21"><div class="sub"><span class="qno">21</span> The students are practising songs to <select class="blank" data-w="get ready for"><option value="">— chọn —</option><option>flood</option><option>forecast</option><option>waterproof</option><option>emergency kit</option><option>evacuate</option><option>get ready for</option><option>throw away</option><option>sort out</option><option>cut down on</option></select> the school concert.</div></div>
+    <div class="qitem card" data-qn="16"><div class="sub"><span class="qno">21</span> After three days of rain, there was a <select class="blank" data-w="flood"><option value="">— chọn —</option><option>flood</option><option>forecast</option><option>waterproof</option><option>emergency kit</option><option>evacuate</option><option>get ready for</option><option>throw away</option><option>sort out</option><option>cut down on</option></select> in the town centre.</div></div>
+    <div class="qitem card" data-qn="17"><div class="sub"><span class="qno">22</span> The <select class="blank" data-w="forecast"><option value="">— chọn —</option><option>flood</option><option>forecast</option><option>waterproof</option><option>emergency kit</option><option>evacuate</option><option>get ready for</option><option>throw away</option><option>sort out</option><option>cut down on</option></select> says it will be sunny tomorrow.</div></div>
+    <div class="qitem card" data-qn="18"><div class="sub"><span class="qno">23</span> My new jacket is <select class="blank" data-w="waterproof"><option value="">— chọn —</option><option>flood</option><option>forecast</option><option>waterproof</option><option>emergency kit</option><option>evacuate</option><option>get ready for</option><option>throw away</option><option>sort out</option><option>cut down on</option></select>, so I stay dry in the rain.</div></div>
+    <div class="qitem card" data-qn="19"><div class="sub"><span class="qno">24</span> When the river rose, people had to <select class="blank" data-w="evacuate"><option value="">— chọn —</option><option>flood</option><option>forecast</option><option>waterproof</option><option>emergency kit</option><option>evacuate</option><option>get ready for</option><option>throw away</option><option>sort out</option><option>cut down on</option></select> their homes.</div></div>
+    <div class="qitem card" data-qn="20"><div class="sub"><span class="qno">25</span> Let’s <select class="blank" data-w="sort out"><option value="">— chọn —</option><option>flood</option><option>forecast</option><option>waterproof</option><option>emergency kit</option><option>evacuate</option><option>get ready for</option><option>throw away</option><option>sort out</option><option>cut down on</option></select> our school bags tonight, not in the morning.</div></div>
+    <div class="qitem card" data-qn="21"><div class="sub"><span class="qno">26</span> The students are practising songs to <select class="blank" data-w="get ready for"><option value="">— chọn —</option><option>flood</option><option>forecast</option><option>waterproof</option><option>emergency kit</option><option>evacuate</option><option>get ready for</option><option>throw away</option><option>sort out</option><option>cut down on</option></select> the school concert.</div></div>
   </div></div>
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
-<section class="phan" data-si="17" data-p="5">
-<div class="phead"><span class="pso">Phần 5/5 · EXTRA</span> · ✍ Which item goes where? · câu 22–25</div>
+<section class="phan" data-si="18" data-p="6">
+<div class="phead"><span class="pso">Phần 6/6 · EXTRA</span> · ✍ Which item goes where? · câu 27–30</div>
 
 <div class="cham"><div class="kick k-green"><span class="dot"></span>✅ Checklist · 4 questions</div>
   <h2>Which item goes where? ✅</h2>
 <div class="vi">Mỗi việc thuộc phần nào của checklist? Chọn A (before), B (during) hoặc C (after). 🔑 chấm điểm.</div>
   <div class="grid">
-    <div class="crow" data-qn="22"><span class="qno">22</span> «Charge the power bank» — when?<span class="qopt inline" data-q="k22" data-ok="">A · before</span><span class="qopt inline" data-q="k22">B · during</span><span class="qopt inline" data-q="k22">C · after</span></div>
-    <div class="crow" data-qn="23"><span class="qno">23</span> «Listen to local officials» — when?<span class="qopt inline" data-q="k23">A · before</span><span class="qopt inline" data-q="k23" data-ok="">B · during</span><span class="qopt inline" data-q="k23">C · after</span></div>
-    <div class="crow" data-qn="24"><span class="qno">24</span> «Wait for the school’s message» — when?<span class="qopt inline" data-q="k24">A · before</span><span class="qopt inline" data-q="k24">B · during</span><span class="qopt inline" data-q="k24" data-ok="">C · after</span></div>
-    <div class="crow" data-qn="25"><span class="qno">25</span> «Put the emergency kit near the door» — when?<span class="qopt inline" data-q="k25" data-ok="">A · before</span><span class="qopt inline" data-q="k25">B · during</span><span class="qopt inline" data-q="k25">C · after</span></div>
+    <div class="crow" data-qn="22"><span class="qno">27</span> «Charge the power bank» — when?<span class="qopt inline" data-q="k22" data-ok="">A · before</span><span class="qopt inline" data-q="k22">B · during</span><span class="qopt inline" data-q="k22">C · after</span></div>
+    <div class="crow" data-qn="23"><span class="qno">28</span> «Listen to local officials» — when?<span class="qopt inline" data-q="k23">A · before</span><span class="qopt inline" data-q="k23" data-ok="">B · during</span><span class="qopt inline" data-q="k23">C · after</span></div>
+    <div class="crow" data-qn="24"><span class="qno">29</span> «Wait for the school’s message» — when?<span class="qopt inline" data-q="k24">A · before</span><span class="qopt inline" data-q="k24">B · during</span><span class="qopt inline" data-q="k24" data-ok="">C · after</span></div>
+    <div class="crow" data-qn="25"><span class="qno">30</span> «Put the emergency kit near the door» — when?<span class="qopt inline" data-q="k25" data-ok="">A · before</span><span class="qopt inline" data-q="k25">B · during</span><span class="qopt inline" data-q="k25">C · after</span></div>
   </div></div>
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>

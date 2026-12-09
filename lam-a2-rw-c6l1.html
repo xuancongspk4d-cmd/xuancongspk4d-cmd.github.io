@@ -1,5 +1,150 @@
 <!DOCTYPE html>
 <html lang="en"><head><script>/* ==VA-DUPHONGGH-05-12== ban du phong GitHub: tieng -> kho tieng-1/tieng-2 */(function(){var T1="https://xuancongspk4d-cmd.github.io/tieng-1/",T2="https://xuancongspk4d-cmd.github.io/tieng-2/";function map(u){try{if(!u||typeof u!=="string")return u;var x=new URL(u,location.href),k=null;if(x.hostname==="audio.thaycong.com")k=x.pathname.slice(1);else if(x.origin===location.origin&&/^\/audio\//i.test(x.pathname))k=x.pathname.slice(7);if(k===null)return u;var d=decodeURIComponent(k);if(/^(USA1|USA2|USOC|assess)/i.test(d.split("/").pop()))return u;if(d.indexOf("/")<0)return T1+k+x.search;if(d.indexOf("luyen-noi/")===0)return "https://audio.thaycong.com/"+k;return T2+k+x.search;}catch(e){return u;}}window.__duPhongTieng=map;function boc(P){var d=Object.getOwnPropertyDescriptor(P,"src");if(d&&d.set)Object.defineProperty(P,"src",{get:d.get,set:function(v){d.set.call(this,map(v));},configurable:true});}boc(HTMLMediaElement.prototype);boc(HTMLSourceElement.prototype);var sa=Element.prototype.setAttribute;Element.prototype.setAttribute=function(n,v){if((this instanceof HTMLMediaElement||this instanceof HTMLSourceElement)&&String(n).toLowerCase()==="src")v=map(v);return sa.call(this,n,v);};var A=window.Audio;if(A){var N=function(s){return arguments.length?new A(map(s)):new A();};N.prototype=A.prototype;window.Audio=N;}var f=window.fetch;if(f)window.fetch=function(i,o){try{if(typeof i==="string")i=map(i);else if(i instanceof URL)i=map(String(i));else if(typeof Request!=="undefined"&&i instanceof Request){var m=map(i.url);if(m!==i.url)i=new Request(m,i);}}catch(_){}return f.call(this,i,o);};var xo=XMLHttpRequest.prototype.open;XMLHttpRequest.prototype.open=function(m,u){arguments[1]=map(u);return xo.apply(this,arguments);};function quet(){try{var e=document.querySelectorAll("audio[src],source[src],video[src]");for(var i=0;i<e.length;i++){var s=e[i].getAttribute("src"),m=map(s);if(m!==s)sa.call(e[i],"src",m);}}catch(_){}}var n=0,t=setInterval(function(){quet();if(++n>40)clearInterval(t);},500);document.addEventListener("DOMContentLoaded",quet);})();</script><meta name="robots" content="noindex,nofollow"><meta charset="utf-8"><!--VA-LAMNHE-25-09 · trang làm bài nhẹ — SINH TỪ trang học bằng sinh_lam_nhe.py, đừng sửa tay-->
+<script id="VA-HANGCHONOP-09-12">
+/* ==VA-HANGCHONOP-09-12== · HÀNG CHỜ NỘP BÀI KHI SUPABASE / MẠNG HỎNG (thầy 09/12: «làm thêm lớp đó cho khi supabase hỏng»).
+   Bọc window.fetch, CHỈ nhìn POST tới /rest/v1/submissions (bài làm). Gửi hỏng vì MẠNG (fetch ném lỗi) hoặc MÁY CHỦ 5xx / 408 / 429
+   → cất nguyên yêu cầu vào localStorage['hangChoNop'] + báo em «bài đã giữ trên máy, sẽ tự gửi lại».
+   KHÔNG đổi kết quả trả về: mã nộp vẫn nhận đúng lỗi như cũ (vẫn hiện nút nộp lại, sổ lỗi VA-SOLOI vẫn ghi).
+   Tự gửi lại: 4 giây sau khi mở trang · khi có mạng lại (online) · khi quay lại tab · mỗi 60 giây khi còn bài chờ.
+   2xx → xoá khỏi hàng · 4xx (409 trùng, 400 hồ sơ không còn…) → bỏ (gửi lại cũng vô ích) · mạng/5xx → giữ, thử sau. Quá 7 ngày → bỏ.
+   Chống trùng: cùng nội dung (body) chỉ giữ một bản; em bấm nộp lại mà lần ấy vào được → xoá bản đang chờ trùng nội dung.
+   Không giữ: BOARD-… (tín hiệu trên lớp), GAME-…, phiếu bình chọn (poll) — gửi muộn vô nghĩa.
+   Chèn ở VÙNG NGOÀI gói, ngay sau <head>, TRƯỚC mọi lớp bọc fetch khác → thấy body cuối cùng; gửi lại bằng fetch gốc. Nguồn: va_hangchonop.py */
+(function () {
+  var W = window;
+  if (W.__hangChoNop) return; W.__hangChoNop = 1;
+  var goc = W.fetch;
+  if (typeof goc !== 'function') return;
+  var KHOA = 'hangChoNop', TOI_DA = 40, HAN = 7 * 864e5, CO_BAN = 300000;
+  function doc() {
+    try { var a = JSON.parse(W.localStorage.getItem(KHOA) || '[]'); return Array.isArray(a) ? a : []; } catch (_) { return []; }
+  }
+  function luu(a) {
+    try {
+      if (!a.length) W.localStorage.removeItem(KHOA);
+      else W.localStorage.setItem(KHOA, JSON.stringify(a));
+      return true;
+    } catch (_) { return false; }
+  }
+  function laNop(u, o) {
+    try {
+      if (typeof u !== 'string' || !o || typeof o.body !== 'string') return false;
+      if (String(o.method || '').toUpperCase() !== 'POST') return false;
+      return /\/rest\/v1\/submissions(\?|$)/.test(u);
+    } catch (_) { return false; }
+  }
+  function nenGiu(body) {
+    try {
+      var g = JSON.parse(body); if (!g || typeof g !== 'object' || Array.isArray(g)) return false;
+      var ls = String(g.lesson || '');
+      if (/^(BOARD|GAME)-/.test(ls)) return false;
+      var it = g.items;
+      if (Array.isArray(it) && it[0] && (it[0].q === 'poll' || it[0].q === 'here')) return false;
+      return true;
+    } catch (_) { return false; }
+  }
+  function layDau(o) {
+    var h = {}, src = o.headers;
+    try {
+      if (src && typeof src.forEach === 'function' && !Array.isArray(src)) src.forEach(function (v, k) { h[k] = v; });
+      else if (Array.isArray(src)) src.forEach(function (p) { h[p[0]] = p[1]; });
+      else if (src) for (var k in src) if (Object.prototype.hasOwnProperty.call(src, k)) h[k] = src[k];
+    } catch (_) {}
+    return h;
+  }
+  function loiTam(st) { return st >= 500 || st === 408 || st === 429; }
+  var hop = null, hen = 0;
+  function bao(chu, mau) {
+    try {
+      var D = W.document; if (!D || !D.body) return;
+      if (!hop) {
+        hop = D.createElement('div'); hop.id = 'hangChoNopBao';
+        hop.style.cssText = 'position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:2147482000;max-width:92vw;'
+          + 'box-sizing:border-box;padding:12px 16px;border-radius:12px;font:600 15px/1.4 system-ui,sans-serif;'
+          + 'box-shadow:0 6px 24px rgba(0,0,0,.35);text-align:center;';
+        D.body.appendChild(hop);
+      }
+      hop.style.background = mau || '#7a4b00'; hop.style.color = '#fff'; hop.textContent = chu; hop.style.display = 'block';
+      clearTimeout(hen); hen = setTimeout(function () { if (hop) hop.style.display = 'none'; }, 9000);
+    } catch (_) {}
+  }
+  function giu(u, o) {
+    var a = doc(), b = o.body;
+    if (b.length > CO_BAN) return false;
+    for (var i = 0; i < a.length; i++) if (a[i].b === b) return true;
+    a.push({ luc: Date.now(), u: u, h: layDau(o), b: b, n: 0 });
+    while (a.length > TOI_DA) a.shift();
+    return luu(a);
+  }
+  function boTrung(b) {
+    var a = doc(), c = a.filter(function (x) { return x.b !== b; });
+    if (c.length !== a.length) luu(c);
+  }
+  var dangGui = false;
+  function guiLai() {
+    if (dangGui) return;
+    var a = doc(); if (!a.length) return;
+    var bay = Date.now();
+    a = a.filter(function (x) { return x && x.u && typeof x.b === 'string' && bay - (x.luc || 0) < HAN; });
+    luu(a);
+    var x = null;
+    for (var i = 0; i < a.length; i++) if (!a[i].dang || bay - a[i].dang > 30000) { x = a[i]; break; }
+    if (!x) return;
+    x.dang = bay; luu(a);
+    dangGui = true;
+    var xong = function (bo) {
+      dangGui = false;
+      var c = doc(), con = [];
+      for (var j = 0; j < c.length; j++) {
+        if (c[j].b === x.b) { if (!bo) { c[j].dang = 0; c[j].n = (c[j].n || 0) + 1; con.push(c[j]); } }
+        else con.push(c[j]);
+      }
+      luu(con);
+      if (bo === 'ok') {
+        if (!con.length) bao('✅ Đã gửi xong bài đang chờ lên máy chủ.', '#1f6b3a');
+        setTimeout(guiLai, 300);
+      }
+    };
+    try {
+      goc.call(W, x.u, { method: 'POST', headers: x.h, body: x.b }).then(function (r) {
+        var st = (r && r.status) || 0;
+        if (r && r.ok) xong('ok');
+        else if (st && !loiTam(st)) xong('bo');
+        else xong(false);
+      }, function () { xong(false); });
+    } catch (_) { xong(false); }
+  }
+  W.fetch = function (u, o) {
+    var nop = laNop(u, o);
+    var p = goc.apply(this, arguments);
+    if (!nop) return p;
+    var b = o.body;
+    return p.then(function (r) {
+      try {
+        if (r && r.ok) boTrung(b);
+        else if (r && loiTam(r.status) && nenGiu(b) && giu(u, o))
+          bao('📶 Máy chủ đang trục trặc — bài của em đã được GIỮ TRÊN MÁY và sẽ tự gửi lại. Đừng xoá dữ liệu trình duyệt nhé.');
+      } catch (_) {}
+      return r;
+    }, function (e) {
+      try {
+        if (nenGiu(b) && giu(u, o))
+          bao('📶 Mạng đang trục trặc — bài của em đã được GIỮ TRÊN MÁY và sẽ tự gửi lại khi có mạng.');
+      } catch (_) {}
+      throw e;
+    });
+  };
+  W.fetch.__daBocHangCho = 1;
+  W.__hangChoNopXem = function () { return doc(); };
+  W.__hangChoNopGui = guiLai;
+  try {
+    setTimeout(guiLai, 4000);
+    setInterval(function () { if (doc().length) guiLai(); }, 60000);
+    W.addEventListener('online', function () { setTimeout(guiLai, 1500); });
+    W.document.addEventListener('visibilitychange', function () { if (!W.document.hidden) setTimeout(guiLai, 1000); });
+  } catch (_) {}
+})();
+</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>A2 RW Ch6 L1 · Engineering a Better World ⚙️💡 · làm bài</title>
 <style>
@@ -63,37 +208,12 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <h1>A2 RW Ch6 L1 · Engineering a Better World ⚙️💡</h1>
 <div class="vi">Trang này dùng khi trang học trên máy không mở được. Số câu giống hệt trang học. Làm xong phần nào bấm «📤 Nộp phần này» — biết điểm ngay.</div>
 <div id="vao"></div>
-<section class="phan" data-si="9" data-p="1">
-<div class="phead"><span class="pso">Phần 1/7</span> · Try it · Follow the process · câu 1</div>
-<details class="hoc"><summary>📘 Học trước khi làm · Three big questions</summary><div class="kick k-lav"><span class="dot"></span>This chapter — engineering for people</div>
-  <h2>Three big questions</h2>
-<div class="vi">Ba câu này là đích của cả chương — hôm nay trả lời câu 🏕.</div>
-  <div class="grid">
-    <div class="bigq">🏕 How can engineers help <b>refugees</b>?</div>
-    <div class="bigq">🏢 How can engineers build <b>earthquake-resistant</b> buildings?</div>
-    <div class="bigq">🏅 What is <b>sustainable engineering</b>, and how is it connected to the Olympic Games?</div>
-  </div>
-  <div class="sub">You will <b>follow</b> a process… and then <b>describe</b> one yourself. ✍️</div></details><details class="hoc"><summary>📘 Học trước khi làm · Skill · Following a process</summary><div class="kick"><span class="dot"></span>Reading skill</div>
+<section class="phan" data-si="7" data-p="1">
+<div class="phead"><span class="pso">Phần 1/9</span> · Try it · Follow the process · câu 1</div>
+<details class="hoc"><summary>📘 Học trước khi làm · Skill · Following a process</summary><div class="kick"><span class="dot"></span>Reading skill</div>
   <h2>Following a process ⚙️</h2>
-<div class="vi">Kỹ năng hôm nay: theo dõi một QUY TRÌNH gồm nhiều bước.</div>
-  <div class="sub">A recipe, an instruction booklet, or an article about how the Maya built pyramids — in all of these you are <b>following a process</b>.</div>
-  <div>
-    <div class="card">
-      <div class="big">🔧 instructional process</div>
-      <div class="sub">Explains <b>how to DO something</b> — it gives you instructions.<br>Ex: how to make a cake · how to build a bookcase.<br>The reader reads <b>and does</b> it. Usually a series of steps.</div>
-    </div>
-    <div class="card">
-      <div class="big">💡 informational process</div>
-      <div class="sub">Explains <b>how something WORKS</b> — it gives information.<br>Ex: how the Maya built pyramids · how the Internet changed storytelling.<br>The reader does <b>not</b> do anything — just understands.</div>
-    </div>
-  </div>
-  <div class="card">
-    <div class="big">🔎 How to recognize process writing — as you read, look for:</div>
-    <div class="sub">• <b>imperatives</b> (instructional only) &nbsp;&nbsp; • words showing <b>order</b>: <i>first, then, next, finally, before, after, while, during</i><br>• <b>visual clues</b> of steps: numbered or bulleted lists, timelines, flowcharts &nbsp;&nbsp; • after reading, ask: <i>"Did I learn how to DO something, or how something WAS DONE?"</i></div>
-  </div>
-  <div class="card">
-    <div class="sub">📘 <b>Grammar note:</b> <b>imperatives</b> give orders or instructions. Your professor may say, <i>"Open your books to page 11."</i> The form is the <b>base form</b> of the verb — <i>open, be, do, go, have</i> — and the "you" is understood, not written.</div>
-  </div></details>
+  <div class="vi">Bài quy trình kể các bước theo thứ tự. Instructional = cách làm (mệnh lệnh). Informational = nó vận hành / đã được làm thế nào.</div>
+  <div class="grid"><div class="card"><div class="sub">Process writing tells the steps in order.</div></div><div class="card"><div class="sub"><b>Instructional</b> = how to do it (imperatives). <b>Informational</b> = how it works or was done.</div></div><div class="card"><div class="sub">Look for sequence words and figures.</div></div></div></details>
 <div class="cham"><div class="kick k-sky"><span class="dot"></span>⚡ Try it · read the questions first!</div>
   <h2>Thinking of Becoming a Civil Engineer? 👷</h2>
 <div class="vi">Thử kỹ năng vừa học ngay trên một bài đọc thật.</div>
@@ -139,8 +259,8 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
-<section class="phan" data-si="10" data-p="2">
-<div class="phead"><span class="pso">Phần 2/7</span> · Predict the text · câu —</div>
+<section class="phan" data-si="8" data-p="2">
+<div class="phead"><span class="pso">Phần 2/9</span> · Predict the text · câu —</div>
 
 <div class="cham"><div class="kick k-lav"><span class="dot"></span>🔮 Predict · on your own</div>
   <h2>“Building a Brighter Future” ☀️</h2>
@@ -164,8 +284,8 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
-<section class="phan" data-si="11" data-p="3">
-<div class="phead"><span class="pso">Phần 3/7</span> · 💡 Main idea · skim first · câu 2</div>
+<section class="phan" data-si="9" data-p="3">
+<div class="phead"><span class="pso">Phần 3/9</span> · 💡 Main idea · skim first · câu 2</div>
 
 <div class="cham"><div class="rws-body">
     <div class="rws-left">
@@ -192,8 +312,8 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
-<section class="phan" data-si="12" data-p="4">
-<div class="phead"><span class="pso">Phần 4/7</span> · 📖 Read · Dollo Ado ¶1–2 · câu 3–6</div>
+<section class="phan" data-si="10" data-p="4">
+<div class="phead"><span class="pso">Phần 4/9</span> · 📖 Read · Dollo Ado ¶1–2 · câu 3–5</div>
 
 <div class="cham"><div class="rws-body">
     <div class="rws-left">
@@ -209,18 +329,17 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
       <div class="rhead">Read · paragraphs 1–2</div>
       <div class="rqs">
       <div class="qgroup">
-        <div class="qhead">Questions 3–4 · Multiple choice</div>
+        <div class="qhead">Question 3 · Multiple choice</div>
         <span class="qrule">Choose the correct letter</span>
         <div class="qvi">Read paragraphs 1–2, then answer.</div>
-        <div class="qitem" data-qn="20"><div class="qt"><span class="qno">3</span>What problems does <b>paragraph 2</b> describe? Tap <b>THREE</b>.</div><div class="qopt" data-q="q3" data-multi="" data-ok="">a · poisonous snakes and spiders</div><div class="qopt" data-q="q3" data-multi="" data-ok="">b · violence, often against women and children</div><div class="qopt" data-q="q3" data-multi="" data-ok="">c · no electricity to keep food cold</div><div class="qopt" data-q="q3" data-multi="">d · not enough water to drink</div></div>
-        <div class="qitem" data-qn="19"><div class="qt"><span class="qno">4</span>From what you have read, what process will the next paragraph explain?</div><div class="qopt" data-q="q2">a · how medical clinics are run in a refugee camp</div><div class="qopt" data-q="q2">b · how to avoid poisonous snakes and spiders</div><div class="qopt" data-q="q2">c · how to protect children from violence</div><div class="qopt" data-q="q2" data-ok="">d · how the camp got electricity from the sun</div></div>
+        <div class="qitem" data-qn="19"><div class="qt"><span class="qno">3</span>From what you have read, what process will the next paragraph explain?</div><div class="qopt" data-q="q2">a · how medical clinics are run in a refugee camp</div><div class="qopt" data-q="q2">b · how to avoid poisonous snakes and spiders</div><div class="qopt" data-q="q2">c · how to protect children from violence</div><div class="qopt" data-q="q2" data-ok="">d · how the camp got electricity from the sun</div></div>
       </div>
       <div class="qgroup">
-        <div class="qhead">Questions 5–6 · Complete the sentences</div>
+        <div class="qhead">Questions 4–5 · Complete the sentences</div>
         <span class="qrule">Write <b>ONE WORD OR A NUMBER</b> from the passage for each answer</span>
         <div class="qvi">Read paragraphs 1–2, then fill in each gap.</div>
-        <div class="qitem" data-qn="22"><div class="qline"><span class="qno">5</span>The Ethiopian electricity system does not <input class="gap" data-a="reach" placeholder="verb (base)"> the camp.</div></div>
-        <div class="qitem" data-qn="24"><div class="qline"><span class="qno">6</span>EWB and UNHCR installed <input class="gap" data-a="52" placeholder="number"> small solar grids.</div></div>
+        <div class="qitem" data-qn="22"><div class="qline"><span class="qno">4</span>The Ethiopian electricity system does not <input class="gap" data-a="reach" placeholder="verb (base)"> the camp.</div></div>
+        <div class="qitem" data-qn="24"><div class="qline"><span class="qno">5</span>EWB and UNHCR installed <input class="gap" data-a="52" placeholder="number"> small solar grids.</div></div>
       </div>
       </div>
     </div>
@@ -228,8 +347,8 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
-<section class="phan" data-si="13" data-p="5">
-<div class="phead"><span class="pso">Phần 5/7</span> · 📖 Read · Dollo Ado ¶3–4 · câu 7–11</div>
+<section class="phan" data-si="11" data-p="5">
+<div class="phead"><span class="pso">Phần 5/9</span> · 📖 Read · Dollo Ado ¶3–4 · câu 6–8</div>
 
 <div class="cham"><div class="rws-body">
     <div class="rws-left">
@@ -246,19 +365,17 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
       <div class="rhead">Read · paragraphs 3–4 + Figure 1</div>
       <div class="rqs">
       <div class="qgroup">
-        <div class="qhead">Questions 7–9 · Multiple choice</div>
+        <div class="qhead">Questions 6–7 · Multiple choice</div>
         <span class="qrule">Choose the correct letter</span>
         <div class="qvi">Read paragraph 3 and look at Figure 1 (the timeline).</div>
-        <div class="qitem" data-qn="25"><div class="qt"><span class="qno">7</span>What process does <b>Figure 1</b> show?</div><div class="qopt" data-q="q8">a · the steps involved in raising money for Dollo Ado</div><div class="qopt" data-q="q8">b · the steps involved in installing solar grids in Dollo Ado</div><div class="qopt" data-q="q8">c · the steps involved in training residents of Dollo Ado</div><div class="qopt" data-q="q8" data-ok="">d · the steps involved in getting electricity to Dollo Ado</div></div>
-        <div class="qitem" data-qn="26"><div class="qt"><span class="qno">8</span>What was the <b>first step</b> in getting electricity to Dollo Ado?</div><div class="qopt" data-q="q9">a · getting equipment</div><div class="qopt" data-q="q9">b · training camp residents</div><div class="qopt" data-q="q9" data-ok="">c · getting money for equipment</div><div class="qopt" data-q="q9">d · running educational programs</div></div>
-        <div class="qitem" data-qn="27"><div class="qt"><span class="qno">9</span>What kind of process writing is in this article?</div><div class="qopt" data-q="q10">a · instructional</div><div class="qopt" data-q="q10" data-ok="">b · informational</div><div class="qopt" data-q="q10">c · both instructional and informational</div><div class="qopt" data-q="q10">d · neither instructional nor informational</div></div>
+        <div class="qitem" data-qn="26"><div class="qt"><span class="qno">6</span>What was the <b>first step</b> in getting electricity to Dollo Ado?</div><div class="qopt" data-q="q9">a · getting equipment</div><div class="qopt" data-q="q9">b · training camp residents</div><div class="qopt" data-q="q9" data-ok="">c · getting money for equipment</div><div class="qopt" data-q="q9">d · running educational programs</div></div>
+        <div class="qitem" data-qn="27"><div class="qt"><span class="qno">7</span>What kind of process writing is in this article?</div><div class="qopt" data-q="q10">a · instructional</div><div class="qopt" data-q="q10" data-ok="">b · informational</div><div class="qopt" data-q="q10">c · both instructional and informational</div><div class="qopt" data-q="q10">d · neither instructional nor informational</div></div>
       </div>
       <div class="qgroup">
-        <div class="qhead">Questions 10–11 · Complete the sentences</div>
+        <div class="qhead">Question 8 · Complete the sentence</div>
         <span class="qrule">Write <b>ONE WORD OR A NUMBER</b> from the passage for each answer</span>
         <div class="qvi">Look for the sequence words: first, after, then, finally.</div>
-        <div class="qitem" data-qn="30"><div class="qline"><span class="qno">10</span>Residents were taught to be solar repair workers, which led to <input class="gap" data-a="jobs" placeholder="noun">.</div></div>
-        <div class="qitem" data-qn="31"><div class="qline"><span class="qno">11</span>In <input class="gap" data-a="2015" placeholder="number">, the IKEA Foundation donated $44 million to UNHCR.</div></div>
+        <div class="qitem" data-qn="30"><div class="qline"><span class="qno">8</span>Residents were taught to be solar repair workers, which led to <input class="gap" data-a="jobs" placeholder="noun">.</div></div>
       </div>
       </div>
     </div>
@@ -266,8 +383,8 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
-<section class="phan" data-si="14" data-p="6">
-<div class="phead"><span class="pso">Phần 6/7</span> · ✔ True or False · câu 12–16</div>
+<section class="phan" data-si="12" data-p="6">
+<div class="phead"><span class="pso">Phần 6/9</span> · ✔ True or False · câu 9–12</div>
 
 <div class="cham"><div class="rws-body">
     <div class="rws-left">
@@ -284,20 +401,19 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
       <div class="rhead">✔ True / False / Not Given · details</div>
       <div class="rqs">
       <div class="qgroup">
-        <div class="qhead">Questions 12–15 · True / False / Not Given</div>
+        <div class="qhead">Questions 9–11 · True / False / Not Given</div>
         <span class="qrule">Do the statements agree with the passage? <b>TRUE</b> — the text agrees · <b>FALSE</b> — the text says the opposite · <b>NOT GIVEN</b> — the text does not tell us</span>
         <div class="qvi">Answer on your own device first. Then I will ask two or three students: which sentence in the text helped you?</div>
         <div class="qvi-vi">👉 TRUE = bài nói đúng vậy · FALSE = bài nói ngược lại · NOT GIVEN = bài không nói tới.</div>
-        <div class="qitem" data-qn="32"><div class="tfrow tfcheck"><div class="qt"><span class="qno">12</span>Dollo Ado is a refugee camp in Burkina Faso.</div><div class="tfwrap"><div class="qopt" data-q="tf26">True</div><div class="qopt" data-q="tf26" data-ok="">False</div><div class="qopt" data-q="tf26">Not Given</div></div><span class="fix">✎ Dollo Ado is in <b>Ethiopia</b>. (Burkina Faso is only in Figure 1.)</span></div></div>
-        <div class="qitem" data-qn="33"><div class="tfrow tfcheck"><div class="qt"><span class="qno">13</span>The solar street lights were made in Ethiopia.</div><div class="tfwrap"><div class="qopt" data-q="tf27">True</div><div class="qopt" data-q="tf27">False</div><div class="qopt" data-q="tf27" data-ok="">Not Given</div></div><span class="fix">✎ The text says IKEA <b>paid for</b> the street lights, but not <b>where</b> they were made.</span></div></div>
-        <div class="qitem" data-qn="34"><div class="tfrow tfcheck"><div class="qt"><span class="qno">14</span>The engineers waited for the equipment to arrive before they installed it.</div><div class="tfwrap"><div class="qopt" data-q="tf28" data-ok="">True</div><div class="qopt" data-q="tf28">False</div><div class="qopt" data-q="tf28">Not Given</div></div></div></div>
-        <div class="qitem" data-qn="35"><div class="tfrow tfcheck"><div class="qt"><span class="qno">15</span>EWB taught residents to be solar workers before the equipment was installed.</div><div class="tfwrap"><div class="qopt" data-q="tf29">True</div><div class="qopt" data-q="tf29" data-ok="">False</div><div class="qopt" data-q="tf29">Not Given</div></div><span class="fix">✎ <b>After</b> the equipment arrived, engineers installed it. <b>Then</b> EWB and UNHCR taught the residents.</span></div></div>
+        <div class="qitem" data-qn="33"><div class="tfrow tfcheck"><div class="qt"><span class="qno">9</span>The solar street lights were made in Ethiopia.</div><div class="tfwrap"><div class="qopt" data-q="tf27">True</div><div class="qopt" data-q="tf27">False</div><div class="qopt" data-q="tf27" data-ok="">Not Given</div></div><span class="fix">✎ The text says IKEA <b>paid for</b> the street lights, but not <b>where</b> they were made.</span></div></div>
+        <div class="qitem" data-qn="34"><div class="tfrow tfcheck"><div class="qt"><span class="qno">10</span>The engineers installed the equipment after it arrived.</div><div class="tfwrap"><div class="qopt" data-q="tf28" data-ok="">True</div><div class="qopt" data-q="tf28">False</div><div class="qopt" data-q="tf28">Not Given</div></div></div></div>
+        <div class="qitem" data-qn="35"><div class="tfrow tfcheck"><div class="qt"><span class="qno">11</span>EWB taught residents to be solar workers before the equipment was installed.</div><div class="tfwrap"><div class="qopt" data-q="tf29">True</div><div class="qopt" data-q="tf29" data-ok="">False</div><div class="qopt" data-q="tf29">Not Given</div></div><span class="fix">✎ <b>After</b> the equipment arrived, engineers installed it. <b>Then</b> EWB and UNHCR taught the residents.</span></div></div>
       </div>
       <div class="qgroup">
-        <div class="qhead">Question 16 · Read the timeline</div>
+        <div class="qhead">Question 12 · Read the timeline</div>
         <span class="qrule">Choose the correct letter, <b>a</b>, <b>b</b> or <b>c</b></span>
         <div class="qvi">Look at Figure 1 under the text.</div>
-        <div class="qitem" data-qn="39"><div class="qt"><span class="qno">16</span>According to <b>Figure 1</b>, what happened in <b>Fall 2018</b>?</div><div class="qopt" data-q="m2">a · The IKEA Foundation gave money to UNHCR.</div><div class="qopt" data-q="m2">b · EWB trained camp residents to be solar technicians.</div><div class="qopt" data-q="m2" data-ok="">c · Camp residents took over the solar grids.</div></div>
+        <div class="qitem" data-qn="39"><div class="qt"><span class="qno">12</span>According to <b>Figure 1</b>, what happened in <b>Fall 2018</b>?</div><div class="qopt" data-q="m2">a · The IKEA Foundation gave money to UNHCR.</div><div class="qopt" data-q="m2">b · EWB trained camp residents to be solar technicians.</div><div class="qopt" data-q="m2" data-ok="">c · Camp residents took over the solar grids.</div></div>
       </div>
       </div>
     </div>
@@ -305,35 +421,82 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
-<section class="phan" data-si="20" data-p="7" id="extra">
-<div class="phead"><span class="pso">Phần 7/7 · EXTRA</span> · ✍ Vocabulary B · fill the gap · câu 17–21</div>
-<details class="hoc"><summary>📘 Học trước khi làm · 🏠 Ở chỗ em thì sao?</summary><div class="kick k-green"><span class="dot"></span>Now about you · not graded</div>
-  <h2>What about where you live? 🏠</h2>
-  <div class="note">
-    <div class="sub">The camp got light from the sun, not from a power line. <b>What loses power at your house?</b></div>
-    <div class="vi">Khu tị nạn lấy sáng từ nắng, không từ đường dây. Nhà em hay mất điện thứ gì?</div>
-    <div class="sub">If your street had no electricity for a week, what would you miss first?</div>
-    <div class="vi">Nếu khu em mất điện một tuần, em thiếu thứ gì nhất?</div>
-    <div class="sub">📝 Notes for discussion · not graded</div>
-  </div></details>
+<section class="phan" data-si="18" data-p="7" id="extra">
+<div class="phead"><span class="pso">Phần 7/9 · EXTRA</span> · 🔎 Word Hunt · Round 1 · câu 13–17</div>
+<details class="hoc"><summary>📘 Học trước khi làm · ✍ Use the text</summary><div class="kick k-amber"><span class="dot"></span>✍ Use the text · not graded</div>
+  <h2>How did Dollo Ado get electricity? ☀️</h2>
+  <div class="vi">Dùng bài đọc và Figure 1. Viết 3 câu theo thứ tự, thầy gọi 2–3 em đọc — em khá viết thêm câu ⭐.</div>
+  <div class="sub"><b>Use the text and Figure 1.</b></div>
+  <div class="note"><div class="big">First, ___.</div><div class="big">Then, ___.</div><div class="big">Finally, ___.</div><div class="sub">⭐ Solar power could help my town because ___.</div></div>
+  <div class="sub goiY">💡 Use the text and Figure 1.</div></details>
+<div class="cham"><div class="kick k-sky"><span class="dot"></span>🎮 Game cuối buổi · Word Hunt · Round 1</div>
+  <h2>Find it fast 🔎</h2>
+<div class="vi">Mỗi lần một từ — chạm thật nhanh đúng từ ấy trong đoạn văn ⏱.</div>
+  <div class="dictBar"><span class="dictSo">Câu tiếp: 1/5</span><span class="dictDem"></span></div>
+  <div class="dictGhi">📌 Bắt buộc ở nhà (5 từ) — mỗi lần một từ: chạm đúng từ ấy trong đoạn văn. Xong cả 5 thì bấm 📤 Nộp bài.</div>
+  <div class="whCho"></div>
+  <div class="grid">
+    <div class="crow dictRow" data-qn="120" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">13</span></span>Find: <b class="whDich">stars</b> <input class="gap" data-a="stars" readonly></div>
+    <div class="crow dictRow" data-qn="121" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">14</span></span>Find: <b class="whDich">solar</b> <input class="gap" data-a="solar" readonly></div>
+    <div class="crow dictRow" data-qn="122" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">15</span></span>Find: <b class="whDich">clinic</b> <input class="gap" data-a="clinic" readonly></div>
+    <div class="crow dictRow" data-qn="123" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">16</span></span>Find: <b class="whDich">Dollo Ado</b> <input class="gap" data-a="Dollo Ado" readonly></div>
+    <div class="crow dictRow" data-qn="124" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">17</span></span>Find: <b class="whDich">Ethiopia</b> <input class="gap" data-a="Ethiopia" readonly></div>
+  </div>
+  <div class="whBao"></div>
+    <div class="whDoan" data-qn="120"><p><span class="wh">When</span> <span class="wh">night</span> <span class="wh">arrives</span> <span class="wh">in</span> <span class="wh">Dollo</span> <span class="wh">Ado—</span> <span class="wh">a</span> <span class="wh">refugee</span> <span class="wh">camp</span> <span class="wh">in</span> <span class="wh">the</span> <span class="wh">East</span> <span class="wh">African</span> <span class="wh">country</span> <span class="wh">of</span> <span class="wh">Ethiopia—</span> <span class="wh">it</span> <span class="wh">is</span> <span class="wh">dark,</span> <span class="wh">really</span> <span class="wh">dark.</span> <span class="wh">Light</span> <span class="wh">comes</span> <span class="wh">from</span> <span class="wh">the</span> <span class="wh">stars,</span> <span class="wh">a</span> <span class="wh">wood</span> <span class="wh">fire,</span> <span class="wh">or</span> <span class="wh">sometimes</span> <span class="wh">a</span> <span class="wh">flashlight.</span> <span class="wh">The</span> <span class="wh">Ethiopian</span> <span class="wh">electricity</span> <span class="wh">system</span> <span class="wh">does</span> <span class="wh">not</span> <span class="wh">reach</span> <span class="wh">this</span> <span class="wh">camp.</span> <span class="wh">Living</span> <span class="wh">without</span> <span class="wh">electricity</span> <span class="wh">is</span> <span class="wh">difficult.</span> <span class="wh">It's</span> <span class="wh">difficult</span> <span class="wh">to</span> <span class="wh">keep</span> <span class="wh">food</span> <span class="wh">cold</span> <span class="wh">or</span> <span class="wh">run</span> <span class="wh">a</span> <span class="wh">medical</span> <span class="wh">clinic.</span> <span class="wh">It</span> <span class="wh">can</span> <span class="wh">also</span> <span class="wh">be</span> <span class="wh">dangerous</span> <span class="wh">to</span> <span class="wh">go</span> <span class="wh">out</span> <span class="wh">at</span> <span class="wh">night:</span> <span class="wh">There</span> <span class="wh">are</span> <span class="wh">poisonous</span> <span class="wh">snakes</span> <span class="wh">and</span> <span class="wh">spiders,</span> <span class="wh">and</span> <span class="wh">sometimes</span> <span class="wh">there</span> <span class="wh">is</span> <span class="wh">violence,</span> <span class="wh">often</span> <span class="wh">against</span> <span class="wh">women</span> <span class="wh">and</span> <span class="wh">children.</span></p></div>
+    <div class="whDoan" data-qn="121"><p><span class="wh">It</span> <span class="wh">can</span> <span class="wh">also</span> <span class="wh">be</span> <span class="wh">dangerous</span> <span class="wh">to</span> <span class="wh">go</span> <span class="wh">out</span> <span class="wh">at</span> <span class="wh">night:</span> <span class="wh">There</span> <span class="wh">are</span> <span class="wh">poisonous</span> <span class="wh">snakes</span> <span class="wh">and</span> <span class="wh">spiders,</span> <span class="wh">and</span> <span class="wh">sometimes</span> <span class="wh">there</span> <span class="wh">is</span> <span class="wh">violence,</span> <span class="wh">often</span> <span class="wh">against</span> <span class="wh">women</span> <span class="wh">and</span> <span class="wh">children.</span> <span class="wh">These</span> <span class="wh">were</span> <span class="wh">problems</span> <span class="wh">that</span> <span class="wh">Engineers</span> <span class="wh">Without</span> <span class="wh">Borders</span> <span class="wh">(EWB)</span> <span class="wh">and</span> <span class="wh">the</span> <span class="wh">United</span> <span class="wh">Nations</span> <span class="wh">High</span> <span class="wh">Commissioner</span> <span class="wh">of</span> <span class="wh">Refugees</span> <span class="wh">(UNHCR)</span> <span class="wh">energy</span> <span class="wh">team</span> <span class="wh">hoped</span> <span class="wh">to</span> <span class="wh">help</span> <span class="wh">fix.</span> <span class="wh">Their</span> <span class="wh">solution</span> <span class="wh">was</span> <span class="wh">to</span> <span class="wh">install</span> <span class="wh">52</span> <span class="wh">small</span> <span class="wh">solar</span> <span class="wh">grids</span> <span class="wh">around</span> <span class="wh">the</span> <span class="wh">camp</span> <span class="wh">to</span> <span class="wh">provide</span> <span class="wh">the</span> <span class="wh">residents</span> <span class="wh">of</span> <span class="wh">Dollo</span> <span class="wh">Ado</span> <span class="wh">with</span> <span class="wh">electricity.</span></p></div>
+    <div class="whDoan" data-qn="122"><p><span class="wh">Light</span> <span class="wh">comes</span> <span class="wh">from</span> <span class="wh">the</span> <span class="wh">stars,</span> <span class="wh">a</span> <span class="wh">wood</span> <span class="wh">fire,</span> <span class="wh">or</span> <span class="wh">sometimes</span> <span class="wh">a</span> <span class="wh">flashlight.</span> <span class="wh">The</span> <span class="wh">Ethiopian</span> <span class="wh">electricity</span> <span class="wh">system</span> <span class="wh">does</span> <span class="wh">not</span> <span class="wh">reach</span> <span class="wh">this</span> <span class="wh">camp.</span> <span class="wh">Living</span> <span class="wh">without</span> <span class="wh">electricity</span> <span class="wh">is</span> <span class="wh">difficult.</span> <span class="wh">It's</span> <span class="wh">difficult</span> <span class="wh">to</span> <span class="wh">keep</span> <span class="wh">food</span> <span class="wh">cold</span> <span class="wh">or</span> <span class="wh">run</span> <span class="wh">a</span> <span class="wh">medical</span> <span class="wh">clinic.</span> <span class="wh">It</span> <span class="wh">can</span> <span class="wh">also</span> <span class="wh">be</span> <span class="wh">dangerous</span> <span class="wh">to</span> <span class="wh">go</span> <span class="wh">out</span> <span class="wh">at</span> <span class="wh">night:</span> <span class="wh">There</span> <span class="wh">are</span> <span class="wh">poisonous</span> <span class="wh">snakes</span> <span class="wh">and</span> <span class="wh">spiders,</span> <span class="wh">and</span> <span class="wh">sometimes</span> <span class="wh">there</span> <span class="wh">is</span> <span class="wh">violence,</span> <span class="wh">often</span> <span class="wh">against</span> <span class="wh">women</span> <span class="wh">and</span> <span class="wh">children.</span> <span class="wh">These</span> <span class="wh">were</span> <span class="wh">problems</span> <span class="wh">that</span> <span class="wh">Engineers</span> <span class="wh">Without</span> <span class="wh">Borders</span> <span class="wh">(EWB)</span> <span class="wh">and</span> <span class="wh">the</span> <span class="wh">United</span> <span class="wh">Nations</span> <span class="wh">High</span> <span class="wh">Commissioner</span> <span class="wh">of</span> <span class="wh">Refugees</span> <span class="wh">(UNHCR)</span> <span class="wh">energy</span> <span class="wh">team</span> <span class="wh">hoped</span> <span class="wh">to</span> <span class="wh">help</span> <span class="wh">fix.</span></p></div>
+    <div class="whDoan" data-qn="123"><p><span class="wh">These</span> <span class="wh">were</span> <span class="wh">problems</span> <span class="wh">that</span> <span class="wh">Engineers</span> <span class="wh">Without</span> <span class="wh">Borders</span> <span class="wh">(EWB)</span> <span class="wh">and</span> <span class="wh">the</span> <span class="wh">United</span> <span class="wh">Nations</span> <span class="wh">High</span> <span class="wh">Commissioner</span> <span class="wh">of</span> <span class="wh">Refugees</span> <span class="wh">(UNHCR)</span> <span class="wh">energy</span> <span class="wh">team</span> <span class="wh">hoped</span> <span class="wh">to</span> <span class="wh">help</span> <span class="wh">fix.</span> <span class="wh">Their</span> <span class="wh">solution</span> <span class="wh">was</span> <span class="wh">to</span> <span class="wh">install</span> <span class="wh">52</span> <span class="wh">small</span> <span class="wh">solar</span> <span class="wh">grids</span> <span class="wh">around</span> <span class="wh">the</span> <span class="wh">camp</span> <span class="wh">to</span> <span class="wh">provide</span> <span class="wh">the</span> <span class="wh">residents</span> <span class="wh">of</span> <span class="wh">Dollo Ado</span> <span class="wh">with</span> <span class="wh">electricity.</span> <span class="wh">Solar</span> <span class="wh">energy</span> <span class="wh">uses</span> <span class="wh">the</span> <span class="wh">sun</span> <span class="wh">to</span> <span class="wh">make</span> <span class="wh">electricity,</span> <span class="wh">but</span> <span class="wh">a</span> <span class="wh">solar</span> <span class="wh">panel</span> <span class="wh">system</span> <span class="wh">is</span> <span class="wh">expensive</span> <span class="wh">to</span> <span class="wh">install.</span> <span class="wh">So</span> <span class="wh">the</span> <span class="wh">first</span> <span class="wh">thing</span> <span class="wh">needed</span> <span class="wh">was</span> <span class="wh">money.</span> <span class="wh">The</span> <span class="wh">IKEA</span> <span class="wh">Foundation</span> <span class="wh">gave</span> <span class="wh">money</span> <span class="wh">for</span> <span class="wh">the</span> <span class="wh">solar</span> <span class="wh">street</span> <span class="wh">lights,</span> <span class="wh">solar</span> <span class="wh">grids,</span> <span class="wh">and</span> <span class="wh">other</span> <span class="wh">materials.</span> <span class="wh">After</span> <span class="wh">the</span> <span class="wh">equipment</span> <span class="wh">arrived,</span> <span class="wh">engineers</span> <span class="wh">installed</span> <span class="wh">it.</span></p></div>
+    <div class="whDoan" data-qn="124"><p><span class="wh">When</span> <span class="wh">night</span> <span class="wh">arrives</span> <span class="wh">in</span> <span class="wh">Dollo</span> <span class="wh">Ado—</span> <span class="wh">a</span> <span class="wh">refugee</span> <span class="wh">camp</span> <span class="wh">in</span> <span class="wh">the</span> <span class="wh">East</span> <span class="wh">African</span> <span class="wh">country</span> <span class="wh">of</span> <span class="wh">Ethiopia—</span> <span class="wh">it</span> <span class="wh">is</span> <span class="wh">dark,</span> <span class="wh">really</span> <span class="wh">dark.</span> <span class="wh">Light</span> <span class="wh">comes</span> <span class="wh">from</span> <span class="wh">the</span> <span class="wh">stars,</span> <span class="wh">a</span> <span class="wh">wood</span> <span class="wh">fire,</span> <span class="wh">or</span> <span class="wh">sometimes</span> <span class="wh">a</span> <span class="wh">flashlight.</span> <span class="wh">The</span> <span class="wh">Ethiopian</span> <span class="wh">electricity</span> <span class="wh">system</span> <span class="wh">does</span> <span class="wh">not</span> <span class="wh">reach</span> <span class="wh">this</span> <span class="wh">camp.</span> <span class="wh">Living</span> <span class="wh">without</span> <span class="wh">electricity</span> <span class="wh">is</span> <span class="wh">difficult.</span> <span class="wh">It's</span> <span class="wh">difficult</span> <span class="wh">to</span> <span class="wh">keep</span> <span class="wh">food</span> <span class="wh">cold</span> <span class="wh">or</span> <span class="wh">run</span> <span class="wh">a</span> <span class="wh">medical</span> <span class="wh">clinic.</span></p></div></div>
+<div class="ket"></div>
+<div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
+</section>
+<section class="phan" data-si="19" data-p="8">
+<div class="phead"><span class="pso">Phần 8/9 · EXTRA</span> · ✍ Vocabulary B · fill the gap · câu 18–22</div>
+
 <div class="cham"><div class="kick k-green"><span class="dot"></span>✍ Vocabulary · complete the sentences</div>
   <h2>Which word fits? ⚙️</h2>
 <div class="vi">Chọn từ hợp nghĩa điền vào chỗ trống.</div>
-  <div class="sub">Chọn từ đúng cho mỗi câu. Bốn lựa chọn <b>cùng từ loại</b>, chỉ một từ hợp nghĩa.</div>
+  <div class="sub">Choose the best word for each sentence.</div><div class="vi">Bốn lựa chọn <b>cùng từ loại</b>, chỉ một từ hợp nghĩa.</div>
   <div class="grid">
-    <div class="crow" data-qn="86"><span class="qno">17</span>The new lamp is so <select class="gap" data-a="bright"><option value="">— choose —</option><option value="typical">typical</option><option value="bright">bright</option><option value="empty">empty</option><option value="heavy">heavy</option></select> that you can read under it at night.</div>
-    <div class="crow" data-qn="87"><span class="qno">18</span>When the power failed, she switched on a <select class="gap" data-a="flashlight"><option value="">— choose —</option><option value="compass">compass</option><option value="blanket">blanket</option><option value="flashlight">flashlight</option><option value="mirror">mirror</option></select> from her bag to see in the dark.</div>
-    <div class="crow" data-qn="88"><span class="qno">19</span>The bridge is closed for <select class="gap" data-a="repair"><option value="">— choose —</option><option value="electricity">electricity</option><option value="solution">solution</option><option value="star">star</option><option value="repair">repair</option></select> until Friday.</div>
-    <div class="crow" data-qn="89"><span class="qno">20</span>A technician will <select class="gap" data-a="install"><option value="">— choose —</option><option value="employ">employ</option><option value="install">install</option><option value="invite">invite</option><option value="order">order</option></select> the new panels on the roof and connect the wires.</div>
-    <div class="crow" data-qn="90"><span class="qno">21</span>On a clear night you can count every <select class="gap" data-a="star"><option value="">— choose —</option><option value="solution">solution</option><option value="star">star</option><option value="repair">repair</option><option value="electricity">electricity</option></select> in the sky.</div>
+    <div class="crow" data-qn="86"><span class="qno">18</span>The new lamp is so <select class="gap" data-a="bright"><option value="">— choose —</option><option value="typical">typical</option><option value="bright">bright</option><option value="empty">empty</option><option value="heavy">heavy</option></select> that you can read under it at night.</div>
+    <div class="crow" data-qn="87"><span class="qno">19</span>When the power failed, she switched on a <select class="gap" data-a="flashlight"><option value="">— choose —</option><option value="compass">compass</option><option value="blanket">blanket</option><option value="flashlight">flashlight</option><option value="mirror">mirror</option></select> from her bag to see in the dark.</div>
+    <div class="crow" data-qn="88"><span class="qno">20</span>The bridge is closed for <select class="gap" data-a="repair"><option value="">— choose —</option><option value="electricity">electricity</option><option value="solution">solution</option><option value="star">star</option><option value="repair">repair</option></select> until Friday.</div>
+    <div class="crow" data-qn="89"><span class="qno">21</span>A technician will <select class="gap" data-a="install"><option value="">— choose —</option><option value="employ">employ</option><option value="install">install</option><option value="invite">invite</option><option value="order">order</option></select> the new panels on the roof and connect the wires.</div>
+    <div class="crow" data-qn="90"><span class="qno">22</span>On a clear night you can count every <select class="gap" data-a="star"><option value="">— choose —</option><option value="solution">solution</option><option value="star">star</option><option value="repair">repair</option><option value="electricity">electricity</option></select> in the sky.</div>
   </div></div>
+<div class="ket"></div>
+<div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
+</section>
+<section class="phan" data-si="20" data-p="9">
+<div class="phead"><span class="pso">Phần 9/9 · EXTRA</span> · 🔎 Word Hunt · Round 2 · câu 23–27</div>
+
+<div class="cham"><div class="kick k-sky"><span class="dot"></span>🎮 Word Hunt · Round 2 · ở nhà</div>
+  <h2>Find it fast 🔎</h2>
+<div class="vi">Đọc nghĩa tiếng Anh — chạm thật nhanh từ đúng trong đoạn văn ⏱.</div>
+  <div class="dictBar"><span class="dictSo">Câu tiếp: 1/5</span><span class="dictDem"></span></div>
+  <div class="dictGhi">⭐ Tự chọn ở nhà (5 từ) — mỗi lần một nghĩa: chạm từ có nghĩa ấy trong đoạn văn. Xong cả 5 thì bấm 📤 Nộp bài. Chạm ĐÚNG DẠNG từ trong đoạn (có thể có -s, -ed…). Tap the word exactly as it appears in the passage.</div>
+  <div class="whCho"></div>
+  <div class="grid">
+    <div class="crow dictRow" data-qn="125" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">23</span></span>Find the word that means: <i class="whDich">full of light</i> <input class="gap" data-a="brighter" readonly></div>
+    <div class="crow dictRow" data-qn="126" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">24</span></span>Find the word that means: <i class="whDich">a small electric light that you can carry in your hand</i> <input class="gap" data-a="flashlight" readonly></div>
+    <div class="crow dictRow" data-qn="127" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">25</span></span>Find the word that means: <i class="whDich">a fix to something that is broken or damaged</i> <input class="gap" data-a="repair" readonly></div>
+    <div class="crow dictRow" data-qn="128" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">26</span></span>Find the word that means: <i class="whDich">to control or operate a business or company</i> <input class="gap" data-a="run" readonly></div>
+    <div class="crow dictRow" data-qn="129" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">27</span></span>Find the word that means: <i class="whDich">to put a machine or system in place so it can be used</i> <input class="gap" data-a="install" readonly></div>
+  </div>
+  <div class="whBao"></div>
+    <div class="whDoan" data-qn="125"><p><span class="wh">The</span> <span class="wh">IKEA</span> <span class="wh">Foundation</span> <span class="wh">gave</span> <span class="wh">money</span> <span class="wh">for</span> <span class="wh">the</span> <span class="wh">solar</span> <span class="wh">street</span> <span class="wh">lights,</span> <span class="wh">solar</span> <span class="wh">grids,</span> <span class="wh">and</span> <span class="wh">other</span> <span class="wh">materials.</span> <span class="wh">After</span> <span class="wh">the</span> <span class="wh">equipment</span> <span class="wh">arrived,</span> <span class="wh">engineers</span> <span class="wh">installed</span> <span class="wh">it.</span> <span class="wh">Then</span> <span class="wh">EWB</span> <span class="wh">and</span> <span class="wh">UNHCR</span> <span class="wh">taught</span> <span class="wh">camp</span> <span class="wh">residents</span> <span class="wh">how</span> <span class="wh">to</span> <span class="wh">be</span> <span class="wh">solar</span> <span class="wh">repair</span> <span class="wh">workers,</span> <span class="wh">leading</span> <span class="wh">to</span> <span class="wh">jobs.</span> <span class="wh">Finally,</span> <span class="wh">they</span> <span class="wh">offered</span> <span class="wh">educational</span> <span class="wh">programs</span> <span class="wh">to</span> <span class="wh">show</span> <span class="wh">residents</span> <span class="wh">how</span> <span class="wh">this</span> <span class="wh">technology</span> <span class="wh">worked</span> <span class="wh">and</span> <span class="wh">how</span> <span class="wh">to</span> <span class="wh">use</span> <span class="wh">it.</span> <span class="wh">(See</span> <span class="wh">Figure</span> <span class="wh">1.)</span> <span class="wh">Thanks</span> <span class="wh">to</span> <span class="wh">these</span> <span class="wh">organizations,</span> <span class="wh">Dollo</span> <span class="wh">Ado</span> <span class="wh">is</span> <span class="wh">much</span> <span class="wh">brighter</span> <span class="wh">at</span> <span class="wh">night.</span></p></div>
+    <div class="whDoan" data-qn="126"><p><span class="wh">When</span> <span class="wh">night</span> <span class="wh">arrives</span> <span class="wh">in</span> <span class="wh">Dollo</span> <span class="wh">Ado—</span> <span class="wh">a</span> <span class="wh">refugee</span> <span class="wh">camp</span> <span class="wh">in</span> <span class="wh">the</span> <span class="wh">East</span> <span class="wh">African</span> <span class="wh">country</span> <span class="wh">of</span> <span class="wh">Ethiopia—</span> <span class="wh">it</span> <span class="wh">is</span> <span class="wh">dark,</span> <span class="wh">really</span> <span class="wh">dark.</span> <span class="wh">Light</span> <span class="wh">comes</span> <span class="wh">from</span> <span class="wh">the</span> <span class="wh">stars,</span> <span class="wh">a</span> <span class="wh">wood</span> <span class="wh">fire,</span> <span class="wh">or</span> <span class="wh">sometimes</span> <span class="wh">a</span> <span class="wh">flashlight.</span> <span class="wh">The</span> <span class="wh">Ethiopian</span> <span class="wh">electricity</span> <span class="wh">system</span> <span class="wh">does</span> <span class="wh">not</span> <span class="wh">reach</span> <span class="wh">this</span> <span class="wh">camp.</span> <span class="wh">Living</span> <span class="wh">without</span> <span class="wh">electricity</span> <span class="wh">is</span> <span class="wh">difficult.</span> <span class="wh">It's</span> <span class="wh">difficult</span> <span class="wh">to</span> <span class="wh">keep</span> <span class="wh">food</span> <span class="wh">cold</span> <span class="wh">or</span> <span class="wh">run</span> <span class="wh">a</span> <span class="wh">medical</span> <span class="wh">clinic.</span> <span class="wh">It</span> <span class="wh">can</span> <span class="wh">also</span> <span class="wh">be</span> <span class="wh">dangerous</span> <span class="wh">to</span> <span class="wh">go</span> <span class="wh">out</span> <span class="wh">at</span> <span class="wh">night:</span> <span class="wh">There</span> <span class="wh">are</span> <span class="wh">poisonous</span> <span class="wh">snakes</span> <span class="wh">and</span> <span class="wh">spiders,</span> <span class="wh">and</span> <span class="wh">sometimes</span> <span class="wh">there</span> <span class="wh">is</span> <span class="wh">violence,</span> <span class="wh">often</span> <span class="wh">against</span> <span class="wh">women</span> <span class="wh">and</span> <span class="wh">children.</span></p></div>
+    <div class="whDoan" data-qn="127"><p><span class="wh">So</span> <span class="wh">the</span> <span class="wh">first</span> <span class="wh">thing</span> <span class="wh">needed</span> <span class="wh">was</span> <span class="wh">money.</span> <span class="wh">The</span> <span class="wh">IKEA</span> <span class="wh">Foundation</span> <span class="wh">gave</span> <span class="wh">money</span> <span class="wh">for</span> <span class="wh">the</span> <span class="wh">solar</span> <span class="wh">street</span> <span class="wh">lights,</span> <span class="wh">solar</span> <span class="wh">grids,</span> <span class="wh">and</span> <span class="wh">other</span> <span class="wh">materials.</span> <span class="wh">After</span> <span class="wh">the</span> <span class="wh">equipment</span> <span class="wh">arrived,</span> <span class="wh">engineers</span> <span class="wh">installed</span> <span class="wh">it.</span> <span class="wh">Then</span> <span class="wh">EWB</span> <span class="wh">and</span> <span class="wh">UNHCR</span> <span class="wh">taught</span> <span class="wh">camp</span> <span class="wh">residents</span> <span class="wh">how</span> <span class="wh">to</span> <span class="wh">be</span> <span class="wh">solar</span> <span class="wh">repair</span> <span class="wh">workers,</span> <span class="wh">leading</span> <span class="wh">to</span> <span class="wh">jobs.</span> <span class="wh">Finally,</span> <span class="wh">they</span> <span class="wh">offered</span> <span class="wh">educational</span> <span class="wh">programs</span> <span class="wh">to</span> <span class="wh">show</span> <span class="wh">residents</span> <span class="wh">how</span> <span class="wh">this</span> <span class="wh">technology</span> <span class="wh">worked</span> <span class="wh">and</span> <span class="wh">how</span> <span class="wh">to</span> <span class="wh">use</span> <span class="wh">it.</span> <span class="wh">(See</span> <span class="wh">Figure</span> <span class="wh">1.)</span> <span class="wh">Thanks</span> <span class="wh">to</span> <span class="wh">these</span> <span class="wh">organizations,</span> <span class="wh">Dollo</span> <span class="wh">Ado</span> <span class="wh">is</span> <span class="wh">much</span> <span class="wh">brighter</span> <span class="wh">at</span> <span class="wh">night.</span> <span class="wh">And</span> <span class="wh">hopefully</span> <span class="wh">this</span> <span class="wh">will</span> <span class="wh">lead</span> <span class="wh">to</span> <span class="wh">a</span> <span class="wh">brighter</span> <span class="wh">future</span> <span class="wh">for</span> <span class="wh">many</span> <span class="wh">of</span> <span class="wh">its</span> <span class="wh">residents.</span></p></div>
+    <div class="whDoan" data-qn="128"><p><span class="wh">Light</span> <span class="wh">comes</span> <span class="wh">from</span> <span class="wh">the</span> <span class="wh">stars,</span> <span class="wh">a</span> <span class="wh">wood</span> <span class="wh">fire,</span> <span class="wh">or</span> <span class="wh">sometimes</span> <span class="wh">a</span> <span class="wh">flashlight.</span> <span class="wh">The</span> <span class="wh">Ethiopian</span> <span class="wh">electricity</span> <span class="wh">system</span> <span class="wh">does</span> <span class="wh">not</span> <span class="wh">reach</span> <span class="wh">this</span> <span class="wh">camp.</span> <span class="wh">Living</span> <span class="wh">without</span> <span class="wh">electricity</span> <span class="wh">is</span> <span class="wh">difficult.</span> <span class="wh">It's</span> <span class="wh">difficult</span> <span class="wh">to</span> <span class="wh">keep</span> <span class="wh">food</span> <span class="wh">cold</span> <span class="wh">or</span> <span class="wh">run</span> <span class="wh">a</span> <span class="wh">medical</span> <span class="wh">clinic.</span> <span class="wh">It</span> <span class="wh">can</span> <span class="wh">also</span> <span class="wh">be</span> <span class="wh">dangerous</span> <span class="wh">to</span> <span class="wh">go</span> <span class="wh">out</span> <span class="wh">at</span> <span class="wh">night:</span> <span class="wh">There</span> <span class="wh">are</span> <span class="wh">poisonous</span> <span class="wh">snakes</span> <span class="wh">and</span> <span class="wh">spiders,</span> <span class="wh">and</span> <span class="wh">sometimes</span> <span class="wh">there</span> <span class="wh">is</span> <span class="wh">violence,</span> <span class="wh">often</span> <span class="wh">against</span> <span class="wh">women</span> <span class="wh">and</span> <span class="wh">children.</span> <span class="wh">These</span> <span class="wh">were</span> <span class="wh">problems</span> <span class="wh">that</span> <span class="wh">Engineers</span> <span class="wh">Without</span> <span class="wh">Borders</span> <span class="wh">(EWB)</span> <span class="wh">and</span> <span class="wh">the</span> <span class="wh">United</span> <span class="wh">Nations</span> <span class="wh">High</span> <span class="wh">Commissioner</span> <span class="wh">of</span> <span class="wh">Refugees</span> <span class="wh">(UNHCR)</span> <span class="wh">energy</span> <span class="wh">team</span> <span class="wh">hoped</span> <span class="wh">to</span> <span class="wh">help</span> <span class="wh">fix.</span></p></div>
+    <div class="whDoan" data-qn="129"><p><span class="wh">Living</span> <span class="wh">without</span> <span class="wh">electricity</span> <span class="wh">is</span> <span class="wh">difficult.</span> <span class="wh">It's</span> <span class="wh">difficult</span> <span class="wh">to</span> <span class="wh">keep</span> <span class="wh">food</span> <span class="wh">cold</span> <span class="wh">or</span> <span class="wh">run</span> <span class="wh">a</span> <span class="wh">medical</span> <span class="wh">clinic.</span> <span class="wh">It</span> <span class="wh">can</span> <span class="wh">also</span> <span class="wh">be</span> <span class="wh">dangerous</span> <span class="wh">to</span> <span class="wh">go</span> <span class="wh">out</span> <span class="wh">at</span> <span class="wh">night:</span> <span class="wh">There</span> <span class="wh">are</span> <span class="wh">poisonous</span> <span class="wh">snakes</span> <span class="wh">and</span> <span class="wh">spiders,</span> <span class="wh">and</span> <span class="wh">sometimes</span> <span class="wh">there</span> <span class="wh">is</span> <span class="wh">violence,</span> <span class="wh">often</span> <span class="wh">against</span> <span class="wh">women</span> <span class="wh">and</span> <span class="wh">children.</span> <span class="wh">These</span> <span class="wh">were</span> <span class="wh">problems</span> <span class="wh">that</span> <span class="wh">Engineers</span> <span class="wh">Without</span> <span class="wh">Borders</span> <span class="wh">(EWB)</span> <span class="wh">and</span> <span class="wh">the</span> <span class="wh">United</span> <span class="wh">Nations</span> <span class="wh">High</span> <span class="wh">Commissioner</span> <span class="wh">of</span> <span class="wh">Refugees</span> <span class="wh">(UNHCR)</span> <span class="wh">energy</span> <span class="wh">team</span> <span class="wh">hoped</span> <span class="wh">to</span> <span class="wh">help</span> <span class="wh">fix.</span> <span class="wh">Their</span> <span class="wh">solution</span> <span class="wh">was</span> <span class="wh">to</span> <span class="wh">install</span> <span class="wh">52</span> <span class="wh">small</span> <span class="wh">solar</span> <span class="wh">grids</span> <span class="wh">around</span> <span class="wh">the</span> <span class="wh">camp</span> <span class="wh">to</span> <span class="wh">provide</span> <span class="wh">the</span> <span class="wh">residents</span> <span class="wh">of</span> <span class="wh">Dollo</span> <span class="wh">Ado</span> <span class="wh">with</span> <span class="wh">electricity.</span></p></div></div>
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
 <section class="phan" id="btvn"><div class="phead">✍️ Bài về nhà</div><div class="kick k-amber"><span class="dot"></span>📚 Bài tập về nhà · Lesson 1</div>
   <h2>Trước buổi học sau…</h2>
 <div class="vi">Việc cần làm trước buổi sau — làm ở nhà. Nộp trước hạn: cộng điểm thi đua buổi sau; nộp trễ chỉ được một nửa điểm.</div>
-  <div class="btvnDs"><div class="btvnTieu">📚 Bắt buộc · Required</div><div class="btvnDong">🔁 Làm lại các câu em làm sai</div><div class="btvnDong">⭐ Làm phần Extra</div><div class="btvnDong">🎯 Bài riêng của em: 5 câu</div><div class="btvnTieu">Tự chọn · Optional</div><div class="btvnDong">📒 Ghi vào vở: từ vựng + kỹ năng (chép tay)</div><div class="btvnDong">🃏 Học từ vựng bài mới</div></div>
+  <div class="btvnDs"><div class="btvnTieu">📚 Bắt buộc · Required</div><div class="btvnDong">📖 Đọc lại bài · giữ ba câu «Use the text»</div><div class="btvnDong">🔁 Làm lại các câu em làm sai</div><div class="btvnDong">⭐ Làm phần Extra</div><div class="btvnDong">🎯 Bài riêng của em: 5 câu</div><div class="btvnTieu">Tự chọn · Optional</div><div class="btvnDong">📒 Ghi vào vở: từ vựng + kỹ năng (chép tay)</div><div class="btvnDong">🃏 Học từ vựng bài mới</div></div>
   <div class="sub">👋 Hẹn gặp em ở <span class="glow">Bài 2 — Describing a Process</span>! ✍️</div>
 </section>
 </main>

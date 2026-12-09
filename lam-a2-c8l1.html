@@ -1,5 +1,150 @@
 <!DOCTYPE html>
 <html lang="en"><head><script>/* ==VA-DUPHONGGH-05-12== ban du phong GitHub: tieng -> kho tieng-1/tieng-2 */(function(){var T1="https://xuancongspk4d-cmd.github.io/tieng-1/",T2="https://xuancongspk4d-cmd.github.io/tieng-2/";function map(u){try{if(!u||typeof u!=="string")return u;var x=new URL(u,location.href),k=null;if(x.hostname==="audio.thaycong.com")k=x.pathname.slice(1);else if(x.origin===location.origin&&/^\/audio\//i.test(x.pathname))k=x.pathname.slice(7);if(k===null)return u;var d=decodeURIComponent(k);if(/^(USA1|USA2|USOC|assess)/i.test(d.split("/").pop()))return u;if(d.indexOf("/")<0)return T1+k+x.search;if(d.indexOf("luyen-noi/")===0)return "https://audio.thaycong.com/"+k;return T2+k+x.search;}catch(e){return u;}}window.__duPhongTieng=map;function boc(P){var d=Object.getOwnPropertyDescriptor(P,"src");if(d&&d.set)Object.defineProperty(P,"src",{get:d.get,set:function(v){d.set.call(this,map(v));},configurable:true});}boc(HTMLMediaElement.prototype);boc(HTMLSourceElement.prototype);var sa=Element.prototype.setAttribute;Element.prototype.setAttribute=function(n,v){if((this instanceof HTMLMediaElement||this instanceof HTMLSourceElement)&&String(n).toLowerCase()==="src")v=map(v);return sa.call(this,n,v);};var A=window.Audio;if(A){var N=function(s){return arguments.length?new A(map(s)):new A();};N.prototype=A.prototype;window.Audio=N;}var f=window.fetch;if(f)window.fetch=function(i,o){try{if(typeof i==="string")i=map(i);else if(i instanceof URL)i=map(String(i));else if(typeof Request!=="undefined"&&i instanceof Request){var m=map(i.url);if(m!==i.url)i=new Request(m,i);}}catch(_){}return f.call(this,i,o);};var xo=XMLHttpRequest.prototype.open;XMLHttpRequest.prototype.open=function(m,u){arguments[1]=map(u);return xo.apply(this,arguments);};function quet(){try{var e=document.querySelectorAll("audio[src],source[src],video[src]");for(var i=0;i<e.length;i++){var s=e[i].getAttribute("src"),m=map(s);if(m!==s)sa.call(e[i],"src",m);}}catch(_){}}var n=0,t=setInterval(function(){quet();if(++n>40)clearInterval(t);},500);document.addEventListener("DOMContentLoaded",quet);})();</script><meta name="robots" content="noindex,nofollow"><meta charset="utf-8"><!--VA-LAMNHE-25-09 · trang làm bài nhẹ — SINH TỪ trang học bằng sinh_lam_nhe.py, đừng sửa tay-->
+<script id="VA-HANGCHONOP-09-12">
+/* ==VA-HANGCHONOP-09-12== · HÀNG CHỜ NỘP BÀI KHI SUPABASE / MẠNG HỎNG (thầy 09/12: «làm thêm lớp đó cho khi supabase hỏng»).
+   Bọc window.fetch, CHỈ nhìn POST tới /rest/v1/submissions (bài làm). Gửi hỏng vì MẠNG (fetch ném lỗi) hoặc MÁY CHỦ 5xx / 408 / 429
+   → cất nguyên yêu cầu vào localStorage['hangChoNop'] + báo em «bài đã giữ trên máy, sẽ tự gửi lại».
+   KHÔNG đổi kết quả trả về: mã nộp vẫn nhận đúng lỗi như cũ (vẫn hiện nút nộp lại, sổ lỗi VA-SOLOI vẫn ghi).
+   Tự gửi lại: 4 giây sau khi mở trang · khi có mạng lại (online) · khi quay lại tab · mỗi 60 giây khi còn bài chờ.
+   2xx → xoá khỏi hàng · 4xx (409 trùng, 400 hồ sơ không còn…) → bỏ (gửi lại cũng vô ích) · mạng/5xx → giữ, thử sau. Quá 7 ngày → bỏ.
+   Chống trùng: cùng nội dung (body) chỉ giữ một bản; em bấm nộp lại mà lần ấy vào được → xoá bản đang chờ trùng nội dung.
+   Không giữ: BOARD-… (tín hiệu trên lớp), GAME-…, phiếu bình chọn (poll) — gửi muộn vô nghĩa.
+   Chèn ở VÙNG NGOÀI gói, ngay sau <head>, TRƯỚC mọi lớp bọc fetch khác → thấy body cuối cùng; gửi lại bằng fetch gốc. Nguồn: va_hangchonop.py */
+(function () {
+  var W = window;
+  if (W.__hangChoNop) return; W.__hangChoNop = 1;
+  var goc = W.fetch;
+  if (typeof goc !== 'function') return;
+  var KHOA = 'hangChoNop', TOI_DA = 40, HAN = 7 * 864e5, CO_BAN = 300000;
+  function doc() {
+    try { var a = JSON.parse(W.localStorage.getItem(KHOA) || '[]'); return Array.isArray(a) ? a : []; } catch (_) { return []; }
+  }
+  function luu(a) {
+    try {
+      if (!a.length) W.localStorage.removeItem(KHOA);
+      else W.localStorage.setItem(KHOA, JSON.stringify(a));
+      return true;
+    } catch (_) { return false; }
+  }
+  function laNop(u, o) {
+    try {
+      if (typeof u !== 'string' || !o || typeof o.body !== 'string') return false;
+      if (String(o.method || '').toUpperCase() !== 'POST') return false;
+      return /\/rest\/v1\/submissions(\?|$)/.test(u);
+    } catch (_) { return false; }
+  }
+  function nenGiu(body) {
+    try {
+      var g = JSON.parse(body); if (!g || typeof g !== 'object' || Array.isArray(g)) return false;
+      var ls = String(g.lesson || '');
+      if (/^(BOARD|GAME)-/.test(ls)) return false;
+      var it = g.items;
+      if (Array.isArray(it) && it[0] && (it[0].q === 'poll' || it[0].q === 'here')) return false;
+      return true;
+    } catch (_) { return false; }
+  }
+  function layDau(o) {
+    var h = {}, src = o.headers;
+    try {
+      if (src && typeof src.forEach === 'function' && !Array.isArray(src)) src.forEach(function (v, k) { h[k] = v; });
+      else if (Array.isArray(src)) src.forEach(function (p) { h[p[0]] = p[1]; });
+      else if (src) for (var k in src) if (Object.prototype.hasOwnProperty.call(src, k)) h[k] = src[k];
+    } catch (_) {}
+    return h;
+  }
+  function loiTam(st) { return st >= 500 || st === 408 || st === 429; }
+  var hop = null, hen = 0;
+  function bao(chu, mau) {
+    try {
+      var D = W.document; if (!D || !D.body) return;
+      if (!hop) {
+        hop = D.createElement('div'); hop.id = 'hangChoNopBao';
+        hop.style.cssText = 'position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:2147482000;max-width:92vw;'
+          + 'box-sizing:border-box;padding:12px 16px;border-radius:12px;font:600 15px/1.4 system-ui,sans-serif;'
+          + 'box-shadow:0 6px 24px rgba(0,0,0,.35);text-align:center;';
+        D.body.appendChild(hop);
+      }
+      hop.style.background = mau || '#7a4b00'; hop.style.color = '#fff'; hop.textContent = chu; hop.style.display = 'block';
+      clearTimeout(hen); hen = setTimeout(function () { if (hop) hop.style.display = 'none'; }, 9000);
+    } catch (_) {}
+  }
+  function giu(u, o) {
+    var a = doc(), b = o.body;
+    if (b.length > CO_BAN) return false;
+    for (var i = 0; i < a.length; i++) if (a[i].b === b) return true;
+    a.push({ luc: Date.now(), u: u, h: layDau(o), b: b, n: 0 });
+    while (a.length > TOI_DA) a.shift();
+    return luu(a);
+  }
+  function boTrung(b) {
+    var a = doc(), c = a.filter(function (x) { return x.b !== b; });
+    if (c.length !== a.length) luu(c);
+  }
+  var dangGui = false;
+  function guiLai() {
+    if (dangGui) return;
+    var a = doc(); if (!a.length) return;
+    var bay = Date.now();
+    a = a.filter(function (x) { return x && x.u && typeof x.b === 'string' && bay - (x.luc || 0) < HAN; });
+    luu(a);
+    var x = null;
+    for (var i = 0; i < a.length; i++) if (!a[i].dang || bay - a[i].dang > 30000) { x = a[i]; break; }
+    if (!x) return;
+    x.dang = bay; luu(a);
+    dangGui = true;
+    var xong = function (bo) {
+      dangGui = false;
+      var c = doc(), con = [];
+      for (var j = 0; j < c.length; j++) {
+        if (c[j].b === x.b) { if (!bo) { c[j].dang = 0; c[j].n = (c[j].n || 0) + 1; con.push(c[j]); } }
+        else con.push(c[j]);
+      }
+      luu(con);
+      if (bo === 'ok') {
+        if (!con.length) bao('✅ Đã gửi xong bài đang chờ lên máy chủ.', '#1f6b3a');
+        setTimeout(guiLai, 300);
+      }
+    };
+    try {
+      goc.call(W, x.u, { method: 'POST', headers: x.h, body: x.b }).then(function (r) {
+        var st = (r && r.status) || 0;
+        if (r && r.ok) xong('ok');
+        else if (st && !loiTam(st)) xong('bo');
+        else xong(false);
+      }, function () { xong(false); });
+    } catch (_) { xong(false); }
+  }
+  W.fetch = function (u, o) {
+    var nop = laNop(u, o);
+    var p = goc.apply(this, arguments);
+    if (!nop) return p;
+    var b = o.body;
+    return p.then(function (r) {
+      try {
+        if (r && r.ok) boTrung(b);
+        else if (r && loiTam(r.status) && nenGiu(b) && giu(u, o))
+          bao('📶 Máy chủ đang trục trặc — bài của em đã được GIỮ TRÊN MÁY và sẽ tự gửi lại. Đừng xoá dữ liệu trình duyệt nhé.');
+      } catch (_) {}
+      return r;
+    }, function (e) {
+      try {
+        if (nenGiu(b) && giu(u, o))
+          bao('📶 Mạng đang trục trặc — bài của em đã được GIỮ TRÊN MÁY và sẽ tự gửi lại khi có mạng.');
+      } catch (_) {}
+      throw e;
+    });
+  };
+  W.fetch.__daBocHangCho = 1;
+  W.__hangChoNopXem = function () { return doc(); };
+  W.__hangChoNopGui = guiLai;
+  try {
+    setTimeout(guiLai, 4000);
+    setInterval(function () { if (doc().length) guiLai(); }, 60000);
+    W.addEventListener('online', function () { setTimeout(guiLai, 1500); });
+    W.document.addEventListener('visibilitychange', function () { if (!W.document.hidden) setTimeout(guiLai, 1000); });
+  } catch (_) {}
+})();
+</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>A2 LS Ch8 L1 · Farming of the Future · làm bài</title>
 <style>
@@ -63,68 +208,25 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <h1>A2 LS Ch8 L1 · Farming of the Future</h1>
 <div class="vi">Trang này dùng khi trang học trên máy không mở được. Số câu giống hệt trang học. Làm xong phần nào bấm «📤 Nộp phần này» — biết điểm ngay.</div>
 <div id="vao"></div>
-<section class="phan" data-si="8" data-p="1">
+<section class="phan" data-si="7" data-p="1">
 <div class="phead"><span class="pso">Phần 1/7</span> · ✍ Skill check · the main idea · câu 1–3</div>
 <details class="hoc"><summary>📘 Học trước khi làm · Today&#x27;s plan</summary><div class="kick k-sky"><span class="dot"></span>Lesson 1 · Listening</div>
   <h2>Today’s plan · 60 minutes</h2>
   <div class="vi">Năm chặng của buổi hôm nay.</div>
   <div class="road">
-    <div class="stop here">
-      <div class="ic">🔬</div>
-      <div class="lb">Warm-up</div>
-      <div class="n">The scientist · 6&nbsp;min</div>
-    </div>
-    <div class="stop">
-      <div class="ic">🗂</div>
-      <div class="lb">Vocab</div>
-      <div class="n">Key words · 9&nbsp;min</div>
-    </div>
-    <div class="stop">
-      <div class="ic">🔍</div>
-      <div class="lb">Skill</div>
-      <div class="n">Main idea · 12&nbsp;min</div>
-    </div>
-    <div class="stop">
-      <div class="ic">🎧</div>
-      <div class="lb">Listen</div>
-      <div class="n">Two projects · 23&nbsp;min</div>
-    </div>
-    <div class="stop">
-      <div class="ic">🗣</div>
-      <div class="lb">Speak</div>
-      <div class="n">Explain it · 10&nbsp;min</div>
-    </div>
-  </div></details><details class="hoc"><summary>📘 Học trước khi làm · 🔬 Warm-up · the scientist</summary><div class="kick k-coral"><span class="dot"></span>Before you listen · 🔬 think, then tell the class</div>
-  <h2>Look at the plant 🔬</h2>
-  <div class="sub">Look at the photo. Think for 30 seconds, then share a <b>guess</b>.</div>
-  <div class="vi">Nhìn cây trong ảnh. Nhìn ảnh, nghĩ 30 giây rồi chia sẻ một dự đoán.</div>
-  <div class="note">📝 Keywords only · not graded</div>
-  <div class="grid">
-    <div class="grid">
-      <div class="card"><div class="sub">1 · What is the woman <b>looking at</b>?</div><div class="vi">Người phụ nữ đang nhìn gì?</div></div>
-      <div class="card"><div class="sub">2 · What is she <b>using</b>?</div><div class="vi">Cô ấy đang dùng gì?</div></div>
-      <div class="card"><div class="sub">3 · What might she want to <b>find out</b>?</div><div class="vi">Cô ấy có thể muốn tìm hiểu điều gì?</div></div>
-      <div class="note">💬 <b>She is looking at…</b> · <b>She is using…</b> · <b>Maybe she wants to know…</b> <i>— a plant · a leaf · look closely</i></div>
-    </div>
-    <div class="card"></div>
-  </div></details><details class="hoc"><summary>📘 Học trước khi làm · Skill · Inferring the main idea</summary><div class="kick"><span class="dot"></span>Listening skill · what to listen for</div>
-  <h2>When the main idea is <span class="glow">not stated</span> 🔍</h2>
-  <div class="sub">Main ideas can be stated <b>directly</b> or <b>indirectly</b>. If it is indirect, listen for two clues.</div>
-  <div class="vi">Ý chính có khi nói thẳng, có khi phải tự suy ra. Khi phải suy ra thì nghe hai manh mối dưới đây.</div>
-  <div class="grid">
-    <div class="neoO">
-      <div>1 · Repeated words</div>
-      <div>“In agroecology, it is important to share <b>information</b> so <b>farmers</b> can use that <b>information</b> to make the best choices. <b>Farmers</b> need to <b>plan</b> which foods grow best. Careful <b>planning</b> produces a better crop.”</div>
-    </div>
-    <div class="neoO">
-      <div>2 · Stressed words</div>
-      <div>A speaker says a key word <b>stronger</b>, <b>longer</b> and <b>more clearly</b> than the words around it. That stress is a clue.</div>
-    </div>
-  </div>
+    <div class="stop here"><div class="ic">📊</div><div class="lb">Start</div><div class="n">Poll · 5 min</div></div>
+    <div class="stop"><div class="ic">🗂</div><div class="lb">Words</div><div class="n">6 min</div></div>
+    <div class="stop"><div class="ic">💡</div><div class="lb">Skill</div><div class="n">Main idea · 6 min</div></div>
+    <div class="stop"><div class="ic">🎧</div><div class="lb">Listen</div><div class="n">Two projects · 27 min</div></div>
+    <div class="stop"><div class="ic">✍</div><div class="lb">Use it</div><div class="n">8 min</div></div>
+    <div class="stop"><div class="ic">🏁</div><div class="lb">Wrap-up</div><div class="n">5 min</div></div>
+  </div></details><details class="hoc"><summary>📘 Học trước khi làm · Skill · Inferring the main idea</summary><div class="kick"><span class="dot"></span>Listening skill · the main idea</div>
+  <h2>Inferring the main idea 💡</h2>
+  <div class="vi">Có người nói thẳng ý chính, có người không — em tự suy ra.</div>
+  <div class="grid"><div class="card"><div class="sub">Some speakers say the main idea directly. Others don’t — you infer it from:</div></div><div class="card"><div class="sub"><b>1</b> repeated words · <b>2</b> stressed words · <b>3</b> the examples they give.</div></div></div>
   <div>
     <audio controls preload="none" src="audio/USA2_OC_SB_aud_SAG_CH8_01.mp3"></audio>
     <span class="lbl">hear the stress</span>
-    <span class="pill amber neoO">💡 Put the clues together → <b>Farmers need information to plan what they will grow.</b></span>
   </div></details>
 <div class="cham"><div class="kick k-sky"><span class="dot"></span>Game · two clues</div>
   <h2>Finding an idea that is not stated 🔍</h2>
@@ -138,48 +240,83 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
 <section class="phan" data-si="9" data-p="2">
-<div class="phead"><span class="pso">Phần 2/7</span> · 🎧 Listen · two projects · câu 4–9</div>
+<div class="phead"><span class="pso">Phần 2/7</span> · 🎧 Listen 1 · Brazil · câu 4–6</div>
 
 <div class="cham"><div class="rws-body">
     <div class="rws-left">
-      <div class="rhead">Audio · a panel discussion</div>
+      <div class="rhead">Audio · two projects</div>
       <div class="lws-player" data-anca="VA-ANCABAI-26-11">
         <audio controls preload="none" src="audio/USA2_OC_SB_aud_SAG_CH8_02a_cham.mp3"></audio>
-        <div><div>Play the discussion</div><div class="lbl">host · Marcos Barrios · Joan Smith</div></div>
+        <div><div>Play the whole talk</div><div class="lbl">host · Marcos Barrios · Joan Smith</div></div>
       </div>
       <div class="lws-player">
-        <audio controls preload="none" src="audio/USA2_OC_SB_aud_SAG_CH8_02a_cham.mp3#t=0,167.98"></audio>
-        <div><div>Questions 4–9 · the part you need</div><div class="lbl">0:00 – 2:48 · not the whole recording</div></div>
+        <audio controls preload="none" src="audio/USA2_OC_SB_aud_SAG_CH8_02a_cham.mp3#t=0,105"></audio>
+        <div><div>Questions 4–6 · the part you need</div><div class="lbl">0:00 – 1:45</div></div>
       </div>
       <div class="lws-player">
       </div>
-      <div class="card"></div>
       <div class="rtext">
-        <p class="rp" data-p="1"><span class="pn">💡</span><span><span class="rs">Section 1: Marcos Barrios talks about a project in Brazil.</span> <span class="rs">Section 2: Joan Smith talks about strawberries in Santa Cruz, California.</span></span></p>
+        <p class="rp" data-p="1"><span class="pn">💡</span><span><span class="rs">Section 1: Marcos Barrios · Brazil.</span></span></p>
       </div>
     </div>
     <div class="rws-right">
-      <div class="rhead">Questions 4–9</div>
+      <div class="rhead">Questions 4–6</div>
       <div class="rqs">
         <div class="qgroup">
-          <div class="qhead">Questions 4–6 · Section 1: Brazil</div>
-          <span class="qrule">Gaps: write <b>ONE WORD AND/OR A NUMBER</b> · A–C: choose the correct letter, <b>A</b>, <b>B</b> or <b>C</b></span>
-          <div class="qitem" data-qn="51" id="rq51" data-loi="8" data-loi-tay="1" data-cum="8:Back in 2012, our government in Brazil decided we needed to improve the quality of life for our people." data-cum-t="29.71-38.87"><div class="qline"><span class="qno">4</span>In <input class="gap" data-a="2012" placeholder="year">, Brazil’s government decided that people’s lives needed to improve.</div></div>
-          <div class="qitem" data-qn="18" id="rq6" data-loi="10" data-loi-tay="1" data-cum="10:This plan to improve our lives and our lands began by a group of rural women who fought for better life conditions for our rural populations." data-cum-t="48.6-60.65"><div class="qt"><span class="qno">5</span>Who began the plan to improve lives and lands in Brazil?</div>
+          <div class="qhead">Question 4 · Write ONE WORD OR A NUMBER</div>
+<div class="qitem" data-qn="51" id="rq51" data-loi="8" data-loi-tay="1" data-cum="8:Back in 2012, our government in Brazil decided we needed to improve the quality of life for our people." data-cum-t="29.71-38.87"><div class="qline"><span class="qno">4</span>In <input class="gap" data-a="2012" placeholder="year">, Brazil’s government decided that people’s lives needed to improve.</div></div>
+        </div>
+        <div class="qgroup">
+          <div class="qhead">Question 5 · Choose A, B or C</div>
+<div class="qitem" data-qn="18" id="rq6" data-loi="10" data-loi-tay="1" data-cum="10:This plan to improve our lives and our lands began by a group of rural women who fought for better life conditions for our rural populations." data-cum-t="48.6-60.65"><div class="qt"><span class="qno">5</span>Who began the plan to improve lives and lands in Brazil?</div>
             <div class="qopt" data-q="tf6">A · a group of local scientists</div>
             <div class="qopt" data-q="tf6">B · large food companies</div>
             <div class="qopt" data-q="tf6" data-ok="">C · a group of rural women</div></div>
-          <div class="qitem" data-qn="52" id="rq52" data-loi="12" data-loi-tay="1" data-cum="12:We understood that in order to improve their life conditions, we needed to change the way we were farming—by using only natural resources." data-cum-t="66.58-77.24"><div class="qline"><span class="qno">6</span>Farmers changed the way they farm by using only natural <input class="gap" data-a="resources" placeholder="word">.</div></div>
         </div>
         <div class="qgroup">
-          <div class="qhead">Questions 7–9 · Section 2: Santa Cruz</div>
-          <span class="qrule">Gaps: write <b>ONE WORD AND/OR A NUMBER</b> · A–C: choose the correct letter, <b>A</b>, <b>B</b> or <b>C</b></span>
-          <div class="qitem" data-qn="53" id="rq53" data-loi="20" data-loi-tay="1" data-cum="20:Over 30 years ago, a farmer and a scientist decided to partner to improve how we were growing strawberries." data-cum-t="125.49-135.04"><div class="qline"><span class="qno">7</span>The strawberry project started over <input class="gap" data-a="30|thirty" placeholder="number"> years ago.</div></div>
-          <div class="qitem" data-qn="21" id="rq9" data-loi="21" data-loi-tay="1" data-cum="21:Before this partnership, there was a lot of soil erosion and people were not buying as many strawberries because they didn’t want the chemicals in their bodies." data-cum-t="135.36-147.2"><div class="qt"><span class="qno">8</span>Before the project, why were people buying fewer strawberries?</div>
+          <div class="qhead">Question 6 · Write ONE WORD</div>
+<div class="qitem" data-qn="52" id="rq52" data-loi="12" data-loi-tay="1" data-cum="12:We understood that in order to improve their life conditions, we needed to change the way we were farming—by using only natural resources." data-cum-t="66.58-77.24"><div class="qline"><span class="qno">6</span>Farmers changed the way they farm by using only natural <input class="gap" data-a="resources" placeholder="word">.</div></div>
+        </div>
+      </div>
+    </div>
+  </div></div>
+<div class="ket"></div>
+<div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
+</section>
+<section class="phan" data-si="10" data-p="3">
+<div class="phead"><span class="pso">Phần 3/7</span> · 🎧 Listen 2 · Santa Cruz · câu 7–9</div>
+
+<div class="cham"><div class="rws-body">
+    <div class="rws-left">
+      <div class="rhead">Audio · two projects</div>
+      <div class="lws-player" data-anca="VA-ANCABAI-26-11">
+        <audio controls preload="none" src="audio/USA2_OC_SB_aud_SAG_CH8_02a_cham.mp3"></audio>
+        <div><div>Play the whole talk</div><div class="lbl">host · Marcos Barrios · Joan Smith</div></div>
+      </div>
+      <div class="lws-player">
+        <audio controls preload="none" src="audio/USA2_OC_SB_aud_SAG_CH8_02a_cham.mp3#t=105,199"></audio>
+        <div><div>Questions 7–9 · the part you need</div><div class="lbl">1:45 – 3:19</div></div>
+      </div>
+      <div class="lws-player">
+      </div>
+      <div class="rtext">
+        <p class="rp" data-p="1"><span class="pn">💡</span><span><span class="rs">Section 2: Joan Smith · Santa Cruz.</span></span></p>
+      </div>
+    </div>
+    <div class="rws-right">
+      <div class="rhead">Questions 7–9</div>
+      <div class="rqs">
+        <div class="qgroup">
+          <div class="qhead">Question 7 · Write ONE WORD OR A NUMBER</div>
+<div class="qitem" data-qn="53" id="rq53" data-loi="20" data-loi-tay="1" data-cum="20:Over 30 years ago, a farmer and a scientist decided to partner to improve how we were growing strawberries." data-cum-t="125.49-135.04"><div class="qline"><span class="qno">7</span>The strawberry project started over <input class="gap" data-a="30|thirty" placeholder="number"> years ago.</div></div>
+        </div>
+        <div class="qgroup">
+          <div class="qhead">Questions 8–9 · Choose A, B or C</div>
+<div class="qitem" data-qn="21" id="rq9" data-loi="21" data-loi-tay="1" data-cum="21:Before this partnership, there was a lot of soil erosion and people were not buying as many strawberries because they didn’t want the chemicals in their bodies." data-cum-t="135.36-147.2"><div class="qt"><span class="qno">8</span>Before the project, why were people buying fewer strawberries?</div>
             <div class="qopt" data-q="tf9">A · They thought the fruit cost too much money.</div>
             <div class="qopt" data-q="tf9" data-ok="">B · They did not want chemicals in their bodies.</div>
             <div class="qopt" data-q="tf9">C · They thought the strawberries were too small.</div></div>
-          <div class="qitem" data-qn="22" id="rq10" data-loi="23" data-loi-tay="1" data-cum="23:Through their work, a plan was created that actually produced more strawberries that were of better quality." data-cum-t="159.16-167.98"><div class="qt"><span class="qno">9</span>What was the result of the new plan?</div>
+<div class="qitem" data-qn="22" id="rq10" data-loi="23" data-loi-tay="1" data-cum="23:Through their work, a plan was created that actually produced more strawberries that were of better quality." data-cum-t="159.16-167.98"><div class="qt"><span class="qno">9</span>What was the result of the new plan?</div>
             <div class="qopt" data-q="tf10" data-ok="">A · more strawberries of better quality</div>
             <div class="qopt" data-q="tf10">B · fewer but much bigger strawberries</div>
             <div class="qopt" data-q="tf10">C · the same number of cheaper strawberries</div></div>
@@ -190,24 +327,8 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
-<section class="phan" data-si="10" data-p="3">
-<div class="phead"><span class="pso">Phần 3/7</span> · ✅ Which project? · câu 10–13</div>
-
-<div class="cham"><div class="kick k-green"><span class="dot"></span>Game · Brazil, or Santa Cruz?</div>
-  <h2>Which project does it describe? ✅</h2>
-  <div class="sub">Questions 10–13 · Choose <b>A</b> or <b>B</b> · <b>A</b> = the <b>Brazil</b> project · <b>B</b> = the <b>Santa Cruz</b> project</div>
-  <div class="vi">Câu nói về dự án Brazil thì chọn A, dự án Santa Cruz thì chọn B. 🔑 chấm điểm.</div>
-  <div class="grid">
-    <div class="qitem card" data-qn="26" data-loi="24" data-loi-tay="1" data-cum="24:They also learned a lot about the bugs and insects in the soil, and how they could help in the growing." data-cum-t="154.85-163.40"><div class="qt"><span class="qno">10</span>They learned about the bugs and insects in the soil.</div><div class="qopt" data-q="tf14">A · Brazil</div><div class="qopt" data-q="tf14" data-ok="">B · Santa Cruz</div></div>
-    <div class="qitem card" data-qn="23" data-loi="11" data-loi-tay="1" data-cum="11:These populations depend on farming and food production." data-cum-t="56.41-60.84"><div class="qt"><span class="qno">11</span>The rural people in this project depend on farming and food production.</div><div class="qopt" data-q="tf11" data-ok="">A · Brazil</div><div class="qopt" data-q="tf11">B · Santa Cruz</div></div>
-    <div class="qitem card" data-qn="24" data-loi="25" data-loi-tay="1" data-cum="25:It has been a very successful partnership and is used as a model in other countries." data-cum-t="163.59-170.32"><div class="qt"><span class="qno">12</span>Other countries now use the project as a model.</div><div class="qopt" data-q="tf12">A · Brazil</div><div class="qopt" data-q="tf12" data-ok="">B · Santa Cruz</div></div>
-    <div class="qitem card" data-qn="25" data-loi="15" data-loi-tay="1" data-cum="15:Rural farmers worked with scientists, and it took several months, but they were able to make strong recommendations as to what and how we can do better." data-cum-t="85.97-96.73"><div class="qt"><span class="qno">13</span>After several months, they made strong recommendations.</div><div class="qopt" data-q="tf13" data-ok="">A · Brazil</div><div class="qopt" data-q="tf13">B · Santa Cruz</div></div>
-  </div></div>
-<div class="ket"></div>
-<div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
-</section>
 <section class="phan" data-si="11" data-p="4">
-<div class="phead"><span class="pso">Phần 4/7</span> · 🔍 Directly or indirectly? · câu 14–16</div>
+<div class="phead"><span class="pso">Phần 4/7</span> · 🔍 Directly or indirectly? · câu 10–12</div>
 
 <div class="cham"><div class="rws-body">
     <div class="rws-left">
@@ -227,21 +348,21 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
       </div>
     </div>
     <div class="rws-right">
-      <div class="rhead">Questions 14–16</div>
+      <div class="rhead">Questions 10–12</div>
       <div class="rqs">
         <div class="qgroup">
-          <div class="qhead">Questions 14–16 · Multiple choice</div>
+          <div class="qhead">Questions 10–12 · Multiple choice</div>
           <span class="qrule">Choose the correct letter, <b>A</b>, <b>B</b> or <b>C</b></span>
           <div class="qvi-vi">👉 Nghe từng đoạn rồi quyết định ý chính được nói thẳng hay phải suy ra.</div>
-          <div class="qitem" data-qn="29" id="rq17" data-loi="19,20" data-loi-tay="1" data-cum="19:Today, I am going to show you how a farmer and a scientist worked together to improve how strawberries are grown|20:a farmer and a scientist decided to partner" data-cum-t="103.71-124.24"><div class="qt"><span class="qno">14</span><b>Excerpt 1</b> · how is the main idea stated?</div>
+          <div class="qitem" data-qn="29" id="rq17" data-loi="19,20" data-loi-tay="1" data-cum="19:Today, I am going to show you how a farmer and a scientist worked together to improve how strawberries are grown|20:a farmer and a scientist decided to partner" data-cum-t="103.71-124.24"><div class="qt"><span class="qno">10</span><b>Excerpt 1</b> · how is the main idea stated?</div>
             <div class="qopt" data-q="e1" data-ok="">A · directly — she says it at the start</div>
             <div class="qopt" data-q="e1">B · indirectly — you have to work it out</div>
             <div class="qopt" data-q="e1">C · she never gives a main idea</div></div>
-          <div class="qitem" data-qn="30" id="rq18" data-loi="12,13,14" data-loi-tay="1" data-cum="12:using only natural resources|13:We needed to better plan|14:When you only use natural resources, careful planning" data-cum-t="61.25-85.46"><div class="qt"><span class="qno">15</span><b>Excerpt 2</b> · how is the main idea stated?</div>
+          <div class="qitem" data-qn="30" id="rq18" data-loi="12,13,14" data-loi-tay="1" data-cum="12:using only natural resources|13:We needed to better plan|14:When you only use natural resources, careful planning" data-cum-t="61.25-85.46"><div class="qt"><span class="qno">11</span><b>Excerpt 2</b> · how is the main idea stated?</div>
             <div class="qopt" data-q="e2">A · directly — he says it at the start</div>
             <div class="qopt" data-q="e2" data-ok="">B · indirectly — from the repeated words</div>
             <div class="qopt" data-q="e2">C · directly — he says it at the very end</div></div>
-          <div class="qitem" data-qn="31" id="rq19" data-loi="10,11,12" data-loi-tay="1" data-cum="10:better life conditions for our rural populations|11:These populations depend on farming|12:we needed to change the way we were farming—by" data-cum-t="44.71-71.06"><div class="qt"><span class="qno">16</span>What is the <b>main idea</b> of excerpt 2?</div>
+          <div class="qitem" data-qn="31" id="rq19" data-loi="10,11,12" data-loi-tay="1" data-cum="10:better life conditions for our rural populations|11:These populations depend on farming|12:we needed to change the way we were farming—by" data-cum-t="44.71-71.06"><div class="qt"><span class="qno">12</span>What is the <b>main idea</b> of excerpt 2?</div>
             <div class="qopt" data-q="e3">A · Brazil grows more strawberries than other countries.</div>
             <div class="qopt" data-q="e3">B · Rural women in Brazil want to become scientists.</div>
             <div class="qopt" data-q="e3" data-ok="">C · Life in rural Brazil needed a new way of farming.</div></div>
@@ -252,118 +373,47 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
-<section class="phan" data-si="20" data-p="5" id="extra">
-<div class="phead"><span class="pso">Phần 5/7 · EXTRA</span> · ✍ Vocabulary B · fill the gap · câu 22–27</div>
-<details class="hoc"><summary>📘 Học trước khi làm · Mẫu câu · cụm nói sẵn</summary><div>
-    <div data-buoc-toi="13">1 · model</div>
-    <div data-buoc-toi="14">2 · prepare</div>
-    <div data-buoc-toi="15">3 · explain</div>
-    <div data-buoc-toi="16">4 · feedback</div>
-  </div>
-  <div class="vaNoiNv"><div class="sub">🎯 Explain the Brazil or Santa Cruz farming project in three sentences: who, what and why.</div><div class="vi">🎯 Chọn dự án nông nghiệp Brazil hoặc Santa Cruz; nói ba câu: ai làm, làm gì, vì sao quan trọng.</div></div>
-  <h2>How to explain a project 🗣</h2>
-  <div class="sub vaNoiDan">Listen to the Santa Cruz model; notice who, what and why. Next, choose one project from the talk.</div>
-  <div class="vi">Nghe mẫu Santa Cruz, chú ý ai làm, làm gì, vì sao; rồi chọn một dự án trong bài nghe.</div>
-  <div class="card">
-    <div>“In Santa Cruz, a <b>farmer</b> and a <b>scientist</b> worked together. They wanted to <b>improve</b> how strawberries are grown and to <b>protect</b> the soil. It worked — and now other countries use it as a <b>model</b>.”</div>
-  </div>
-  <div class="grid">
-    <div>
-      <div>1 · Who?</div>
-      <div>a farmer and a scientist</div></div>
-    <div>
-      <div>2 · Did what?</div>
-      <div>improve · protect</div></div>
-    <div>
-      <div>3 · Why it matters</div>
-      <div>a model for other countries</div></div>
-  </div></details><details class="hoc"><summary>📘 Học trước khi làm · Chuẩn bị ý của em</summary><div>
-    <div data-buoc-toi="13">1 · model ✓</div>
-    <div data-buoc-toi="14">2 · prepare · 3 min</div>
-    <div data-buoc-toi="15">3 · explain</div>
-    <div data-buoc-toi="16">4 · feedback</div>
-  </div>
-  <div class="vaNoiNv"><div class="sub">🎯 Explain the Brazil or Santa Cruz farming project in three sentences: who, what and why.</div><div class="vi">🎯 Chọn dự án nông nghiệp Brazil hoặc Santa Cruz; nói ba câu: ai làm, làm gì, vì sao quan trọng.</div></div>
-  <h2>Choose one project, fill three boxes 🗣</h2>
-  <div class="sub vaNoiDan">Choose Brazil or Santa Cruz; use three minutes to note who, what and why. Then practise three sentences.</div>
-  <div class="vi">Chọn Brazil hoặc Santa Cruz; ghi ai làm, làm gì, vì sao trong 3 phút; rồi tự tập ba câu.</div>
-  <div class="note">📝 Notes for discussion · not graded</div>
-  <div class="grid">
-    <div>
-      <div>1 · Who?</div>
-      </div>
-    <div>
-      <div>2 · Did what?</div>
-      </div>
-    <div>
-      <div>3 · Why it matters</div>
-      </div>
-  </div></details><details class="hoc"><summary>📘 Học trước khi làm · 🗣 Explain it · we listen</summary><div>
-    <div data-buoc-toi="13">1 · model ✓</div>
-    <div data-buoc-toi="14">2 · prepare ✓</div>
-    <div data-buoc-toi="15">3 · explain</div>
-    <div data-buoc-toi="16">4 · feedback</div>
-  </div>
-  <div class="vaNoiNv"><div class="sub">🎯 Explain the Brazil or Santa Cruz farming project in three sentences: who, what and why.</div><div class="vi">🎯 Chọn dự án nông nghiệp Brazil hoặc Santa Cruz; nói ba câu: ai làm, làm gì, vì sao quan trọng.</div></div>
-  <h2>Explain your chosen farming project 🗣</h2>
-  <div class="sub vaNoiDan">Practise alone; stress important words. Then 2–3 students speak; everyone else notes key words for feedback.</div>
-  <div class="vi">Tự tập và nhấn từ quan trọng; rồi 2–3 em nói. Các em khác ghi từ khóa để nhận xét.</div>
-  <div class="note">📝 Notes for discussion · not graded</div>
-  <div class="grid">
-    <div>
-      <div>👂 Key words I heard</div>
-      </div>
-  </div></details><details class="hoc"><summary>📘 Học trước khi làm · Nghe bạn &amp; nhận xét</summary><div>
-    <div data-buoc-toi="13">1 · model ✓</div>
-    <div data-buoc-toi="14">2 · prepare ✓</div>
-    <div data-buoc-toi="15">3 · explain ✓</div>
-    <div data-buoc-toi="16">4 · feedback</div>
-  </div>
-  <div class="vaNoiNv"><div class="sub">🎯 Explain the Brazil or Santa Cruz farming project in three sentences: who, what and why.</div><div class="vi">🎯 Chọn dự án nông nghiệp Brazil hoặc Santa Cruz; nói ba câu: ai làm, làm gì, vì sao quan trọng.</div></div>
-  <h2>How did we do? 🤔</h2>
-  <div class="sub vaNoiDan">Think about all three questions for 30 seconds; then answer the teacher’s chosen question out loud and give one reason.</div>
-  <div class="vi">Nghĩ cả ba câu hỏi trong 30 giây; thầy chọn một câu và gọi 2–3 em trả lời ngắn.</div>
-  <div class="note">📝 Notes for discussion · not graded</div>
-  <div class="grid">
-    <div class="card"><div class="big">1 · Did the speaker give all <b>three</b> parts?</div></div>
-    <div class="card"><div class="big">2 · Which words did the speaker <b>stress</b>?</div></div>
-    <div class="card"><div class="big">3 · Back to Predict — was your guess right?</div></div>
-  </div>
-  <div class="bigq">💬 <b>The three parts were clear</b>, <b>and next time</b> the speaker can stress the key words a little more.</div></details>
-<div class="cham"><div class="kick k-green"><span class="dot"></span>✍ Vocabulary · complete the sentences</div>
-  <h2>Which word fits? 🌾</h2>
-  <div class="sub">Chọn từ đúng cho mỗi câu. Bốn lựa chọn <b>cùng từ loại</b>, chỉ một từ hợp nghĩa.</div>
-  <div class="grid">
-    <div class="crow" data-qn="86"><span class="qno">22</span>Be <select class="gap" data-a="careful"><option value="">— choose —</option><option value="rural">rural</option><option value="careful">careful</option><option value="typical">typical</option><option value="empty">empty</option></select> with the seedlings; they break easily.</div>
-    <div class="crow" data-qn="87"><span class="qno">23</span>Clean water and good schools raise the <select class="gap" data-a="quality of life"><option value="">— choose —</option><option value="environment">environment</option><option value="temperature">temperature</option><option value="quality of life">quality of life</option><option value="behavior">behavior</option></select> in the village.</div>
-    <div class="crow" data-qn="88"><span class="qno">24</span>Many young people leave <select class="gap" data-a="rural"><option value="">— choose —</option><option value="careful">careful</option><option value="typical">typical</option><option value="empty">empty</option><option value="rural">rural</option></select> areas to work in the city.</div>
-    <div class="crow" data-qn="89"><span class="qno">25</span>New seeds can <select class="gap" data-a="improve"><option value="">— choose —</option><option value="improve">improve</option><option value="remove">remove</option><option value="control">control</option><option value="provide">provide</option></select> the harvest by a third.</div>
-    <div class="crow" data-qn="90"><span class="qno">26</span>Workers <select class="gap" data-a="remove"><option value="">— choose —</option><option value="improve">improve</option><option value="remove">remove</option><option value="invent">invent</option><option value="provide">provide</option></select> the weeds by hand every morning.</div>
-    <div class="crow" data-qn="91"><span class="qno">27</span>Working <select class="gap" data-a="conditions"><option value="">— choose —</option><option value="fields">fields</option><option value="machines">machines</option><option value="conditions">conditions</option><option value="chemicals">chemicals</option></select> on the farm are better than ten years ago.</div>
-  </div></div>
-<div class="ket"></div>
-<div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
-</section>
-<section class="phan" data-si="21" data-p="6">
-<div class="phead"><span class="pso">Phần 6/7 · EXTRA</span> · 🎧 Dictation · Round 1 · câu 17–21</div>
-
+<section class="phan" data-si="17" data-p="5" id="extra">
+<div class="phead"><span class="pso">Phần 5/7 · EXTRA</span> · 🎧 Dictation · Round 1 · câu 13–17</div>
+<details class="hoc"><summary>📘 Học trước khi làm · ✍ Use what you heard</summary><div class="kick k-amber"><span class="dot"></span>✍ Use what you heard · not graded</div>
+  <h2>Two projects 🌱</h2>
+  <div class="vi">Dùng ghi chú của em. Nghĩ 1 phút rồi nói khi thầy gọi — em khá nói thêm câu ⭐.</div>
+  <div class="sub"><b>Complete the frame.</b> Think for 1 minute. Say it when your teacher calls on you.</div>
+  <div class="note"><div class="big">The Brazil project helped ___.</div><div class="big">The Santa Cruz project ___.</div><div class="sub">⭐ I think farmers and scientists should work together because ___.</div></div>
+  <div class="sub goiY">💡 Use your notes from Listen 1 and Listen 2.</div></details>
 <div class="cham"><div class="kick k-sky"><span class="dot"></span>🎮 End-of-lesson game · Dictation</div><div class="vgHang"></div>
   <h2>Listen twice and fill the gap 🎧</h2>
 <div class="vi">Nghe câu 2 lần, rồi điền 1 từ còn thiếu trước khi hết giờ ⏱. Không phân biệt chữ hoa, chữ thường.</div>
   <div class="dictBar"><span class="dictSo">Next: 1/5</span><span class="dictDem"></span></div>
-  <div class="dictGhi">📌 Bắt buộc ở nhà (5 câu · 1 từ) — Bấm ▶ ×2 để nghe lại thoải mái, không giới hạn thời gian.</div>
+  <div class="dictGhi">📌 Bắt buộc ở nhà (5 câu · 1 từ) — Bấm ▶ ở từng câu để nghe lại thoải mái, không giới hạn thời gian.</div>
   <div class="grid">
-    <div class="crow dictRow" data-qn="120" data-dt-a="29.71" data-dt-b="38.87" data-tu="29.87:30.13,30.20:30.46,30.63:31.70,32.37:32.54,32.61:33.02,33.09:33.20,33.24:33.87,34.35:34.93,35.00:35.11,35.17:35.63,35.72:35.83,35.89:36.39,36.46:36.54,36.63:37.04,37.09:37.20,37.26:37.65,37.74:37.85,37.91:38.07,38.13:38.54"><span class="dictDau"><span class="qno">17</span></span>Back in 2012, our government in Brazil decided we needed to improve the <input class="gap" data-a="quality" placeholder="1 word"> of life for our people.</div>
-    <div class="crow dictRow" data-qn="121" data-dt-a="39.47" data-dt-b="48.07" data-tu="39.63:39.76,39.87:40.26,40.33:40.59,40.65:40.76,40.80:41.26,41.33:42.07,42.13:42.39,42.48:42.70,42.76:43.76,43.89:44.20,44.54:44.80,44.87:45.43,45.48:45.59,45.65:46.09,46.17:46.59,46.65:46.76,46.80:46.98,47.02:47.15,47.20:47.74"><span class="dictDau"><span class="qno">18</span></span>We also needed to <input class="gap" data-a="remove" placeholder="1 word"> chemicals from food production and help protect the precious land we have in Brazil.</div>
-    <div class="crow dictRow" data-qn="122" data-dt-a="61.32" data-dt-b="66.13" data-tu="61.48:61.70,61.74:62.57,62.83:63.43,63.52:63.74,63.83:64.39,64.46:64.65,64.76:65.00,65.07:65.80"><span class="dictDau"><span class="qno">19</span></span>These populations <input class="gap" data-a="depend" placeholder="1 word"> on farming and food production.</div>
-    <div class="crow dictRow" data-qn="123" data-dt-a="85.12" data-dt-b="92.89" data-tu="85.28:85.41,85.48:85.57,85.63:85.89,86.00:86.22,86.28:86.87,86.96:87.78,88.35:88.83,88.91:89.46,89.52:89.76,90.09:90.59,90.65:90.76,90.83:90.93,91.02:91.30,91.39:91.54,91.63:92.57"><span class="dictDau"><span class="qno">20</span></span>When you only use natural resources, <input class="gap" data-a="careful" placeholder="1 word"> planning and studying of the earth is necessary.</div>
-    <div class="crow dictRow" data-qn="124" data-dt-a="107.75" data-dt-b="111.17" data-tu="107.91:108.17,108.33:108.67,109.09:109.22,109.30:109.50,109.59:109.72,109.78:109.87,109.96:110.20,110.26:110.39,110.43:110.85"><span class="dictDau"><span class="qno">21</span></span>Dr. Smith, can you tell us about your <input class="gap" data-a="project" placeholder="1 word">?</div>
+    <div class="crow dictRow" data-qn="120" data-dt-a="39.33" data-dt-b="41.96"><span class="dictDau"><span class="qno">13</span><audio controls preload="none" src="audio/USA2_OC_SB_aud_SAG_CH8_02a_cham.mp3#t=39.33,41.96"></audio></span>We also needed to <input class="gap" data-a="remove" placeholder="1 word"> chemicals from food production and help protect the precious land we have in Brazil.</div>
+    <div class="crow dictRow" data-qn="121" data-dt-a="107.61" data-dt-b="111.55"><span class="dictDau"><span class="qno">14</span><audio controls preload="none" src="audio/USA2_OC_SB_aud_SAG_CH8_02a_cham.mp3#t=107.61,111.55"></audio></span>Dr. Smith, can you tell us about your <input class="gap" data-a="project" placeholder="1 word">?</div>
+    <div class="crow dictRow" data-qn="122" data-dt-a="2.40" data-dt-b="5.24"><span class="dictDau"><span class="qno">15</span><audio controls preload="none" src="audio/USA2_OC_SB_aud_SAG_CH8_02a_cham.mp3#t=2.40,5.24"></audio></span>Today, we have two <input class="gap" data-a="speakers" placeholder="1 word"> with us.</div>
+    <div class="crow dictRow" data-qn="123" data-dt-a="24.09" data-dt-b="27.33"><span class="dictDau"><span class="qno">16</span><audio controls preload="none" src="audio/USA2_OC_SB_aud_SAG_CH8_02a_cham.mp3#t=24.09,27.33"></audio></span>Can you tell us about what’s <input class="gap" data-a="happening" placeholder="1 word"> in Brazil?</div>
+    <div class="crow dictRow" data-qn="124" data-dt-a="77.50" data-dt-b="84.33"><span class="dictDau"><span class="qno">17</span><audio controls preload="none" src="audio/USA2_OC_SB_aud_SAG_CH8_02a_cham.mp3#t=77.50,84.33"></audio></span>We needed to better plan what we would grow and how we could help these <input class="gap" data-a="crops" placeholder="1 word"> grow.</div>
   </div></div>
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
-<section class="phan" data-si="22" data-p="7">
-<div class="phead"><span class="pso">Phần 7/7 · EXTRA</span> · 🎧 Dictation · Round 2 · câu 28–32</div>
+<section class="phan" data-si="18" data-p="6">
+<div class="phead"><span class="pso">Phần 6/7 · EXTRA</span> · ✅ Which project? · câu 18–21</div>
+
+<div class="cham"><div class="kick k-green"><span class="dot"></span>Game · Brazil, or Santa Cruz?</div>
+  <h2>Which project does it describe? ✅</h2>
+  <div class="sub">Questions 18–21 · Choose <b>A</b> or <b>B</b> · <b>A</b> = the <b>Brazil</b> project · <b>B</b> = the <b>Santa Cruz</b> project</div>
+  <div class="vi">Câu nói về dự án Brazil thì chọn A, dự án Santa Cruz thì chọn B. 🔑 chấm điểm.</div>
+  <div class="grid">
+    <div class="qitem card" data-qn="26" data-loi="24" data-loi-tay="1" data-cum="24:They also learned a lot about the bugs and insects in the soil, and how they could help in the growing." data-cum-t="154.85-163.40"><div class="qt"><span class="qno">18</span>They learned about the bugs and insects in the soil.</div><div class="qopt" data-q="tf14">A · Brazil</div><div class="qopt" data-q="tf14" data-ok="">B · Santa Cruz</div></div>
+    <div class="qitem card" data-qn="23" data-loi="11" data-loi-tay="1" data-cum="11:These populations depend on farming and food production." data-cum-t="56.41-60.84"><div class="qt"><span class="qno">19</span>The rural people in this project depend on farming and food production.</div><div class="qopt" data-q="tf11" data-ok="">A · Brazil</div><div class="qopt" data-q="tf11">B · Santa Cruz</div></div>
+    <div class="qitem card" data-qn="24" data-loi="25" data-loi-tay="1" data-cum="25:It has been a very successful partnership and is used as a model in other countries." data-cum-t="163.59-170.32"><div class="qt"><span class="qno">20</span>Other countries now use the project as a model.</div><div class="qopt" data-q="tf12">A · Brazil</div><div class="qopt" data-q="tf12" data-ok="">B · Santa Cruz</div></div>
+    <div class="qitem card" data-qn="25" data-loi="15" data-loi-tay="1" data-cum="15:Rural farmers worked with scientists, and it took several months, but they were able to make strong recommendations as to what and how we can do better." data-cum-t="85.97-96.73"><div class="qt"><span class="qno">21</span>After several months, they made strong recommendations.</div><div class="qopt" data-q="tf13" data-ok="">A · Brazil</div><div class="qopt" data-q="tf13">B · Santa Cruz</div></div>
+  </div></div>
+<div class="ket"></div>
+<div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
+</section>
+<section class="phan" data-si="19" data-p="7">
+<div class="phead"><span class="pso">Phần 7/7 · EXTRA</span> · 🎧 Dictation · Round 2 · câu 22–25</div>
 
 <div class="cham"><div class="kick k-sky"><span class="dot"></span>🎮 End-of-lesson game · Dictation</div><div class="vgHang"></div>
   <h2>Listen twice and fill the gap 🎧</h2>
@@ -371,18 +421,17 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
   <div class="dictBar"><span class="dictSo">Next: 1/5</span><span class="dictDem"></span></div>
   <div class="dictGhi">⭐ Tự chọn ở nhà (5 câu) — Thử thách thêm để luyện nghe, không giới hạn thời gian.</div>
   <div class="grid">
-    <div class="crow dictRow" data-qn="125" data-dt-a="2.53" data-dt-b="5.33" data-tu="2.70:3.02,3.24:3.35,3.39:3.72,3.80:3.93,4.09:4.54,4.59:4.74,4.80:5.00"><span class="dictDau"><span class="qno">28</span></span>Today, we have two <input class="gap" data-a="speakers" placeholder="1 word"> with us.</div>
-    <div class="crow dictRow" data-qn="126" data-dt-a="24.23" data-dt-b="27.52" data-tu="24.39:24.50,24.54:24.63,24.70:24.85,24.91:25.00,25.09:25.67,25.74:26.11,26.20:26.63,26.67:26.78,26.83:27.20"><span class="dictDau"><span class="qno">29</span></span>Can you tell us about what’s <input class="gap" data-a="happening" placeholder="1 word"> in Brazil?</div>
-    <div class="crow dictRow" data-qn="127" data-dt-a="77.64" data-dt-b="84.46" data-tu="77.80:77.91,77.96:78.24,78.30:78.41,78.48:78.76,78.83:79.28,79.80:80.04,80.13:80.26,80.30:80.48,80.57:81.04,81.39:81.80,81.91:82.17,82.24:82.35,82.39:82.54,82.61:82.85,82.91:83.13,83.22:83.63,83.72:84.13"><span class="dictDau"><span class="qno">30</span></span>We needed to better plan what we would grow and how we could help these <input class="gap" data-a="crops" placeholder="1 word"> grow.</div>
-    <div class="crow dictRow" data-qn="128" data-dt-a="125.49" data-dt-b="135.04" data-tu="125.65:126.02,126.63:126.80,126.87:127.15,127.22:127.54,128.09:128.24,128.33:128.89,129.02:129.28,129.35:129.41,129.48:130.26,130.33:130.96,131.02:131.11,131.17:131.96,132.04:132.17,132.24:132.74,132.78:133.02,133.07:133.17,133.22:133.37,133.43:133.85,133.93:134.72"><span class="dictDau"><span class="qno">31</span></span>Over 30 years ago, a farmer and a scientist decided to partner to <input class="gap" data-a="improve" placeholder="1 word"> how we were growing strawberries.</div>
-    <div class="crow dictRow" data-qn="129" data-dt-a="159.16" data-dt-b="167.98" data-tu="159.33:159.61,159.67:159.85,159.89:160.26,160.65:160.72,160.80:161.28,161.35:161.59,161.65:162.30,162.39:162.70,162.87:163.41,163.50:164.20,164.46:164.85,164.93:165.83,165.89:166.09,166.15:166.37,166.46:166.59,166.65:166.96,167.02:167.65"><span class="dictDau"><span class="qno">32</span></span>Through their work, a plan was created that actually <input class="gap" data-a="produced" placeholder="1 word"> more strawberries that were of better quality.</div>
+    <div class="crow dictRow" data-qn="125" data-dt-a="21.13" data-dt-b="23.94"><span class="dictDau"><span class="qno">22</span><audio controls preload="none" src="audio/USA2_OC_SB_aud_SAG_CH8_02a_cham.mp3#t=21.13,23.94"></audio></span>Mr. Barrios, will you <input class="gap" data-a="begin" placeholder="1 word">?</div>
+    <div class="crow dictRow" data-qn="126" data-dt-a="5.53" data-dt-b="11.68"><span class="dictDau"><span class="qno">23</span><audio controls preload="none" src="audio/USA2_OC_SB_aud_SAG_CH8_02a_cham.mp3#t=5.53,11.68"></audio></span>Marcos Barrios from Brazil and Joan Smith from Santa Cruz, <input class="gap" data-a="California" placeholder="1 word">.</div>
+    <div class="crow dictRow" data-qn="127" data-dt-a="188.11" data-dt-b="198.22"><span class="dictDau"><span class="qno">24</span><audio controls preload="none" src="audio/USA2_OC_SB_aud_SAG_CH8_02a_cham.mp3#t=188.11,198.22"></audio></span>We can see through these projects how scientists and farmers by working and planning together can produce food that is healthy and <input class="gap" data-a="delicious" placeholder="1 word">!</div>
+    <div class="crow dictRow" data-qn="128" data-dt-a="11.33" data-dt-b="19.92"><span class="dictDau"><span class="qno">25</span><audio controls preload="none" src="audio/USA2_OC_SB_aud_SAG_CH8_02a_cham.mp3#t=11.33,19.92"></audio></span>Both of these scientists are also farmers, and they are working on very interesting projects that involve <input class="gap" data-a="careful" placeholder="1 word"> planning in farming.</div>
   </div></div>
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
 <section class="phan" id="btvn"><div class="phead">✍️ Bài về nhà</div><div class="kick k-amber"><span class="dot"></span>📚 Bài tập về nhà · Lesson 1</div>
   <h2>Bài tập về nhà 📚</h2>
-<div class="btvnDs"><div class="btvnTieu">📚 Bắt buộc · Required</div><div class="btvnDong">🔁 Làm lại các câu em làm sai</div><div class="btvnDong">⭐ Làm phần Extra</div><div class="btvnDong">🎯 Bài riêng của em: 5 câu</div><div class="btvnTieu">Tự chọn · Optional</div><div class="btvnDong">📒 Ghi vào vở: từ vựng + kỹ năng (chép tay)</div><div class="btvnDong">🃏 Học từ vựng bài mới</div></div>
+<div class="btvnDs"><div class="btvnTieu">📚 Bắt buộc · Required</div><div class="btvnDong">🎧 Dictation Round 1 (5 câu, cuối bài) · 🗣 nói to hai câu của em</div><div class="btvnDong">🔁 Làm lại các câu em làm sai</div><div class="btvnDong">⭐ Làm phần Extra</div><div class="btvnDong">🎯 Bài riêng của em: 5 câu</div><div class="btvnTieu">Tự chọn · Optional</div><div class="btvnDong">📒 Ghi vào vở: từ vựng + kỹ năng (chép tay)</div><div class="btvnDong">🃏 Học từ vựng bài mới</div></div>
 </section>
 </main>
 <div id="tong">Chưa nộp phần nào</div>

@@ -1,5 +1,150 @@
 <!DOCTYPE html>
 <html lang="en"><head><script>/* ==VA-DUPHONGGH-05-12== ban du phong GitHub: tieng -> kho tieng-1/tieng-2 */(function(){var T1="https://xuancongspk4d-cmd.github.io/tieng-1/",T2="https://xuancongspk4d-cmd.github.io/tieng-2/";function map(u){try{if(!u||typeof u!=="string")return u;var x=new URL(u,location.href),k=null;if(x.hostname==="audio.thaycong.com")k=x.pathname.slice(1);else if(x.origin===location.origin&&/^\/audio\//i.test(x.pathname))k=x.pathname.slice(7);if(k===null)return u;var d=decodeURIComponent(k);if(/^(USA1|USA2|USOC|assess)/i.test(d.split("/").pop()))return u;if(d.indexOf("/")<0)return T1+k+x.search;if(d.indexOf("luyen-noi/")===0)return "https://audio.thaycong.com/"+k;return T2+k+x.search;}catch(e){return u;}}window.__duPhongTieng=map;function boc(P){var d=Object.getOwnPropertyDescriptor(P,"src");if(d&&d.set)Object.defineProperty(P,"src",{get:d.get,set:function(v){d.set.call(this,map(v));},configurable:true});}boc(HTMLMediaElement.prototype);boc(HTMLSourceElement.prototype);var sa=Element.prototype.setAttribute;Element.prototype.setAttribute=function(n,v){if((this instanceof HTMLMediaElement||this instanceof HTMLSourceElement)&&String(n).toLowerCase()==="src")v=map(v);return sa.call(this,n,v);};var A=window.Audio;if(A){var N=function(s){return arguments.length?new A(map(s)):new A();};N.prototype=A.prototype;window.Audio=N;}var f=window.fetch;if(f)window.fetch=function(i,o){try{if(typeof i==="string")i=map(i);else if(i instanceof URL)i=map(String(i));else if(typeof Request!=="undefined"&&i instanceof Request){var m=map(i.url);if(m!==i.url)i=new Request(m,i);}}catch(_){}return f.call(this,i,o);};var xo=XMLHttpRequest.prototype.open;XMLHttpRequest.prototype.open=function(m,u){arguments[1]=map(u);return xo.apply(this,arguments);};function quet(){try{var e=document.querySelectorAll("audio[src],source[src],video[src]");for(var i=0;i<e.length;i++){var s=e[i].getAttribute("src"),m=map(s);if(m!==s)sa.call(e[i],"src",m);}}catch(_){}}var n=0,t=setInterval(function(){quet();if(++n>40)clearInterval(t);},500);document.addEventListener("DOMContentLoaded",quet);})();</script><meta name="robots" content="noindex,nofollow"><meta charset="utf-8"><!--VA-LAMNHE-25-09 · trang làm bài nhẹ — SINH TỪ trang học bằng sinh_lam_nhe.py, đừng sửa tay-->
+<script id="VA-HANGCHONOP-09-12">
+/* ==VA-HANGCHONOP-09-12== · HÀNG CHỜ NỘP BÀI KHI SUPABASE / MẠNG HỎNG (thầy 09/12: «làm thêm lớp đó cho khi supabase hỏng»).
+   Bọc window.fetch, CHỈ nhìn POST tới /rest/v1/submissions (bài làm). Gửi hỏng vì MẠNG (fetch ném lỗi) hoặc MÁY CHỦ 5xx / 408 / 429
+   → cất nguyên yêu cầu vào localStorage['hangChoNop'] + báo em «bài đã giữ trên máy, sẽ tự gửi lại».
+   KHÔNG đổi kết quả trả về: mã nộp vẫn nhận đúng lỗi như cũ (vẫn hiện nút nộp lại, sổ lỗi VA-SOLOI vẫn ghi).
+   Tự gửi lại: 4 giây sau khi mở trang · khi có mạng lại (online) · khi quay lại tab · mỗi 60 giây khi còn bài chờ.
+   2xx → xoá khỏi hàng · 4xx (409 trùng, 400 hồ sơ không còn…) → bỏ (gửi lại cũng vô ích) · mạng/5xx → giữ, thử sau. Quá 7 ngày → bỏ.
+   Chống trùng: cùng nội dung (body) chỉ giữ một bản; em bấm nộp lại mà lần ấy vào được → xoá bản đang chờ trùng nội dung.
+   Không giữ: BOARD-… (tín hiệu trên lớp), GAME-…, phiếu bình chọn (poll) — gửi muộn vô nghĩa.
+   Chèn ở VÙNG NGOÀI gói, ngay sau <head>, TRƯỚC mọi lớp bọc fetch khác → thấy body cuối cùng; gửi lại bằng fetch gốc. Nguồn: va_hangchonop.py */
+(function () {
+  var W = window;
+  if (W.__hangChoNop) return; W.__hangChoNop = 1;
+  var goc = W.fetch;
+  if (typeof goc !== 'function') return;
+  var KHOA = 'hangChoNop', TOI_DA = 40, HAN = 7 * 864e5, CO_BAN = 300000;
+  function doc() {
+    try { var a = JSON.parse(W.localStorage.getItem(KHOA) || '[]'); return Array.isArray(a) ? a : []; } catch (_) { return []; }
+  }
+  function luu(a) {
+    try {
+      if (!a.length) W.localStorage.removeItem(KHOA);
+      else W.localStorage.setItem(KHOA, JSON.stringify(a));
+      return true;
+    } catch (_) { return false; }
+  }
+  function laNop(u, o) {
+    try {
+      if (typeof u !== 'string' || !o || typeof o.body !== 'string') return false;
+      if (String(o.method || '').toUpperCase() !== 'POST') return false;
+      return /\/rest\/v1\/submissions(\?|$)/.test(u);
+    } catch (_) { return false; }
+  }
+  function nenGiu(body) {
+    try {
+      var g = JSON.parse(body); if (!g || typeof g !== 'object' || Array.isArray(g)) return false;
+      var ls = String(g.lesson || '');
+      if (/^(BOARD|GAME)-/.test(ls)) return false;
+      var it = g.items;
+      if (Array.isArray(it) && it[0] && (it[0].q === 'poll' || it[0].q === 'here')) return false;
+      return true;
+    } catch (_) { return false; }
+  }
+  function layDau(o) {
+    var h = {}, src = o.headers;
+    try {
+      if (src && typeof src.forEach === 'function' && !Array.isArray(src)) src.forEach(function (v, k) { h[k] = v; });
+      else if (Array.isArray(src)) src.forEach(function (p) { h[p[0]] = p[1]; });
+      else if (src) for (var k in src) if (Object.prototype.hasOwnProperty.call(src, k)) h[k] = src[k];
+    } catch (_) {}
+    return h;
+  }
+  function loiTam(st) { return st >= 500 || st === 408 || st === 429; }
+  var hop = null, hen = 0;
+  function bao(chu, mau) {
+    try {
+      var D = W.document; if (!D || !D.body) return;
+      if (!hop) {
+        hop = D.createElement('div'); hop.id = 'hangChoNopBao';
+        hop.style.cssText = 'position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:2147482000;max-width:92vw;'
+          + 'box-sizing:border-box;padding:12px 16px;border-radius:12px;font:600 15px/1.4 system-ui,sans-serif;'
+          + 'box-shadow:0 6px 24px rgba(0,0,0,.35);text-align:center;';
+        D.body.appendChild(hop);
+      }
+      hop.style.background = mau || '#7a4b00'; hop.style.color = '#fff'; hop.textContent = chu; hop.style.display = 'block';
+      clearTimeout(hen); hen = setTimeout(function () { if (hop) hop.style.display = 'none'; }, 9000);
+    } catch (_) {}
+  }
+  function giu(u, o) {
+    var a = doc(), b = o.body;
+    if (b.length > CO_BAN) return false;
+    for (var i = 0; i < a.length; i++) if (a[i].b === b) return true;
+    a.push({ luc: Date.now(), u: u, h: layDau(o), b: b, n: 0 });
+    while (a.length > TOI_DA) a.shift();
+    return luu(a);
+  }
+  function boTrung(b) {
+    var a = doc(), c = a.filter(function (x) { return x.b !== b; });
+    if (c.length !== a.length) luu(c);
+  }
+  var dangGui = false;
+  function guiLai() {
+    if (dangGui) return;
+    var a = doc(); if (!a.length) return;
+    var bay = Date.now();
+    a = a.filter(function (x) { return x && x.u && typeof x.b === 'string' && bay - (x.luc || 0) < HAN; });
+    luu(a);
+    var x = null;
+    for (var i = 0; i < a.length; i++) if (!a[i].dang || bay - a[i].dang > 30000) { x = a[i]; break; }
+    if (!x) return;
+    x.dang = bay; luu(a);
+    dangGui = true;
+    var xong = function (bo) {
+      dangGui = false;
+      var c = doc(), con = [];
+      for (var j = 0; j < c.length; j++) {
+        if (c[j].b === x.b) { if (!bo) { c[j].dang = 0; c[j].n = (c[j].n || 0) + 1; con.push(c[j]); } }
+        else con.push(c[j]);
+      }
+      luu(con);
+      if (bo === 'ok') {
+        if (!con.length) bao('✅ Đã gửi xong bài đang chờ lên máy chủ.', '#1f6b3a');
+        setTimeout(guiLai, 300);
+      }
+    };
+    try {
+      goc.call(W, x.u, { method: 'POST', headers: x.h, body: x.b }).then(function (r) {
+        var st = (r && r.status) || 0;
+        if (r && r.ok) xong('ok');
+        else if (st && !loiTam(st)) xong('bo');
+        else xong(false);
+      }, function () { xong(false); });
+    } catch (_) { xong(false); }
+  }
+  W.fetch = function (u, o) {
+    var nop = laNop(u, o);
+    var p = goc.apply(this, arguments);
+    if (!nop) return p;
+    var b = o.body;
+    return p.then(function (r) {
+      try {
+        if (r && r.ok) boTrung(b);
+        else if (r && loiTam(r.status) && nenGiu(b) && giu(u, o))
+          bao('📶 Máy chủ đang trục trặc — bài của em đã được GIỮ TRÊN MÁY và sẽ tự gửi lại. Đừng xoá dữ liệu trình duyệt nhé.');
+      } catch (_) {}
+      return r;
+    }, function (e) {
+      try {
+        if (nenGiu(b) && giu(u, o))
+          bao('📶 Mạng đang trục trặc — bài của em đã được GIỮ TRÊN MÁY và sẽ tự gửi lại khi có mạng.');
+      } catch (_) {}
+      throw e;
+    });
+  };
+  W.fetch.__daBocHangCho = 1;
+  W.__hangChoNopXem = function () { return doc(); };
+  W.__hangChoNopGui = guiLai;
+  try {
+    setTimeout(guiLai, 4000);
+    setInterval(function () { if (doc().length) guiLai(); }, 60000);
+    W.addEventListener('online', function () { setTimeout(guiLai, 1500); });
+    W.document.addEventListener('visibilitychange', function () { if (!W.document.hidden) setTimeout(guiLai, 1000); });
+  } catch (_) {}
+})();
+</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>A2 RW Ch5 L1 · Buildings with a Story 🏗 · làm bài</title>
 <style>
@@ -63,41 +208,12 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <h1>A2 RW Ch5 L1 · Buildings with a Story 🏗</h1>
 <div class="vi">Trang này dùng khi trang học trên máy không mở được. Số câu giống hệt trang học. Làm xong phần nào bấm «📤 Nộp phần này» — biết điểm ngay.</div>
 <div id="vao"></div>
-<section class="phan" data-si="9" data-p="1">
-<div class="phead"><span class="pso">Phần 1/7</span> · Try it · Read the visuals · câu 1</div>
-<details class="hoc"><summary>📘 Học trước khi làm · Three big questions</summary><div class="kick k-lav"><span class="dot"></span>This chapter — civil engineering</div>
-  <h2>Three big questions</h2>
-<div class="vi">Ba câu này là đích của cả chương — hôm nay trả lời câu 🏙.</div>
-  <div class="grid">
-    <div class="bigq">🏙 What is <b>Landmark 81</b>, and what can its visuals tell us?</div>
-    <div class="bigq">🎭 Who was <b>Jørn Utzon</b>, and what was his connection to the Sydney Opera House?</div>
-    <div class="bigq">🏜 How did engineers build the <b>Burj Khalifa</b> in the desert heat?</div>
-  </div>
-  <div class="sub">You will <b>read</b> about engineering marvels… and <b>describe</b> a visual using spatial order. ✍️</div></details><details class="hoc"><summary>📘 Học trước khi làm · Skill · Understanding visuals</summary><div class="kick"><span class="dot"></span>Reading skill</div>
-  <h2>Understanding visuals 📊</h2>
-<div class="vi">Kỹ năng hôm nay: đọc bảng, biểu đồ và sơ đồ.</div>
-  <div class="sub"><b>Visuals</b> are things like diagrams, timelines, and maps. They all have the <b>same purpose</b>: to help you understand the text better.</div>
-  <div>
-    <div class="card">
-      <div class="big">📷 picture / photograph</div>
-      <div class="sub">Shows a person, place, or thing from the text — usually with a <b>caption</b> (a short explanation) below it.</div>
-    </div>
-    <div class="card">
-      <div class="big">🗼 diagram</div>
-      <div class="sub">A photo or drawing that shows the <b>parts</b> of something, or how it works. Labels give extra information.</div>
-    </div>
-    <div class="card">
-      <div class="big">➡️ flowchart <span>(process diagram)</span></div>
-      <div class="sub">Shows the <b>steps in a process</b>, in order — often with arrows.</div>
-    </div>
-    <div class="card">
-      <div class="big">📅 timeline</div>
-      <div class="sub">A line with <b>dates and events</b>, and possibly short descriptions.</div>
-    </div>
-  </div>
-  <div class="card">
-    <div class="sub">🗂 <b>Vocabulary note:</b> <i>floor</i> = <b>one level of a building</b> (not the ground you walk on). In the article, "the 69th floor" means level 69 of the tower.</div>
-  </div></details>
+<section class="phan" data-si="7" data-p="1">
+<div class="phead"><span class="pso">Phần 1/8</span> · Try it · Read the visuals · câu 1</div>
+<details class="hoc"><summary>📘 Học trước khi làm · Skill · Understanding visuals</summary><div class="kick"><span class="dot"></span>Reading skill</div>
+  <h2>Understanding visuals 🖼</h2>
+  <div class="vi">Hình cho thêm thông tin. Trước khi đọc, xem ảnh, hình, lưu đồ. Rồi hỏi: hình cho biết gì mà chữ không nói?</div>
+  <div class="grid"><div class="card"><div class="sub"><b>Visuals</b> give extra information.</div></div><div class="card"><div class="sub">Before you read, look at the photos, figures and flowcharts.</div></div><div class="card"><div class="sub">Then check: what does the visual show that the text does not?</div></div></div></details>
 <div class="cham"><div class="kick k-sky"><span class="dot"></span>⚡ Try it · read the questions first!</div>
   <h2>Two visuals — find the information 🔎</h2>
 <div class="vi">Thử ngay: hai hình — tìm thông tin trong đó.</div>
@@ -163,47 +279,8 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
-<section class="phan" data-si="10" data-p="2">
-<div class="phead"><span class="pso">Phần 2/7</span> · Try it · Read the flowchart · câu 2</div>
-
-<div class="cham"><div class="kick k-sky"><span class="dot"></span>⚡ Try it · follow the numbers</div>
-  <h2>Figure 2 — the steps of building a skyscraper 🏗</h2>
-<div class="vi">Thử tiếp với sơ đồ các bước xây dựng.</div>
-  <div>
-      <div class="card">
-        <div>
-          <div>
-            <div><div>1. Plan and design</div><div>the architects draw the tower</div></div>
-            <div><div>2. Permission</div><div>the city checks and approves the plan</div></div>
-            <div><div>3. Foundation work</div><div>workers dig deep and build the base</div></div>
-            <div><div>4. Centre and floors</div><div>the building rises, one level at a time</div></div>
-            <div><div>5. Glass walls</div><div>workers cover the outside</div></div>
-            <div><div>6. Top</div><div>the crown and spire are lifted into place</div></div>
-            <div><div>7. Inside work</div><div>lifts, lights, shops and rooms</div></div>
-            <div><div>8. Opening</div><div>the first visitors arrive</div></div>
-          </div>
-        </div>
-        <div class="sub">Figure 2 · flowchart</div>
-      </div>
-    <div>
-      <div class="card">
-        <div class="big"><b>Flowchart:</b> what happens <i>before</i> the glass walls go on?</div>
-      </div>
-      <div class="card">
-        <div class="sub"><span class="qno">2</span>Use <b>Figure 2</b>. Which step comes <b>right after</b> the city approves the plan? <span>Choose the correct letter, <b>a</b>, <b>b</b> or <b>c</b>.</span></div>
-        <div>
-          <div data-qn="6" class="qopt" data-q="v2" data-ok="">a · Foundation work</div>
-          <div data-qn="7" class="qopt" data-q="v2">b · Plan and design</div>
-          <div data-qn="8" class="qopt" data-q="v2">c · Glass walls</div>
-        </div>
-      </div>
-    </div>
-  </div></div>
-<div class="ket"></div>
-<div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
-</section>
-<section class="phan" data-si="11" data-p="3">
-<div class="phead"><span class="pso">Phần 3/7</span> · Predict the text · câu 3</div>
+<section class="phan" data-si="8" data-p="2">
+<div class="phead"><span class="pso">Phần 2/8</span> · Predict the text · câu 2</div>
 
 <div class="cham"><div class="kick k-lav"><span class="dot"></span>🔮 Predict · on your own</div>
   <h2>“Landmark 81: Vietnam's Tallest Tower”</h2>
@@ -222,7 +299,7 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
         </div>
       </div>
       <div class="card">
-        <div class="big"><span class="qno">3</span>What is the <b>main idea</b>?</div>
+        <div class="big"><span class="qno">2</span>What is the <b>main idea</b>?</div>
         <div class="grid">
           <div data-qn="15" class="qopt" data-q="pm">a · Landmark 81 is the most expensive building in Asia.</div>
           <div data-qn="16" class="qopt" data-q="pm">b · Landmark 81 looks very similar to other towers in Asia.</div>
@@ -235,8 +312,8 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
-<section class="phan" data-si="12" data-p="4">
-<div class="phead"><span class="pso">Phần 4/7</span> · 📖 Read · Landmark 81 ¶1–2 · câu 4–6</div>
+<section class="phan" data-si="9" data-p="3">
+<div class="phead"><span class="pso">Phần 3/8</span> · 📖 Read · Landmark 81 ¶1–2 · câu 3–5</div>
 
 <div class="cham"><div class="rws-body">
     <div class="rws-left">
@@ -254,17 +331,20 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
       <div class="rhead">Read · paragraphs 1–2</div>
       <div class="rqs">
       <div class="qgroup">
-        <div class="qhead">Question 4 · Multiple choice</div>
+        <div class="qhead">Question 3 · Multiple choice</div>
         <span class="qrule">Choose the correct letter</span>
         <div class="qvi">Think about the visuals and the captions.</div>
-        <div class="qitem" data-qn="19"><div class="qt"><span class="qno">4</span>The photo caption says: <i>"Landmark 81, also called Vincom Center Landmark 81, has 29 elevators."</i> Which <b>TWO</b> pieces of information are in the caption but <b>not</b> in Paragraphs 1–2? Tap <b>TWO</b>.</div><div class="qopt" data-q="q2" data-multi="">a · (name) Landmark 81</div><div class="qopt" data-q="q2" data-multi="" data-ok="">b · (other name) Vincom Center Landmark 81</div><div class="qopt" data-q="q2" data-multi="">c · (city) Ho Chi Minh City</div><div class="qopt" data-q="q2" data-multi="" data-ok="">d · (number) 29 elevators</div></div>
+        <div class="qitem" data-qn="160" id="rq4"><div class="qt"><span class="qno">3</span>Look at the photo caption. Which information is <b>ONLY</b> in the caption (not in Paragraphs 1–2)?</div>
+            <div class="qopt" data-q="cap">A · Landmark 81 is in Ho Chi Minh City.</div>
+            <div class="qopt" data-q="cap" data-ok="">B · Landmark 81 has 29 elevators.</div>
+            <div class="qopt" data-q="cap">C · Landmark 81 is 461.2 metres tall.</div></div>
       </div>
       <div class="qgroup">
-        <div class="qhead">Questions 5–6 · Complete the sentences</div>
+        <div class="qhead">Questions 4–5 · Complete the sentences</div>
         <span class="qrule">Write <b>ONE WORD OR A NUMBER</b> from the passage for each answer</span>
         <div class="qvi">Read paragraphs 1–2, then fill in each gap.</div>
-        <div class="qitem" data-qn="21"><div class="qline"><span class="qno">5</span>The official start of construction was in December <input class="gap" data-a="2014" placeholder="number">.</div></div>
-        <div class="qitem" data-qn="22"><div class="qline"><span class="qno">6</span>Coteccons, the main builder, is a <input class="gap" data-a="Vietnamese" placeholder="adjective"> company.</div></div>
+        <div class="qitem" data-qn="21"><div class="qline"><span class="qno">4</span>The official start of construction was in December <input class="gap" data-a="2014" placeholder="number">.</div></div>
+        <div class="qitem" data-qn="22"><div class="qline"><span class="qno">5</span>Coteccons, the main builder, is a <input class="gap" data-a="Vietnamese" placeholder="adjective"> company.</div></div>
       </div>
       </div>
     </div>
@@ -272,8 +352,8 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
-<section class="phan" data-si="13" data-p="5">
-<div class="phead"><span class="pso">Phần 5/7</span> · 📖 Read · Landmark 81 ¶3–5 · câu 7–10</div>
+<section class="phan" data-si="10" data-p="4">
+<div class="phead"><span class="pso">Phần 4/8</span> · 📖 Read · Landmark 81 ¶3–5 · câu 6–8</div>
 
 <div class="cham"><div class="rws-body">
     <div class="rws-left">
@@ -291,18 +371,17 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
       <div class="rhead">Read · paragraphs 3–5</div>
       <div class="rqs">
       <div class="qgroup">
-        <div class="qhead">Questions 7–8 · Multiple choice</div>
+        <div class="qhead">Questions 6–7 · Multiple choice</div>
         <span class="qrule">Choose the correct letter</span>
         <div class="qvi">Read paragraphs 3–5 and look at the flowchart.</div>
-        <div class="qitem" data-qn="25"><div class="qt"><span class="qno">7</span>What did the builders do once every floor was built?</div><div class="qopt" data-q="q8">a · They dug the foundations.</div><div class="qopt" data-q="q8">b · They held the first ceremony.</div><div class="qopt" data-q="q8">c · They reached the 69th floor.</div><div class="qopt" data-q="q8" data-ok="">d · They put the crown and spire on top.</div></div>
-        <div class="qitem" data-qn="26"><div class="qt"><span class="qno">8</span>Look at the flowchart. At which step were the hotel floors probably built?</div><div class="qopt" data-q="q9">a · Step 1 — foundations</div><div class="qopt" data-q="q9" data-ok="">b · Step 2 — centre and floors</div><div class="qopt" data-q="q9">c · Step 3 — crown and spire</div><div class="qopt" data-q="q9">d · Step 4 — inside work and opening</div></div>
+        <div class="qitem" data-qn="25"><div class="qt"><span class="qno">6</span>What did the builders do once every floor was built?</div><div class="qopt" data-q="q8">a · They dug the foundations.</div><div class="qopt" data-q="q8">b · They held the first ceremony.</div><div class="qopt" data-q="q8">c · They reached the 69th floor.</div><div class="qopt" data-q="q8" data-ok="">d · They put the crown and spire on top.</div></div>
+        <div class="qitem" data-qn="26"><div class="qt"><span class="qno">7</span>Look at the flowchart. At which step were the hotel floors probably built?</div><div class="qopt" data-q="q9">a · Step 1 — foundations</div><div class="qopt" data-q="q9" data-ok="">b · Step 2 — centre and floors</div><div class="qopt" data-q="q9">c · Step 3 — crown and spire</div><div class="qopt" data-q="q9">d · Step 4 — inside work and opening</div></div>
       </div>
       <div class="qgroup">
-        <div class="qhead">Questions 9–10 · Complete the sentences</div>
+        <div class="qhead">Question 8 · Complete the sentence</div>
         <span class="qrule">Write <b>ONE WORD OR A NUMBER</b> from the passage for each answer</span>
         <div class="qvi">Read paragraphs 4–5 carefully — look for the numbers.</div>
-        <div class="qitem" data-qn="27"><div class="qline"><span class="qno">9</span>The hotel is on floors 47 to <input class="gap" data-a="71" placeholder="number">.</div></div>
-        <div class="qitem" data-qn="28"><div class="qline"><span class="qno">10</span>Visitors could first go up to the observation deck in April <input class="gap" data-a="2019" placeholder="number">.</div></div>
+        <div class="qitem" data-qn="27"><div class="qline"><span class="qno">8</span>The hotel is on floors 47 to <input class="gap" data-a="71" placeholder="number">.</div></div>
       </div>
       </div>
     </div>
@@ -310,8 +389,8 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
-<section class="phan" data-si="14" data-p="6">
-<div class="phead"><span class="pso">Phần 6/7</span> · ✔ True or False · câu 11–15</div>
+<section class="phan" data-si="11" data-p="5">
+<div class="phead"><span class="pso">Phần 5/8</span> · ✔ True or False · câu 9–12</div>
 
 <div class="cham"><div class="rws-body">
     <div class="rws-left">
@@ -328,19 +407,18 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
       <div class="rhead">✔ True / False / Not Given · details</div>
       <div class="rqs">
       <div class="qgroup">
-        <div class="qhead">Questions 11–14 · True / False / Not Given</div>
+        <div class="qhead">Questions 9–11 · True / False / Not Given</div>
         <span class="qrule">Do the statements agree with the passage? <b>TRUE</b> — the text agrees · <b>FALSE</b> — the text says the opposite · <b>NOT GIVEN</b> — the text does not tell us</span>
         <div class="qvi">Answer on your own device first. Then I will ask two or three students: which sentence in the text helped you?</div>
         <div class="qvi-vi">👉 TRUE = bài nói đúng vậy · FALSE = bài nói ngược lại · NOT GIVEN = bài không nói tới.</div>
-        <div class="qitem" data-qn="30"><div class="tfrow tfcheck" data-qn="91"><div class="qt"><span class="qno">11</span>The builders completed every floor before the last part of the top was put in place.</div><div class="tfwrap"><div class="qopt" data-q="tf24" data-ok="">True</div><div class="qopt" data-q="tf24">False</div><div class="qopt" data-q="tf24">Not Given</div></div></div></div>
-        <div class="qitem" data-qn="31"><div class="tfrow tfcheck" data-qn="92"><div class="qt"><span class="qno">12</span>Most of the people who built the tower came from the countryside.</div><div class="tfwrap"><div class="qopt" data-q="tf25">True</div><div class="qopt" data-q="tf25">False</div><div class="qopt" data-q="tf25" data-ok="">Not Given</div></div><span class="fix">✎ The text names the <b>companies</b>, but it does not say where the <b>workers</b> came from.</span></div></div>
-        <div class="qitem" data-qn="32"><div class="tfrow tfcheck" data-qn="93"><div class="qt"><span class="qno">13</span>All parts of Landmark 81 were opened to the public on the same day in July 2018.</div><div class="tfwrap"><div class="qopt" data-q="tf26">True</div><div class="qopt" data-q="tf26" data-ok="">False</div><div class="qopt" data-q="tf26">Not Given</div></div><span class="fix">✎ <b>Not every part</b> opened at the same time — visitors went up to SkyView only in <b>April 2019</b>.</span></div></div>
-        <div class="qitem" data-qn="33"><div class="tfrow tfcheck" data-qn="94"><div class="qt"><span class="qno">14</span>No building in Vietnam is taller than Landmark 81 today.</div><div class="tfwrap"><div class="qopt" data-q="tf27" data-ok="">True</div><div class="qopt" data-q="tf27">False</div><div class="qopt" data-q="tf27">Not Given</div></div></div></div>
+        <div class="qitem" data-qn="31"><div class="tfrow tfcheck" data-qn="92"><div class="qt"><span class="qno">9</span>Most of the people who built the tower came from the countryside.</div><div class="tfwrap"><div class="qopt" data-q="tf25">True</div><div class="qopt" data-q="tf25">False</div><div class="qopt" data-q="tf25" data-ok="">Not Given</div></div><span class="fix">✎ The text names the <b>companies</b>, but it does not say where the <b>workers</b> came from.</span></div></div>
+        <div class="qitem" data-qn="32"><div class="tfrow tfcheck" data-qn="93"><div class="qt"><span class="qno">10</span>All parts of Landmark 81 were opened to the public on the same day in July 2018.</div><div class="tfwrap"><div class="qopt" data-q="tf26">True</div><div class="qopt" data-q="tf26" data-ok="">False</div><div class="qopt" data-q="tf26">Not Given</div></div><span class="fix">✎ <b>Not every part</b> opened at the same time — visitors went up to SkyView only in <b>April 2019</b>.</span></div></div>
+        <div class="qitem" data-qn="33"><div class="tfrow tfcheck" data-qn="94"><div class="qt"><span class="qno">11</span>No building in Vietnam is taller than Landmark 81 today.</div><div class="tfwrap"><div class="qopt" data-q="tf27" data-ok="">True</div><div class="qopt" data-q="tf27">False</div><div class="qopt" data-q="tf27">Not Given</div></div></div></div>
       </div>
       <div class="qgroup">
-        <div class="qhead">Question 15 · Why is this detail included?</div>
+        <div class="qhead">Question 12 · Why is this detail included?</div>
         <span class="qrule">Choose the correct letter, <b>a</b>, <b>b</b>, <b>c</b> or <b>d</b></span>
-        <div class="qitem" data-qn="39"><div class="qt"><span class="qno">15</span>Paragraph 4 mentions bamboo. Why does the writer give this detail?</div><div class="qopt" data-q="q22" data-ok="">a · to show that the design has a meaning for Vietnamese people</div><div class="qopt" data-q="q22">b · to explain how bamboo is used to build towers</div><div class="qopt" data-q="q22">c · to describe the colour of the building</div><div class="qopt" data-q="q22">d · to compare Vietnam with other countries</div></div>
+        <div class="qitem" data-qn="39"><div class="qt"><span class="qno">12</span>Paragraph 4 mentions bamboo. Why does the writer give this detail?</div><div class="qopt" data-q="q22" data-ok="">a · to show that the design has a meaning for Vietnamese people</div><div class="qopt" data-q="q22">b · to explain how bamboo is used to build towers</div><div class="qopt" data-q="q22">c · to describe the colour of the building</div><div class="qopt" data-q="q22">d · to compare Vietnam with other countries</div></div>
       </div>
       </div>
     </div>
@@ -348,34 +426,81 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
-<section class="phan" data-si="20" data-p="7" id="extra">
-<div class="phead"><span class="pso">Phần 7/7 · EXTRA</span> · ✍ Vocabulary B · fill the gap · câu 16–20</div>
-<details class="hoc"><summary>📘 Học trước khi làm · 🏠 Ở chỗ em thì sao?</summary><div class="kick k-green"><span class="dot"></span>Now about you · not graded</div>
-  <h2>What about where you live? 🏠</h2>
-  <div class="note">
-    <div class="sub">The article says Landmark 81's shape has a meaning (bamboo = strength). <b>Which building near you has a special shape or meaning?</b></div>
-    <div class="vi">Bài đọc nói hình dáng Landmark 81 có ý nghĩa (bó tre = sức mạnh). Gần chỗ em có công trình nào có hình dáng hay ý nghĩa đặc biệt?</div>
-    <div class="sub">What would you tell a visitor about it?</div>
-    <div class="vi">Em sẽ kể gì về nó cho một người khách?</div>
-    <div class="sub">📝 Notes for discussion · not graded</div>
-  </div></details>
+<section class="phan" data-si="17" data-p="6" id="extra">
+<div class="phead"><span class="pso">Phần 6/8 · EXTRA</span> · 🔎 Word Hunt · Round 1 · câu 13–17</div>
+<details class="hoc"><summary>📘 Học trước khi làm · ✍ Use the text</summary><div class="kick k-amber"><span class="dot"></span>✍ Use the text · not graded</div>
+  <h2>What do the visuals tell you? 🖼</h2>
+  <div class="vi">Dùng bài đọc và hình. Viết 2 câu, thầy gọi 2–3 em đọc — em khá viết thêm câu ⭐.</div>
+  <div class="sub"><b>Use the text to complete your frame.</b></div>
+  <div class="note"><div class="big">The ___ (figure / flowchart / photo caption) shows ___.</div><div class="sub">⭐ Landmark 81’s shape is like ___ because ___.</div></div>
+  <div class="sub goiY">💡 tall buildings in Vietnam · building steps · a symbol in Vietnamese culture</div></details>
+<div class="cham"><div class="kick k-sky"><span class="dot"></span>🎮 Game cuối buổi · Word Hunt · Round 1</div>
+  <h2>Find it fast 🔎</h2>
+<div class="vi">Mỗi lần một từ — chạm thật nhanh đúng từ ấy trong đoạn văn ⏱.</div>
+  <div class="dictBar"><span class="dictSo">Câu tiếp: 1/5</span><span class="dictDem"></span></div>
+  <div class="dictGhi">📌 Bắt buộc ở nhà (5 từ) — mỗi lần một từ: chạm đúng từ ấy trong đoạn văn. Xong cả 5 thì bấm 📤 Nộp bài.</div>
+  <div class="whCho"></div>
+  <div class="grid">
+    <div class="crow dictRow" data-qn="120" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">13</span></span>Find: <b class="whDich">observation deck</b> <input class="gap" data-a="observation deck" readonly></div>
+    <div class="crow dictRow" data-qn="121" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">14</span></span>Find: <b class="whDich">completed</b> <input class="gap" data-a="completed" readonly></div>
+    <div class="crow dictRow" data-qn="122" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">15</span></span>Find: <b class="whDich">shopping mall</b> <input class="gap" data-a="shopping mall" readonly></div>
+    <div class="crow dictRow" data-qn="123" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">16</span></span>Find: <b class="whDich">Vietnam</b> <input class="gap" data-a="Vietnam" readonly></div>
+    <div class="crow dictRow" data-qn="124" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">17</span></span>Find: <b class="whDich">December</b> <input class="gap" data-a="December" readonly></div>
+  </div>
+  <div class="whBao"></div>
+    <div class="whDoan" data-qn="120"><p><span class="wh">Shops,</span> <span class="wh">restaurants</span> <span class="wh">and</span> <span class="wh">a</span> <span class="wh">cinema</span> <span class="wh">fill</span> <span class="wh">the</span> <span class="wh">lowest</span> <span class="wh">floors,</span> <span class="wh">and</span> <span class="wh">apartments</span> <span class="wh">take</span> <span class="wh">up</span> <span class="wh">many</span> <span class="wh">of</span> <span class="wh">the</span> <span class="wh">floors</span> <span class="wh">above</span> <span class="wh">them.</span> <span class="wh">A</span> <span class="wh">hotel</span> <span class="wh">uses</span> <span class="wh">floors</span> <span class="wh">47</span> <span class="wh">to</span> <span class="wh">71.</span> <span class="wh">Near</span> <span class="wh">the</span> <span class="wh">top,</span> <span class="wh">from</span> <span class="wh">floor</span> <span class="wh">79</span> <span class="wh">to</span> <span class="wh">floor</span> <span class="wh">81,</span> <span class="wh">there</span> <span class="wh">is</span> <span class="wh">an</span> <span class="wh">observation deck</span> <span class="wh">called</span> <span class="wh">SkyView,</span> <span class="wh">which</span> <span class="wh">is</span> <span class="wh">the</span> <span class="wh">highest</span> <span class="wh">one</span> <span class="wh">in</span> <span class="wh">Vietnam.</span> <span class="wh">Not</span> <span class="wh">every</span> <span class="wh">part</span> <span class="wh">of</span> <span class="wh">the</span> <span class="wh">tower</span> <span class="wh">opened</span> <span class="wh">at</span> <span class="wh">the</span> <span class="wh">same</span> <span class="wh">time.</span> <span class="wh">The</span> <span class="wh">shopping</span> <span class="wh">mall</span> <span class="wh">at</span> <span class="wh">the</span> <span class="wh">bottom</span> <span class="wh">welcomed</span> <span class="wh">its</span> <span class="wh">first</span> <span class="wh">customers</span> <span class="wh">on</span> <span class="wh">26</span> <span class="wh">July</span> <span class="wh">2018,</span> <span class="wh">but</span> <span class="wh">visitors</span> <span class="wh">had</span> <span class="wh">to</span> <span class="wh">wait</span> <span class="wh">until</span> <span class="wh">April</span> <span class="wh">2019</span> <span class="wh">to</span> <span class="wh">go</span> <span class="wh">up</span> <span class="wh">to</span> <span class="wh">SkyView.</span></p></div>
+    <div class="whDoan" data-qn="121"><p><span class="wh">The</span> <span class="wh">main</span> <span class="wh">builder</span> <span class="wh">on</span> <span class="wh">the</span> <span class="wh">site</span> <span class="wh">was</span> <span class="wh">a</span> <span class="wh">Vietnamese</span> <span class="wh">company</span> <span class="wh">called</span> <span class="wh">Coteccons.</span> <span class="wh">Building</span> <span class="wh">such</span> <span class="wh">a</span> <span class="wh">tall</span> <span class="wh">tower</span> <span class="wh">took</span> <span class="wh">more</span> <span class="wh">than</span> <span class="wh">three</span> <span class="wh">years,</span> <span class="wh">and</span> <span class="wh">the</span> <span class="wh">work</span> <span class="wh">followed</span> <span class="wh">a</span> <span class="wh">careful</span> <span class="wh">order.</span> <span class="wh">First,</span> <span class="wh">workers</span> <span class="wh">dug</span> <span class="wh">deep</span> <span class="wh">into</span> <span class="wh">the</span> <span class="wh">ground</span> <span class="wh">and</span> <span class="wh">built</span> <span class="wh">strong</span> <span class="wh">foundations</span> <span class="wh">to</span> <span class="wh">hold</span> <span class="wh">up</span> <span class="wh">the</span> <span class="wh">heavy</span> <span class="wh">tower.</span> <span class="wh">Then</span> <span class="wh">the</span> <span class="wh">centre</span> <span class="wh">of</span> <span class="wh">the</span> <span class="wh">building</span> <span class="wh">and</span> <span class="wh">the</span> <span class="wh">floors</span> <span class="wh">went</span> <span class="wh">up,</span> <span class="wh">one</span> <span class="wh">level</span> <span class="wh">after</span> <span class="wh">another.</span> <span class="wh">In</span> <span class="wh">October</span> <span class="wh">2017,</span> <span class="wh">the</span> <span class="wh">tower</span> <span class="wh">reached</span> <span class="wh">the</span> <span class="wh">69th</span> <span class="wh">floor</span> <span class="wh">and</span> <span class="wh">was</span> <span class="wh">already</span> <span class="wh">taller</span> <span class="wh">than</span> <span class="wh">any</span> <span class="wh">other</span> <span class="wh">building</span> <span class="wh">in</span> <span class="wh">the</span> <span class="wh">city.</span> <span class="wh">In</span> <span class="wh">January</span> <span class="wh">2018,</span> <span class="wh">all</span> <span class="wh">of</span> <span class="wh">the</span> <span class="wh">floors</span> <span class="wh">were</span> <span class="wh">completed.</span></p></div>
+    <div class="whDoan" data-qn="122"><p><span class="wh">Near</span> <span class="wh">the</span> <span class="wh">top,</span> <span class="wh">from</span> <span class="wh">floor</span> <span class="wh">79</span> <span class="wh">to</span> <span class="wh">floor</span> <span class="wh">81,</span> <span class="wh">there</span> <span class="wh">is</span> <span class="wh">an</span> <span class="wh">observation</span> <span class="wh">deck</span> <span class="wh">called</span> <span class="wh">SkyView,</span> <span class="wh">which</span> <span class="wh">is</span> <span class="wh">the</span> <span class="wh">highest</span> <span class="wh">one</span> <span class="wh">in</span> <span class="wh">Vietnam.</span> <span class="wh">Not</span> <span class="wh">every</span> <span class="wh">part</span> <span class="wh">of</span> <span class="wh">the</span> <span class="wh">tower</span> <span class="wh">opened</span> <span class="wh">at</span> <span class="wh">the</span> <span class="wh">same</span> <span class="wh">time.</span> <span class="wh">The</span> <span class="wh">shopping mall</span> <span class="wh">at</span> <span class="wh">the</span> <span class="wh">bottom</span> <span class="wh">welcomed</span> <span class="wh">its</span> <span class="wh">first</span> <span class="wh">customers</span> <span class="wh">on</span> <span class="wh">26</span> <span class="wh">July</span> <span class="wh">2018,</span> <span class="wh">but</span> <span class="wh">visitors</span> <span class="wh">had</span> <span class="wh">to</span> <span class="wh">wait</span> <span class="wh">until</span> <span class="wh">April</span> <span class="wh">2019</span> <span class="wh">to</span> <span class="wh">go</span> <span class="wh">up</span> <span class="wh">to</span> <span class="wh">SkyView.</span> <span class="wh">Today,</span> <span class="wh">Landmark</span> <span class="wh">81</span> <span class="wh">is</span> <span class="wh">still</span> <span class="wh">the</span> <span class="wh">tallest</span> <span class="wh">building</span> <span class="wh">in</span> <span class="wh">Vietnam.</span> <span class="wh">On</span> <span class="wh">a</span> <span class="wh">clear</span> <span class="wh">day,</span> <span class="wh">people</span> <span class="wh">at</span> <span class="wh">the</span> <span class="wh">top</span> <span class="wh">can</span> <span class="wh">see</span> <span class="wh">the</span> <span class="wh">river,</span> <span class="wh">the</span> <span class="wh">bridges</span> <span class="wh">and</span> <span class="wh">the</span> <span class="wh">busy</span> <span class="wh">streets</span> <span class="wh">far</span> <span class="wh">below</span> <span class="wh">them.</span></p></div>
+    <div class="whDoan" data-qn="123"><p><span class="wh">If</span> <span class="wh">you</span> <span class="wh">stand</span> <span class="wh">by</span> <span class="wh">the</span> <span class="wh">Saigon</span> <span class="wh">River</span> <span class="wh">in</span> <span class="wh">Ho</span> <span class="wh">Chi</span> <span class="wh">Minh</span> <span class="wh">City</span> <span class="wh">and</span> <span class="wh">look</span> <span class="wh">up,</span> <span class="wh">one</span> <span class="wh">building</span> <span class="wh">rises</span> <span class="wh">far</span> <span class="wh">above</span> <span class="wh">everything</span> <span class="wh">around</span> <span class="wh">it.</span> <span class="wh">This</span> <span class="wh">is</span> <span class="wh">Landmark</span> <span class="wh">81,</span> <span class="wh">a</span> <span class="wh">skyscraper</span> <span class="wh">that</span> <span class="wh">reaches</span> <span class="wh">461.2</span> <span class="wh">metres</span> <span class="wh">at</span> <span class="wh">its</span> <span class="wh">highest</span> <span class="wh">point.</span> <span class="wh">It</span> <span class="wh">is</span> <span class="wh">the</span> <span class="wh">tallest</span> <span class="wh">building</span> <span class="wh">in</span> <span class="wh">Vietnam,</span> <span class="wh">and</span> <span class="wh">it</span> <span class="wh">has</span> <span class="wh">become</span> <span class="wh">a</span> <span class="wh">famous</span> <span class="wh">landmark</span> <span class="wh">that</span> <span class="wh">changed</span> <span class="wh">the</span> <span class="wh">city's</span> <span class="wh">skyline.</span> <span class="wh">The</span> <span class="wh">story</span> <span class="wh">of</span> <span class="wh">the</span> <span class="wh">tower</span> <span class="wh">began</span> <span class="wh">with</span> <span class="wh">a</span> <span class="wh">ceremony</span> <span class="wh">in</span> <span class="wh">December</span> <span class="wh">2014,</span> <span class="wh">when</span> <span class="wh">work</span> <span class="wh">on</span> <span class="wh">the</span> <span class="wh">site</span> <span class="wh">officially</span> <span class="wh">started.</span> <span class="wh">Many</span> <span class="wh">people</span> <span class="wh">and</span> <span class="wh">companies</span> <span class="wh">from</span> <span class="wh">different</span> <span class="wh">countries</span> <span class="wh">worked</span> <span class="wh">together</span> <span class="wh">on</span> <span class="wh">Landmark</span> <span class="wh">81.</span></p></div>
+    <div class="whDoan" data-qn="124"><p><span class="wh">If</span> <span class="wh">you</span> <span class="wh">stand</span> <span class="wh">by</span> <span class="wh">the</span> <span class="wh">Saigon</span> <span class="wh">River</span> <span class="wh">in</span> <span class="wh">Ho</span> <span class="wh">Chi</span> <span class="wh">Minh</span> <span class="wh">City</span> <span class="wh">and</span> <span class="wh">look</span> <span class="wh">up,</span> <span class="wh">one</span> <span class="wh">building</span> <span class="wh">rises</span> <span class="wh">far</span> <span class="wh">above</span> <span class="wh">everything</span> <span class="wh">around</span> <span class="wh">it.</span> <span class="wh">This</span> <span class="wh">is</span> <span class="wh">Landmark</span> <span class="wh">81,</span> <span class="wh">a</span> <span class="wh">skyscraper</span> <span class="wh">that</span> <span class="wh">reaches</span> <span class="wh">461.2</span> <span class="wh">metres</span> <span class="wh">at</span> <span class="wh">its</span> <span class="wh">highest</span> <span class="wh">point.</span> <span class="wh">It</span> <span class="wh">is</span> <span class="wh">the</span> <span class="wh">tallest</span> <span class="wh">building</span> <span class="wh">in</span> <span class="wh">Vietnam,</span> <span class="wh">and</span> <span class="wh">it</span> <span class="wh">has</span> <span class="wh">become</span> <span class="wh">a</span> <span class="wh">famous</span> <span class="wh">landmark</span> <span class="wh">that</span> <span class="wh">changed</span> <span class="wh">the</span> <span class="wh">city's</span> <span class="wh">skyline.</span> <span class="wh">The</span> <span class="wh">story</span> <span class="wh">of</span> <span class="wh">the</span> <span class="wh">tower</span> <span class="wh">began</span> <span class="wh">with</span> <span class="wh">a</span> <span class="wh">ceremony</span> <span class="wh">in</span> <span class="wh">December</span> <span class="wh">2014,</span> <span class="wh">when</span> <span class="wh">work</span> <span class="wh">on</span> <span class="wh">the</span> <span class="wh">site</span> <span class="wh">officially</span> <span class="wh">started.</span> <span class="wh">Many</span> <span class="wh">people</span> <span class="wh">and</span> <span class="wh">companies</span> <span class="wh">from</span> <span class="wh">different</span> <span class="wh">countries</span> <span class="wh">worked</span> <span class="wh">together</span> <span class="wh">on</span> <span class="wh">Landmark</span> <span class="wh">81.</span> <span class="wh">Vinhomes,</span> <span class="wh">a</span> <span class="wh">Vietnamese</span> <span class="wh">company,</span> <span class="wh">developed</span> <span class="wh">the</span> <span class="wh">project.</span></p></div></div>
+<div class="ket"></div>
+<div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
+</section>
+<section class="phan" data-si="18" data-p="7">
+<div class="phead"><span class="pso">Phần 7/8 · EXTRA</span> · ✍ Vocabulary B · fill the gap · câu 18–22</div>
+
 <div class="cham"><div class="kick k-green"><span class="dot"></span>✍ Vocabulary · complete the sentences</div>
   <h2>Which word fits? 🏗</h2>
-  <div class="sub">Chọn từ đúng cho mỗi câu. Bốn lựa chọn <b>cùng từ loại</b>, chỉ một từ hợp nghĩa.</div>
+  <div class="sub">Choose the best word for each sentence.</div><div class="vi">Bốn lựa chọn <b>cùng từ loại</b>, chỉ một từ hợp nghĩa.</div>
   <div class="grid">
-    <div class="crow" data-qn="86"><span class="qno">16</span>From the hill, we could see the whole city <select class="gap" data-a="skyline"><option value="">— choose —</option><option value="ceremony">ceremony</option><option value="bamboo">bamboo</option><option value="skyline">skyline</option><option value="crown">crown</option></select> at sunset.</div>
-    <div class="crow" data-qn="87"><span class="qno">17</span>The new school is almost finished. The workers hope to <select class="gap" data-a="complete"><option value="">— choose —</option><option value="complete">complete</option><option value="taste">taste</option><option value="cover">cover</option><option value="pour">pour</option></select> it soon so classes can begin.</div>
-    <div class="crow" data-qn="88"><span class="qno">18</span>The <select class="gap" data-a="crown"><option value="">— choose —</option><option value="ceremony">ceremony</option><option value="skyline">skyline</option><option value="crown">crown</option><option value="bamboo">bamboo</option></select> on top of the tower lights up in different colours at night.</div>
-    <div class="crow" data-qn="89"><span class="qno">19</span>My grandparents' garden has tall green <select class="gap" data-a="bamboo"><option value="">— choose —</option><option value="ceremony">ceremony</option><option value="bamboo">bamboo</option><option value="crown">crown</option><option value="landmark">landmark</option></select> growing along the fence.</div>
-    <div class="crow" data-qn="90"><span class="qno">20</span>There was a big opening <select class="gap" data-a="ceremony"><option value="">— choose —</option><option value="bamboo">bamboo</option><option value="crown">crown</option><option value="ceremony">ceremony</option><option value="skyline">skyline</option></select> with music and speeches when the new library opened.</div>
+    <div class="crow" data-qn="86"><span class="qno">18</span>From the hill, we could see the whole city <select class="gap" data-a="skyline"><option value="">— choose —</option><option value="ceremony">ceremony</option><option value="bamboo">bamboo</option><option value="skyline">skyline</option><option value="crown">crown</option></select> at sunset.</div>
+    <div class="crow" data-qn="87"><span class="qno">19</span>The new school is almost finished. The workers hope to <select class="gap" data-a="complete"><option value="">— choose —</option><option value="complete">complete</option><option value="taste">taste</option><option value="cover">cover</option><option value="pour">pour</option></select> it soon so classes can begin.</div>
+    <div class="crow" data-qn="88"><span class="qno">20</span>The <select class="gap" data-a="crown"><option value="">— choose —</option><option value="ceremony">ceremony</option><option value="skyline">skyline</option><option value="crown">crown</option><option value="bamboo">bamboo</option></select> on top of the tower lights up in different colours at night.</div>
+    <div class="crow" data-qn="89"><span class="qno">21</span>My grandparents' garden has tall green <select class="gap" data-a="bamboo"><option value="">— choose —</option><option value="ceremony">ceremony</option><option value="bamboo">bamboo</option><option value="crown">crown</option><option value="landmark">landmark</option></select> growing along the fence.</div>
+    <div class="crow" data-qn="90"><span class="qno">22</span>There was a big opening <select class="gap" data-a="ceremony"><option value="">— choose —</option><option value="bamboo">bamboo</option><option value="crown">crown</option><option value="ceremony">ceremony</option><option value="skyline">skyline</option></select> with music and speeches when the new library opened.</div>
   </div></div>
+<div class="ket"></div>
+<div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
+</section>
+<section class="phan" data-si="19" data-p="8">
+<div class="phead"><span class="pso">Phần 8/8 · EXTRA</span> · 🔎 Word Hunt · Round 2 · câu 23–27</div>
+
+<div class="cham"><div class="kick k-sky"><span class="dot"></span>🎮 Word Hunt · Round 2 · ở nhà</div>
+  <h2>Find it fast 🔎</h2>
+<div class="vi">Đọc nghĩa tiếng Anh — chạm thật nhanh từ đúng trong đoạn văn ⏱.</div>
+  <div class="dictBar"><span class="dictSo">Câu tiếp: 1/5</span><span class="dictDem"></span></div>
+  <div class="dictGhi">⭐ Tự chọn ở nhà (5 từ) — mỗi lần một nghĩa: chạm từ có nghĩa ấy trong đoạn văn. Xong cả 5 thì bấm 📤 Nộp bài. Chạm ĐÚNG DẠNG từ trong đoạn (có thể có -s, -ed…). Tap the word exactly as it appears in the passage.</div>
+  <div class="whCho"></div>
+  <div class="grid">
+    <div class="crow dictRow" data-qn="125" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">23</span></span>Find the word that means: <i class="whDich">a famous building that people know a place by</i> <input class="gap" data-a="Landmark" readonly></div>
+    <div class="crow dictRow" data-qn="126" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">24</span></span>Find the word that means: <i class="whDich">the shape that buildings make against the sky</i> <input class="gap" data-a="skyline" readonly></div>
+    <div class="crow dictRow" data-qn="127" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">25</span></span>Find the word that means: <i class="whDich">a tall plant with hard, hollow stems</i> <input class="gap" data-a="bamboo" readonly></div>
+    <div class="crow dictRow" data-qn="128" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">26</span></span>Find the word that means: <i class="whDich">the decorated top part of a tall building</i> <input class="gap" data-a="crown" readonly></div>
+    <div class="crow dictRow" data-qn="129" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">27</span></span>Find the word that means: <i class="whDich">a formal event for something important</i> <input class="gap" data-a="ceremony" readonly></div>
+  </div>
+  <div class="whBao"></div>
+    <div class="whDoan" data-qn="125"><p><span class="wh">In</span> <span class="wh">October</span> <span class="wh">2017,</span> <span class="wh">the</span> <span class="wh">tower</span> <span class="wh">reached</span> <span class="wh">the</span> <span class="wh">69th</span> <span class="wh">floor</span> <span class="wh">and</span> <span class="wh">was</span> <span class="wh">already</span> <span class="wh">taller</span> <span class="wh">than</span> <span class="wh">any</span> <span class="wh">other</span> <span class="wh">building</span> <span class="wh">in</span> <span class="wh">the</span> <span class="wh">city.</span> <span class="wh">In</span> <span class="wh">January</span> <span class="wh">2018,</span> <span class="wh">all</span> <span class="wh">of</span> <span class="wh">the</span> <span class="wh">floors</span> <span class="wh">were</span> <span class="wh">completed.</span> <span class="wh">After</span> <span class="wh">that,</span> <span class="wh">the</span> <span class="wh">builders</span> <span class="wh">added</span> <span class="wh">the</span> <span class="wh">crown</span> <span class="wh">and</span> <span class="wh">the</span> <span class="wh">spire</span> <span class="wh">at</span> <span class="wh">the</span> <span class="wh">very</span> <span class="wh">top,</span> <span class="wh">and</span> <span class="wh">the</span> <span class="wh">last</span> <span class="wh">piece</span> <span class="wh">went</span> <span class="wh">into</span> <span class="wh">place</span> <span class="wh">on</span> <span class="wh">10</span> <span class="wh">April</span> <span class="wh">2018.</span> <span class="wh">The</span> <span class="wh">design</span> <span class="wh">of</span> <span class="wh">Landmark</span> <span class="wh">81</span> <span class="wh">is</span> <span class="wh">full</span> <span class="wh">of</span> <span class="wh">meaning.</span> <span class="wh">Its</span> <span class="wh">shape</span> <span class="wh">comes</span> <span class="wh">partly</span> <span class="wh">from</span> <span class="wh">a</span> <span class="wh">bundle</span> <span class="wh">of</span> <span class="wh">bamboo</span> <span class="wh">sticks,</span> <span class="wh">which</span> <span class="wh">is</span> <span class="wh">a</span> <span class="wh">symbol</span> <span class="wh">of</span> <span class="wh">strength</span> <span class="wh">in</span> <span class="wh">Vietnamese</span> <span class="wh">culture.</span> <span class="wh">Inside,</span> <span class="wh">the</span> <span class="wh">building</span> <span class="wh">has</span> <span class="wh">many</span> <span class="wh">different</span> <span class="wh">uses.</span></p></div>
+    <div class="whDoan" data-qn="126"><p><span class="wh">If</span> <span class="wh">you</span> <span class="wh">stand</span> <span class="wh">by</span> <span class="wh">the</span> <span class="wh">Saigon</span> <span class="wh">River</span> <span class="wh">in</span> <span class="wh">Ho</span> <span class="wh">Chi</span> <span class="wh">Minh</span> <span class="wh">City</span> <span class="wh">and</span> <span class="wh">look</span> <span class="wh">up,</span> <span class="wh">one</span> <span class="wh">building</span> <span class="wh">rises</span> <span class="wh">far</span> <span class="wh">above</span> <span class="wh">everything</span> <span class="wh">around</span> <span class="wh">it.</span> <span class="wh">This</span> <span class="wh">is</span> <span class="wh">Landmark</span> <span class="wh">81,</span> <span class="wh">a</span> <span class="wh">skyscraper</span> <span class="wh">that</span> <span class="wh">reaches</span> <span class="wh">461.2</span> <span class="wh">metres</span> <span class="wh">at</span> <span class="wh">its</span> <span class="wh">highest</span> <span class="wh">point.</span> <span class="wh">It</span> <span class="wh">is</span> <span class="wh">the</span> <span class="wh">tallest</span> <span class="wh">building</span> <span class="wh">in</span> <span class="wh">Vietnam,</span> <span class="wh">and</span> <span class="wh">it</span> <span class="wh">has</span> <span class="wh">become</span> <span class="wh">a</span> <span class="wh">famous</span> <span class="wh">landmark</span> <span class="wh">that</span> <span class="wh">changed</span> <span class="wh">the</span> <span class="wh">city's</span> <span class="wh">skyline.</span> <span class="wh">The</span> <span class="wh">story</span> <span class="wh">of</span> <span class="wh">the</span> <span class="wh">tower</span> <span class="wh">began</span> <span class="wh">with</span> <span class="wh">a</span> <span class="wh">ceremony</span> <span class="wh">in</span> <span class="wh">December</span> <span class="wh">2014,</span> <span class="wh">when</span> <span class="wh">work</span> <span class="wh">on</span> <span class="wh">the</span> <span class="wh">site</span> <span class="wh">officially</span> <span class="wh">started.</span> <span class="wh">Many</span> <span class="wh">people</span> <span class="wh">and</span> <span class="wh">companies</span> <span class="wh">from</span> <span class="wh">different</span> <span class="wh">countries</span> <span class="wh">worked</span> <span class="wh">together</span> <span class="wh">on</span> <span class="wh">Landmark</span> <span class="wh">81.</span></p></div>
+    <div class="whDoan" data-qn="127"><p><span class="wh">In</span> <span class="wh">January</span> <span class="wh">2018,</span> <span class="wh">all</span> <span class="wh">of</span> <span class="wh">the</span> <span class="wh">floors</span> <span class="wh">were</span> <span class="wh">completed.</span> <span class="wh">After</span> <span class="wh">that,</span> <span class="wh">the</span> <span class="wh">builders</span> <span class="wh">added</span> <span class="wh">the</span> <span class="wh">crown</span> <span class="wh">and</span> <span class="wh">the</span> <span class="wh">spire</span> <span class="wh">at</span> <span class="wh">the</span> <span class="wh">very</span> <span class="wh">top,</span> <span class="wh">and</span> <span class="wh">the</span> <span class="wh">last</span> <span class="wh">piece</span> <span class="wh">went</span> <span class="wh">into</span> <span class="wh">place</span> <span class="wh">on</span> <span class="wh">10</span> <span class="wh">April</span> <span class="wh">2018.</span> <span class="wh">The</span> <span class="wh">design</span> <span class="wh">of</span> <span class="wh">Landmark</span> <span class="wh">81</span> <span class="wh">is</span> <span class="wh">full</span> <span class="wh">of</span> <span class="wh">meaning.</span> <span class="wh">Its</span> <span class="wh">shape</span> <span class="wh">comes</span> <span class="wh">partly</span> <span class="wh">from</span> <span class="wh">a</span> <span class="wh">bundle</span> <span class="wh">of</span> <span class="wh">bamboo</span> <span class="wh">sticks,</span> <span class="wh">which</span> <span class="wh">is</span> <span class="wh">a</span> <span class="wh">symbol</span> <span class="wh">of</span> <span class="wh">strength</span> <span class="wh">in</span> <span class="wh">Vietnamese</span> <span class="wh">culture.</span> <span class="wh">Inside,</span> <span class="wh">the</span> <span class="wh">building</span> <span class="wh">has</span> <span class="wh">many</span> <span class="wh">different</span> <span class="wh">uses.</span> <span class="wh">Shops,</span> <span class="wh">restaurants</span> <span class="wh">and</span> <span class="wh">a</span> <span class="wh">cinema</span> <span class="wh">fill</span> <span class="wh">the</span> <span class="wh">lowest</span> <span class="wh">floors,</span> <span class="wh">and</span> <span class="wh">apartments</span> <span class="wh">take</span> <span class="wh">up</span> <span class="wh">many</span> <span class="wh">of</span> <span class="wh">the</span> <span class="wh">floors</span> <span class="wh">above</span> <span class="wh">them.</span></p></div>
+    <div class="whDoan" data-qn="128"><p><span class="wh">First,</span> <span class="wh">workers</span> <span class="wh">dug</span> <span class="wh">deep</span> <span class="wh">into</span> <span class="wh">the</span> <span class="wh">ground</span> <span class="wh">and</span> <span class="wh">built</span> <span class="wh">strong</span> <span class="wh">foundations</span> <span class="wh">to</span> <span class="wh">hold</span> <span class="wh">up</span> <span class="wh">the</span> <span class="wh">heavy</span> <span class="wh">tower.</span> <span class="wh">Then</span> <span class="wh">the</span> <span class="wh">centre</span> <span class="wh">of</span> <span class="wh">the</span> <span class="wh">building</span> <span class="wh">and</span> <span class="wh">the</span> <span class="wh">floors</span> <span class="wh">went</span> <span class="wh">up,</span> <span class="wh">one</span> <span class="wh">level</span> <span class="wh">after</span> <span class="wh">another.</span> <span class="wh">In</span> <span class="wh">October</span> <span class="wh">2017,</span> <span class="wh">the</span> <span class="wh">tower</span> <span class="wh">reached</span> <span class="wh">the</span> <span class="wh">69th</span> <span class="wh">floor</span> <span class="wh">and</span> <span class="wh">was</span> <span class="wh">already</span> <span class="wh">taller</span> <span class="wh">than</span> <span class="wh">any</span> <span class="wh">other</span> <span class="wh">building</span> <span class="wh">in</span> <span class="wh">the</span> <span class="wh">city.</span> <span class="wh">In</span> <span class="wh">January</span> <span class="wh">2018,</span> <span class="wh">all</span> <span class="wh">of</span> <span class="wh">the</span> <span class="wh">floors</span> <span class="wh">were</span> <span class="wh">completed.</span> <span class="wh">After</span> <span class="wh">that,</span> <span class="wh">the</span> <span class="wh">builders</span> <span class="wh">added</span> <span class="wh">the</span> <span class="wh">crown</span> <span class="wh">and</span> <span class="wh">the</span> <span class="wh">spire</span> <span class="wh">at</span> <span class="wh">the</span> <span class="wh">very</span> <span class="wh">top,</span> <span class="wh">and</span> <span class="wh">the</span> <span class="wh">last</span> <span class="wh">piece</span> <span class="wh">went</span> <span class="wh">into</span> <span class="wh">place</span> <span class="wh">on</span> <span class="wh">10</span> <span class="wh">April</span> <span class="wh">2018.</span></p></div>
+    <div class="whDoan" data-qn="129"><p><span class="wh">If</span> <span class="wh">you</span> <span class="wh">stand</span> <span class="wh">by</span> <span class="wh">the</span> <span class="wh">Saigon</span> <span class="wh">River</span> <span class="wh">in</span> <span class="wh">Ho</span> <span class="wh">Chi</span> <span class="wh">Minh</span> <span class="wh">City</span> <span class="wh">and</span> <span class="wh">look</span> <span class="wh">up,</span> <span class="wh">one</span> <span class="wh">building</span> <span class="wh">rises</span> <span class="wh">far</span> <span class="wh">above</span> <span class="wh">everything</span> <span class="wh">around</span> <span class="wh">it.</span> <span class="wh">This</span> <span class="wh">is</span> <span class="wh">Landmark</span> <span class="wh">81,</span> <span class="wh">a</span> <span class="wh">skyscraper</span> <span class="wh">that</span> <span class="wh">reaches</span> <span class="wh">461.2</span> <span class="wh">metres</span> <span class="wh">at</span> <span class="wh">its</span> <span class="wh">highest</span> <span class="wh">point.</span> <span class="wh">It</span> <span class="wh">is</span> <span class="wh">the</span> <span class="wh">tallest</span> <span class="wh">building</span> <span class="wh">in</span> <span class="wh">Vietnam,</span> <span class="wh">and</span> <span class="wh">it</span> <span class="wh">has</span> <span class="wh">become</span> <span class="wh">a</span> <span class="wh">famous</span> <span class="wh">landmark</span> <span class="wh">that</span> <span class="wh">changed</span> <span class="wh">the</span> <span class="wh">city's</span> <span class="wh">skyline.</span> <span class="wh">The</span> <span class="wh">story</span> <span class="wh">of</span> <span class="wh">the</span> <span class="wh">tower</span> <span class="wh">began</span> <span class="wh">with</span> <span class="wh">a</span> <span class="wh">ceremony</span> <span class="wh">in</span> <span class="wh">December</span> <span class="wh">2014,</span> <span class="wh">when</span> <span class="wh">work</span> <span class="wh">on</span> <span class="wh">the</span> <span class="wh">site</span> <span class="wh">officially</span> <span class="wh">started.</span> <span class="wh">Many</span> <span class="wh">people</span> <span class="wh">and</span> <span class="wh">companies</span> <span class="wh">from</span> <span class="wh">different</span> <span class="wh">countries</span> <span class="wh">worked</span> <span class="wh">together</span> <span class="wh">on</span> <span class="wh">Landmark</span> <span class="wh">81.</span> <span class="wh">Vinhomes,</span> <span class="wh">a</span> <span class="wh">Vietnamese</span> <span class="wh">company,</span> <span class="wh">developed</span> <span class="wh">the</span> <span class="wh">project.</span></p></div></div>
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
 <section class="phan" id="btvn"><div class="phead">✍️ Bài về nhà</div><div class="kick k-amber"><span class="dot"></span>📚 Bài tập về nhà · Lesson 1</div>
   <h2>Trước buổi học sau…</h2>
 <div class="vi">Việc cần làm trước buổi sau — làm ở nhà. Nộp trước hạn: cộng điểm thi đua buổi sau; nộp trễ chỉ được một nửa điểm.</div>
-  <div class="btvnDs"><div class="btvnTieu">📚 Bắt buộc · Required</div><div class="btvnDong">🔁 Làm lại các câu em làm sai</div><div class="btvnDong">⭐ Làm phần Extra</div><div class="btvnDong">🎯 Bài riêng của em: 5 câu</div><div class="btvnTieu">Tự chọn · Optional</div><div class="btvnDong">📒 Ghi vào vở: từ vựng + kỹ năng (chép tay)</div><div class="btvnDong">🃏 Học từ vựng bài mới</div></div>
+  <div class="btvnDs"><div class="btvnTieu">📚 Bắt buộc · Required</div><div class="btvnDong">📖 Đọc lại bài · giữ câu «Use the text»</div><div class="btvnDong">🔁 Làm lại các câu em làm sai</div><div class="btvnDong">⭐ Làm phần Extra</div><div class="btvnDong">🎯 Bài riêng của em: 5 câu</div><div class="btvnTieu">Tự chọn · Optional</div><div class="btvnDong">📒 Ghi vào vở: từ vựng + kỹ năng (chép tay)</div><div class="btvnDong">🃏 Học từ vựng bài mới</div></div>
   <div class="sub">👋 Hẹn gặp em ở <span class="glow">Bài 2 — Spatial Order &amp; Adverbs of Frequency</span>! ✍️</div>
 </section>
 </main>

@@ -1,5 +1,150 @@
 <!DOCTYPE html>
 <html lang="en"><head><script>/* ==VA-DUPHONGGH-05-12== ban du phong GitHub: tieng -> kho tieng-1/tieng-2 */(function(){var T1="https://xuancongspk4d-cmd.github.io/tieng-1/",T2="https://xuancongspk4d-cmd.github.io/tieng-2/";function map(u){try{if(!u||typeof u!=="string")return u;var x=new URL(u,location.href),k=null;if(x.hostname==="audio.thaycong.com")k=x.pathname.slice(1);else if(x.origin===location.origin&&/^\/audio\//i.test(x.pathname))k=x.pathname.slice(7);if(k===null)return u;var d=decodeURIComponent(k);if(/^(USA1|USA2|USOC|assess)/i.test(d.split("/").pop()))return u;if(d.indexOf("/")<0)return T1+k+x.search;if(d.indexOf("luyen-noi/")===0)return "https://audio.thaycong.com/"+k;return T2+k+x.search;}catch(e){return u;}}window.__duPhongTieng=map;function boc(P){var d=Object.getOwnPropertyDescriptor(P,"src");if(d&&d.set)Object.defineProperty(P,"src",{get:d.get,set:function(v){d.set.call(this,map(v));},configurable:true});}boc(HTMLMediaElement.prototype);boc(HTMLSourceElement.prototype);var sa=Element.prototype.setAttribute;Element.prototype.setAttribute=function(n,v){if((this instanceof HTMLMediaElement||this instanceof HTMLSourceElement)&&String(n).toLowerCase()==="src")v=map(v);return sa.call(this,n,v);};var A=window.Audio;if(A){var N=function(s){return arguments.length?new A(map(s)):new A();};N.prototype=A.prototype;window.Audio=N;}var f=window.fetch;if(f)window.fetch=function(i,o){try{if(typeof i==="string")i=map(i);else if(i instanceof URL)i=map(String(i));else if(typeof Request!=="undefined"&&i instanceof Request){var m=map(i.url);if(m!==i.url)i=new Request(m,i);}}catch(_){}return f.call(this,i,o);};var xo=XMLHttpRequest.prototype.open;XMLHttpRequest.prototype.open=function(m,u){arguments[1]=map(u);return xo.apply(this,arguments);};function quet(){try{var e=document.querySelectorAll("audio[src],source[src],video[src]");for(var i=0;i<e.length;i++){var s=e[i].getAttribute("src"),m=map(s);if(m!==s)sa.call(e[i],"src",m);}}catch(_){}}var n=0,t=setInterval(function(){quet();if(++n>40)clearInterval(t);},500);document.addEventListener("DOMContentLoaded",quet);})();</script><meta name="robots" content="noindex,nofollow"><meta charset="utf-8"><!--VA-LAMNHE-25-09 · trang làm bài nhẹ — SINH TỪ trang học bằng sinh_lam_nhe.py, đừng sửa tay-->
+<script id="VA-HANGCHONOP-09-12">
+/* ==VA-HANGCHONOP-09-12== · HÀNG CHỜ NỘP BÀI KHI SUPABASE / MẠNG HỎNG (thầy 09/12: «làm thêm lớp đó cho khi supabase hỏng»).
+   Bọc window.fetch, CHỈ nhìn POST tới /rest/v1/submissions (bài làm). Gửi hỏng vì MẠNG (fetch ném lỗi) hoặc MÁY CHỦ 5xx / 408 / 429
+   → cất nguyên yêu cầu vào localStorage['hangChoNop'] + báo em «bài đã giữ trên máy, sẽ tự gửi lại».
+   KHÔNG đổi kết quả trả về: mã nộp vẫn nhận đúng lỗi như cũ (vẫn hiện nút nộp lại, sổ lỗi VA-SOLOI vẫn ghi).
+   Tự gửi lại: 4 giây sau khi mở trang · khi có mạng lại (online) · khi quay lại tab · mỗi 60 giây khi còn bài chờ.
+   2xx → xoá khỏi hàng · 4xx (409 trùng, 400 hồ sơ không còn…) → bỏ (gửi lại cũng vô ích) · mạng/5xx → giữ, thử sau. Quá 7 ngày → bỏ.
+   Chống trùng: cùng nội dung (body) chỉ giữ một bản; em bấm nộp lại mà lần ấy vào được → xoá bản đang chờ trùng nội dung.
+   Không giữ: BOARD-… (tín hiệu trên lớp), GAME-…, phiếu bình chọn (poll) — gửi muộn vô nghĩa.
+   Chèn ở VÙNG NGOÀI gói, ngay sau <head>, TRƯỚC mọi lớp bọc fetch khác → thấy body cuối cùng; gửi lại bằng fetch gốc. Nguồn: va_hangchonop.py */
+(function () {
+  var W = window;
+  if (W.__hangChoNop) return; W.__hangChoNop = 1;
+  var goc = W.fetch;
+  if (typeof goc !== 'function') return;
+  var KHOA = 'hangChoNop', TOI_DA = 40, HAN = 7 * 864e5, CO_BAN = 300000;
+  function doc() {
+    try { var a = JSON.parse(W.localStorage.getItem(KHOA) || '[]'); return Array.isArray(a) ? a : []; } catch (_) { return []; }
+  }
+  function luu(a) {
+    try {
+      if (!a.length) W.localStorage.removeItem(KHOA);
+      else W.localStorage.setItem(KHOA, JSON.stringify(a));
+      return true;
+    } catch (_) { return false; }
+  }
+  function laNop(u, o) {
+    try {
+      if (typeof u !== 'string' || !o || typeof o.body !== 'string') return false;
+      if (String(o.method || '').toUpperCase() !== 'POST') return false;
+      return /\/rest\/v1\/submissions(\?|$)/.test(u);
+    } catch (_) { return false; }
+  }
+  function nenGiu(body) {
+    try {
+      var g = JSON.parse(body); if (!g || typeof g !== 'object' || Array.isArray(g)) return false;
+      var ls = String(g.lesson || '');
+      if (/^(BOARD|GAME)-/.test(ls)) return false;
+      var it = g.items;
+      if (Array.isArray(it) && it[0] && (it[0].q === 'poll' || it[0].q === 'here')) return false;
+      return true;
+    } catch (_) { return false; }
+  }
+  function layDau(o) {
+    var h = {}, src = o.headers;
+    try {
+      if (src && typeof src.forEach === 'function' && !Array.isArray(src)) src.forEach(function (v, k) { h[k] = v; });
+      else if (Array.isArray(src)) src.forEach(function (p) { h[p[0]] = p[1]; });
+      else if (src) for (var k in src) if (Object.prototype.hasOwnProperty.call(src, k)) h[k] = src[k];
+    } catch (_) {}
+    return h;
+  }
+  function loiTam(st) { return st >= 500 || st === 408 || st === 429; }
+  var hop = null, hen = 0;
+  function bao(chu, mau) {
+    try {
+      var D = W.document; if (!D || !D.body) return;
+      if (!hop) {
+        hop = D.createElement('div'); hop.id = 'hangChoNopBao';
+        hop.style.cssText = 'position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:2147482000;max-width:92vw;'
+          + 'box-sizing:border-box;padding:12px 16px;border-radius:12px;font:600 15px/1.4 system-ui,sans-serif;'
+          + 'box-shadow:0 6px 24px rgba(0,0,0,.35);text-align:center;';
+        D.body.appendChild(hop);
+      }
+      hop.style.background = mau || '#7a4b00'; hop.style.color = '#fff'; hop.textContent = chu; hop.style.display = 'block';
+      clearTimeout(hen); hen = setTimeout(function () { if (hop) hop.style.display = 'none'; }, 9000);
+    } catch (_) {}
+  }
+  function giu(u, o) {
+    var a = doc(), b = o.body;
+    if (b.length > CO_BAN) return false;
+    for (var i = 0; i < a.length; i++) if (a[i].b === b) return true;
+    a.push({ luc: Date.now(), u: u, h: layDau(o), b: b, n: 0 });
+    while (a.length > TOI_DA) a.shift();
+    return luu(a);
+  }
+  function boTrung(b) {
+    var a = doc(), c = a.filter(function (x) { return x.b !== b; });
+    if (c.length !== a.length) luu(c);
+  }
+  var dangGui = false;
+  function guiLai() {
+    if (dangGui) return;
+    var a = doc(); if (!a.length) return;
+    var bay = Date.now();
+    a = a.filter(function (x) { return x && x.u && typeof x.b === 'string' && bay - (x.luc || 0) < HAN; });
+    luu(a);
+    var x = null;
+    for (var i = 0; i < a.length; i++) if (!a[i].dang || bay - a[i].dang > 30000) { x = a[i]; break; }
+    if (!x) return;
+    x.dang = bay; luu(a);
+    dangGui = true;
+    var xong = function (bo) {
+      dangGui = false;
+      var c = doc(), con = [];
+      for (var j = 0; j < c.length; j++) {
+        if (c[j].b === x.b) { if (!bo) { c[j].dang = 0; c[j].n = (c[j].n || 0) + 1; con.push(c[j]); } }
+        else con.push(c[j]);
+      }
+      luu(con);
+      if (bo === 'ok') {
+        if (!con.length) bao('✅ Đã gửi xong bài đang chờ lên máy chủ.', '#1f6b3a');
+        setTimeout(guiLai, 300);
+      }
+    };
+    try {
+      goc.call(W, x.u, { method: 'POST', headers: x.h, body: x.b }).then(function (r) {
+        var st = (r && r.status) || 0;
+        if (r && r.ok) xong('ok');
+        else if (st && !loiTam(st)) xong('bo');
+        else xong(false);
+      }, function () { xong(false); });
+    } catch (_) { xong(false); }
+  }
+  W.fetch = function (u, o) {
+    var nop = laNop(u, o);
+    var p = goc.apply(this, arguments);
+    if (!nop) return p;
+    var b = o.body;
+    return p.then(function (r) {
+      try {
+        if (r && r.ok) boTrung(b);
+        else if (r && loiTam(r.status) && nenGiu(b) && giu(u, o))
+          bao('📶 Máy chủ đang trục trặc — bài của em đã được GIỮ TRÊN MÁY và sẽ tự gửi lại. Đừng xoá dữ liệu trình duyệt nhé.');
+      } catch (_) {}
+      return r;
+    }, function (e) {
+      try {
+        if (nenGiu(b) && giu(u, o))
+          bao('📶 Mạng đang trục trặc — bài của em đã được GIỮ TRÊN MÁY và sẽ tự gửi lại khi có mạng.');
+      } catch (_) {}
+      throw e;
+    });
+  };
+  W.fetch.__daBocHangCho = 1;
+  W.__hangChoNopXem = function () { return doc(); };
+  W.__hangChoNopGui = guiLai;
+  try {
+    setTimeout(guiLai, 4000);
+    setInterval(function () { if (doc().length) guiLai(); }, 60000);
+    W.addEventListener('online', function () { setTimeout(guiLai, 1500); });
+    W.document.addEventListener('visibilitychange', function () { if (!W.document.hidden) setTimeout(guiLai, 1000); });
+  } catch (_) {}
+})();
+</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>B1-C2L1 · Why do many teenagers feel tired? · làm bài</title>
 <style>
@@ -64,7 +209,7 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <div class="vi">Trang này dùng khi trang học trên máy không mở được. Số câu giống hệt trang học. Làm xong phần nào bấm «📤 Nộp phần này» — biết điểm ngay.</div>
 <div id="vao"></div>
 <section class="phan" data-si="7" data-p="1">
-<div class="phead"><span class="pso">Phần 1/5</span> · ✍ Skill check · which word is stressed? · câu 1–3</div>
+<div class="phead"><span class="pso">Phần 1/6</span> · ✍ Skill check · which word is stressed? · câu 1–3</div>
 <details class="hoc"><summary>📘 Học trước khi làm · Today&#x27;s plan</summary><div class="kick k-sky"><span class="dot"></span>Lesson 1 · Listening</div>
   <h2>Today’s plan · 60 minutes</h2>
 <div class="vi">Các chặng của buổi hôm nay.</div>
@@ -121,7 +266,7 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
 <section class="phan" data-si="9" data-p="2">
-<div class="phead"><span class="pso">Phần 2/5</span> · 🎧 Listen 1 · main ideas · câu 4–8</div>
+<div class="phead"><span class="pso">Phần 2/6</span> · 🎧 Listen 1 · main ideas · câu 4–8</div>
 
 <div class="cham"><div class="rws-body">
     <div class="rws-left">
@@ -143,27 +288,27 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
           <div class="qhead">Questions 4–8 · Multiple choice</div>
           <span class="qrule">Choose the correct letter, <b>A</b>, <b>B</b> or <b>C</b></span>
           <div class="qvi-vi">👉 Nghe toàn bài. Chọn đáp án đúng A, B hoặc C.</div>
-          <div class="qitem" data-qn="4" id="rq4" data-loi="3" data-loi-tay="1" data-cum="3:A common reason is not getting enough sleep"><div class="qt"><span class="qno">4</span>Which common reason for feeling tired does Dr Lan mention?</div>
+          <div class="qitem" data-qn="4" id="rq4" data-loi="3" data-loi-tay="1" data-cum="3:A common reason is not getting enough sleep" data-cum-t="18.91-34.48"><div class="qt"><span class="qno">4</span>Which common reason for feeling tired does Dr Lan mention?</div>
             <div class="qopt" data-q="q4">A · Their lessons start too early in the day.</div>
             <div class="qopt" data-q="q4" data-ok="">B · They don’t get as much sleep as they need.</div>
             <div class="qopt" data-q="q4">C · They eat too little at breakfast.</div>
           </div>
-          <div class="qitem" data-qn="5" id="rq5" data-loi="6,7" data-loi-tay="1" data-cum="6:I can't fall asleep that early|7:It's not laziness — it's biology"><div class="qt"><span class="qno">5</span>How does Dr Lan explain An’s problem with falling asleep?</div>
+          <div class="qitem" data-qn="5" id="rq5" data-loi="6,7" data-loi-tay="1" data-cum="6:I can't fall asleep that early|7:It's not laziness — it's biology" data-cum-t="49.59-67.5"><div class="qt"><span class="qno">5</span>How does Dr Lan explain An’s problem with falling asleep?</div>
             <div class="qopt" data-q="q5">A · He is being lazy.</div>
             <div class="qopt" data-q="q5">B · He drinks energy drinks in the evening.</div>
             <div class="qopt" data-q="q5" data-ok="">C · It is a natural part of being his age.</div>
           </div>
-          <div class="qitem" data-qn="6" id="rq6" data-loi="11" data-loi-tay="1" data-cum="11:Wake up no more than one or two hours later than usual"><div class="qt"><span class="qno">6</span>What does Dr Lan advise for Sunday morning after a late night on Saturday?</div>
+          <div class="qitem" data-qn="6" id="rq6" data-loi="11" data-loi-tay="1" data-cum="11:Wake up no more than one or two hours later than usual" data-cum-t="90.55-108.32"><div class="qt"><span class="qno">6</span>What does Dr Lan advise for Sunday morning after a late night on Saturday?</div>
             <div class="qopt" data-q="q6" data-ok="">A · Get up within two hours of your normal time.</div>
             <div class="qopt" data-q="q6">B · Sleep until lunchtime to catch up.</div>
             <div class="qopt" data-q="q6">C · Go to bed late again on Sunday night.</div>
           </div>
-          <div class="qitem" data-qn="7" id="rq7" data-loi="15" data-loi-tay="1" data-cum="15:They can keep you awake when your body needs rest"><div class="qt"><span class="qno">7</span>What does Dr Lan say about coffee and energy drinks?</div>
+          <div class="qitem" data-qn="7" id="rq7" data-loi="15" data-loi-tay="1" data-cum="15:They can keep you awake when your body needs rest" data-cum-t="123.61-133.06"><div class="qt"><span class="qno">7</span>What does Dr Lan say about coffee and energy drinks?</div>
             <div class="qopt" data-q="q7">A · They are fine to have before a test.</div>
             <div class="qopt" data-q="q7">B · They are as good for you as water.</div>
             <div class="qopt" data-q="q7" data-ok="">C · They can keep you from sleeping when you need rest.</div>
           </div>
-          <div class="qitem" data-qn="8" id="rq8" data-loi="19" data-loi-tay="1" data-cum="19:It's when your body and your brain get ready for tomorrow"><div class="qt"><span class="qno">8</span>What is Dr Lan’s final point about sleep?</div>
+          <div class="qitem" data-qn="8" id="rq8" data-loi="19" data-loi-tay="1" data-cum="19:It's when your body and your brain get ready for tomorrow" data-cum-t="156.09-163.46"><div class="qt"><span class="qno">8</span>What is Dr Lan’s final point about sleep?</div>
             <div class="qopt" data-q="q8">A · It matters for your body but not for your brain.</div>
             <div class="qopt" data-q="q8" data-ok="">B · It helps you get ready for the next day.</div>
             <div class="qopt" data-q="q8">C · It is mostly wasted time.</div>
@@ -176,7 +321,7 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
 <section class="phan" data-si="10" data-p="3">
-<div class="phead"><span class="pso">Phần 3/5</span> · 🎧 Listen 2 · complete the notes · câu 9–14</div>
+<div class="phead"><span class="pso">Phần 3/6</span> · 🎧 Listen 2 · complete the notes · câu 9–14</div>
 
 <div class="cham"><div class="rws-body">
     <div class="rws-left">
@@ -199,12 +344,12 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
           <span class="qrule">Write <b>ONE WORD AND/OR A NUMBER</b> for each answer.</span>
           <div class="qvi-vi">👉 Nghe lại. Từ còn thiếu là những từ bác sĩ Lan nhấn mạnh. Mỗi chỗ trống viết MỘT TỪ VÀ/HOẶC MỘT SỐ.</div>
           <div class="qt">SLEEP TALK — NOTES</div>
-          <div class="qitem" data-qn="9" id="rq9" data-loi="3,18" data-loi-tay="1" data-cum="3:doctors recommend between eight and ten hours a night|18:eight to ten hours"><div class="qt"><span class="qno">9</span>• <b>Doctors’ advice for ages 13–18:</b> <input class="gap" data-a="eight|8" placeholder="ONE WORD"> to … hours of sleep a night</div></div>
-          <div class="qitem" data-qn="10" id="rq10" data-loi="3,18" data-loi-tay="1" data-cum="3:between eight and ten hours a night|18:eight to ten hours"><div class="qt"><span class="qno">10</span>&nbsp;&nbsp;… to <input class="gap" data-a="ten|10" placeholder="ONE WORD"> hours of sleep a night</div></div>
-          <div class="qitem" data-qn="11" id="rq11" data-loi="7" data-loi-tay="1" data-cum="7:your body clock moves later"><div class="qt"><span class="qno">11</span>• <b>Teenage years:</b> the body clock moves <input class="gap" data-a="later" placeholder="ONE WORD"> </div></div>
-          <div class="qitem" data-qn="12" id="rq12" data-loi="9" data-loi-tay="1" data-cum="9:keep the same bedtime every night"><div class="qt"><span class="qno">12</span>• <b>Tip 1:</b> go to bed at the <input class="gap" data-a="same" placeholder="ONE WORD"> time every night, weekends too</div></div>
-          <div class="qitem" data-qn="13" id="rq13" data-loi="9" data-loi-tay="1" data-cum="9:put your phone away"><div class="qt"><span class="qno">13</span>• <b>Tip 2:</b> phone → put it <input class="gap" data-a="away" placeholder="ONE WORD"> </div></div>
-          <div class="qitem" data-qn="14" id="rq14" data-loi="9,10" data-loi-tay="1" data-cum="9:about an hour before bed|10:An hour?"><div class="qt"><span class="qno">14</span>&nbsp;&nbsp;… roughly one <input class="gap" data-a="hour" placeholder="ONE WORD"> before you go to bed</div></div>
+          <div class="qitem" data-qn="9" id="rq9" data-loi="3,18" data-loi-tay="1" data-cum="3:doctors recommend between eight and ten hours a night|18:eight to ten hours" data-cum-t="18.91-156.05"><div class="qt"><span class="qno">9</span>• <b>Doctors’ advice for ages 13–18:</b> <input class="gap" data-a="eight|8" placeholder="ONE WORD"> to … hours of sleep a night</div></div>
+          <div class="qitem" data-qn="10" id="rq10" data-loi="3,18" data-loi-tay="1" data-cum="3:between eight and ten hours a night|18:eight to ten hours" data-cum-t="18.91-156.05"><div class="qt"><span class="qno">10</span>&nbsp;&nbsp;… to <input class="gap" data-a="ten|10" placeholder="ONE WORD"> hours of sleep a night</div></div>
+          <div class="qitem" data-qn="11" id="rq11" data-loi="7" data-loi-tay="1" data-cum="7:your body clock moves later" data-cum-t="54.01-67.5"><div class="qt"><span class="qno">11</span>• <b>Teenage years:</b> the body clock moves <input class="gap" data-a="later" placeholder="ONE WORD"> </div></div>
+          <div class="qitem" data-qn="12" id="rq12" data-loi="9" data-loi-tay="1" data-cum="9:keep the same bedtime every night" data-cum-t="70.57-85.5"><div class="qt"><span class="qno">12</span>• <b>Tip 1:</b> go to bed at the <input class="gap" data-a="same" placeholder="ONE WORD"> time every night, weekends too</div></div>
+          <div class="qitem" data-qn="13" id="rq13" data-loi="9" data-loi-tay="1" data-cum="9:put your phone away" data-cum-t="70.57-85.5"><div class="qt"><span class="qno">13</span>• <b>Tip 2:</b> phone → put it <input class="gap" data-a="away" placeholder="ONE WORD"> </div></div>
+          <div class="qitem" data-qn="14" id="rq14" data-loi="9,10" data-loi-tay="1" data-cum="9:about an hour before bed|10:An hour?" data-cum-t="70.57-90.44"><div class="qt"><span class="qno">14</span>&nbsp;&nbsp;… roughly one <input class="gap" data-a="hour" placeholder="ONE WORD"> before you go to bed</div></div>
         </div>
       </div>
     </div>
@@ -212,8 +357,8 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
-<section class="phan" data-si="18" data-p="4" id="extra">
-<div class="phead"><span class="pso">Phần 4/5 · EXTRA</span> · ✍ Vocabulary · fill the gap · câu 15–20</div>
+<section class="phan" data-si="14" data-p="4">
+<div class="phead"><span class="pso">Phần 4/6</span> · 🎧 Dictation · câu 15–19</div>
 <details class="hoc"><summary>📘 Học trước khi làm · Mẫu câu · pass on advice</summary><div class="grid">
     <div>1 · model</div>
     <div>2 · pass on a tip · 3 students</div>
@@ -255,6 +400,24 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
     <div class="card"><div class="sub">2 · “You stressed the word ______ clearly.”</div></div>
     <div class="card"><div class="sub">3 · “One reason you could add is ______.”</div></div>
   </div></details>
+<div class="cham"><div class="kick k-sky"><span class="dot"></span>🎮 Game cuối buổi · Dictation</div>
+  <h2>Listen twice and fill the gap 🎧</h2>
+<div class="vi">Nghe câu 2 lần, rồi điền 1 từ còn thiếu trước khi hết giờ ⏱. Không phân biệt chữ hoa, chữ thường.</div>
+  <div class="dictBar"><span class="dictSo">Câu tiếp: 1/5</span><span class="dictDem"></span></div>
+  <div class="dictGhi">📌 Bắt buộc ở nhà (5 câu · 1 từ) — Bấm ▶ ở từng câu để nghe lại thoải mái, không giới hạn thời gian.</div>
+  <div class="grid">
+    <div class="crow dictRow" data-qn="120" data-dt-a="24.73" data-dt-b="27.80"><span class="dictDau"><span class="qno">15</span><audio controls preload="none" src="audio/b1/b1-c2-ls1-nghe.mp3#t=24.73,27.80"></audio></span>How much sleep you need <input class="gap" data-a="depends" placeholder="1 word"> on your age.</div>
+    <div class="crow dictRow" data-qn="121" data-dt-a="56.09" data-dt-b="60.04"><span class="dictDau"><span class="qno">16</span><audio controls preload="none" src="audio/b1/b1-c2-ls1-nghe.mp3#t=56.09,60.04"></audio></span>During the <input class="gap" data-a="teenage" placeholder="1 word"> years, your body clock moves later.</div>
+    <div class="crow dictRow" data-qn="122" data-dt-a="70.57" data-dt-b="75.36"><span class="dictDau"><span class="qno">17</span><audio controls preload="none" src="audio/b1/b1-c2-ls1-nghe.mp3#t=70.57,75.36"></audio></span>First, keep the same bedtime every night, even at <input class="gap" data-a="weekends" placeholder="1 word">.</div>
+    <div class="crow dictRow" data-qn="123" data-dt-a="114.55" data-dt-b="117.84"><span class="dictDau"><span class="qno">18</span><audio controls preload="none" src="audio/b1/b1-c2-ls1-nghe.mp3#t=114.55,117.84"></audio></span>Open your <input class="gap" data-a="curtains" placeholder="1 word">, or walk to school if you can.</div>
+    <div class="crow dictRow" data-qn="124" data-dt-a="159.85" data-dt-b="163.46"><span class="dictDau"><span class="qno">19</span><audio controls preload="none" src="audio/b1/b1-c2-ls1-nghe.mp3#t=159.85,163.46"></audio></span>It's when your body and your brain get ready for <input class="gap" data-a="tomorrow" placeholder="1 word">.</div>
+  </div></div>
+<div class="ket"></div>
+<div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
+</section>
+<section class="phan" data-si="19" data-p="5" id="extra">
+<div class="phead"><span class="pso">Phần 5/6 · EXTRA</span> · ✍ Vocabulary · fill the gap · câu 20–25</div>
+
 <div class="cham"><div class="kick k-green"><span class="dot"></span>✍ Vocabulary · 8 words, 6 gaps</div>
   <h2>Fill the gap 🗂</h2>
   <div class="sub wbLenh">Tap a word, then tap a gap. Use each word once. 2 words are extra.</div>
@@ -263,18 +426,18 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
     <span class="tuchip">teenager</span><span class="tuchip">recommend</span><span class="tuchip">body clock</span><span class="tuchip">alert</span><span class="tuchip">yawn</span><span class="tuchip">sleepy</span><span class="tuchip">stay up late</span><span class="tuchip">lack of sleep</span>
   </div>
   <div class="grid">
-    <div class="qitem card" data-qn="15"><div class="sub"><span class="qno">15</span> An often feels <select class="blank" data-w="sleepy"><option value="">— chọn —</option><option>teenager</option><option>recommend</option><option>body clock</option><option>alert</option><option>yawn</option><option>sleepy</option><option>stay up late</option><option>lack of sleep</option></select> in his morning lessons and wants to put his head on the desk.</div></div>
-    <div class="qitem card" data-qn="16"><div class="sub"><span class="qno">16</span> After a good night’s sleep, it is easier to be <select class="blank" data-w="alert"><option value="">— chọn —</option><option>teenager</option><option>recommend</option><option>body clock</option><option>alert</option><option>yawn</option><option>sleepy</option><option>stay up late</option><option>lack of sleep</option></select> and focus in class.</div></div>
-    <div class="qitem card" data-qn="17"><div class="sub"><span class="qno">17</span> Minh opened his mouth wide and started to <select class="blank" data-w="yawn"><option value="">— chọn —</option><option>teenager</option><option>recommend</option><option>body clock</option><option>alert</option><option>yawn</option><option>sleepy</option><option>stay up late</option><option>lack of sleep</option></select> because he was very tired.</div></div>
-    <div class="qitem card" data-qn="18"><div class="sub"><span class="qno">18</span> A <select class="blank" data-w="teenager"><option value="">— chọn —</option><option>teenager</option><option>recommend</option><option>body clock</option><option>alert</option><option>yawn</option><option>sleepy</option><option>stay up late</option><option>lack of sleep</option></select> is a person between thirteen and nineteen years old.</div></div>
-    <div class="qitem card" data-qn="19"><div class="sub"><span class="qno">19</span> I don’t want to <select class="blank" data-w="stay up late"><option value="">— chọn —</option><option>teenager</option><option>recommend</option><option>body clock</option><option>alert</option><option>yawn</option><option>sleepy</option><option>stay up late</option><option>lack of sleep</option></select> tonight because I have a test tomorrow.</div></div>
-    <div class="qitem card" data-qn="20"><div class="sub"><span class="qno">20</span> Getting much less sleep than your body needs is called <select class="blank" data-w="lack of sleep"><option value="">— chọn —</option><option>teenager</option><option>recommend</option><option>body clock</option><option>alert</option><option>yawn</option><option>sleepy</option><option>stay up late</option><option>lack of sleep</option></select>.</div></div>
+    <div class="qitem card" data-qn="15"><div class="sub"><span class="qno">20</span> An often feels <select class="blank" data-w="sleepy"><option value="">— chọn —</option><option>teenager</option><option>recommend</option><option>body clock</option><option>alert</option><option>yawn</option><option>sleepy</option><option>stay up late</option><option>lack of sleep</option></select> in his morning lessons and wants to put his head on the desk.</div></div>
+    <div class="qitem card" data-qn="16"><div class="sub"><span class="qno">21</span> After a good night’s sleep, it is easier to be <select class="blank" data-w="alert"><option value="">— chọn —</option><option>teenager</option><option>recommend</option><option>body clock</option><option>alert</option><option>yawn</option><option>sleepy</option><option>stay up late</option><option>lack of sleep</option></select> and focus in class.</div></div>
+    <div class="qitem card" data-qn="17"><div class="sub"><span class="qno">22</span> Minh opened his mouth wide and started to <select class="blank" data-w="yawn"><option value="">— chọn —</option><option>teenager</option><option>recommend</option><option>body clock</option><option>alert</option><option>yawn</option><option>sleepy</option><option>stay up late</option><option>lack of sleep</option></select> because he was very tired.</div></div>
+    <div class="qitem card" data-qn="18"><div class="sub"><span class="qno">23</span> A <select class="blank" data-w="teenager"><option value="">— chọn —</option><option>teenager</option><option>recommend</option><option>body clock</option><option>alert</option><option>yawn</option><option>sleepy</option><option>stay up late</option><option>lack of sleep</option></select> is a person between thirteen and nineteen years old.</div></div>
+    <div class="qitem card" data-qn="19"><div class="sub"><span class="qno">24</span> I don’t want to <select class="blank" data-w="stay up late"><option value="">— chọn —</option><option>teenager</option><option>recommend</option><option>body clock</option><option>alert</option><option>yawn</option><option>sleepy</option><option>stay up late</option><option>lack of sleep</option></select> tonight because I have a test tomorrow.</div></div>
+    <div class="qitem card" data-qn="20"><div class="sub"><span class="qno">25</span> Getting much less sleep than your body needs is called <select class="blank" data-w="lack of sleep"><option value="">— chọn —</option><option>teenager</option><option>recommend</option><option>body clock</option><option>alert</option><option>yawn</option><option>sleepy</option><option>stay up late</option><option>lack of sleep</option></select>.</div></div>
   </div></div>
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
-<section class="phan" data-si="19" data-p="5">
-<div class="phead"><span class="pso">Phần 5/5 · EXTRA</span> · 🔊 Stressed words · listen again · câu 21–24</div>
+<section class="phan" data-si="20" data-p="6">
+<div class="phead"><span class="pso">Phần 6/6 · EXTRA</span> · 🔊 Stressed words · listen again · câu 26–29</div>
 
 <div class="cham"><div class="rws-body">
     <div class="rws-left">
@@ -290,28 +453,28 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
       </div>
     </div>
     <div class="rws-right">
-      <div class="rhead">Questions 21–24</div>
+      <div class="rhead">Questions 26–29</div>
       <div class="rqs">
         <div class="qgroup">
-          <div class="qhead">Questions 21–24 · Multiple choice</div>
+          <div class="qhead">Questions 26–29 · Multiple choice</div>
           <span class="qrule">Which word or phrase does Dr Lan stress? Choose <b>A</b>, <b>B</b> or <b>C</b></span>
           <div class="qvi-vi">👉 Nghe lại bài. Ở mỗi đoạn, bác sĩ Lan nhấn mạnh từ/cụm nào? Chọn A, B hoặc C.</div>
-          <div class="qitem" data-qn="21" id="rq21" data-loi="1" data-loi-tay="1" data-cum="1:how you learn, how you feel and even how you grow: sleep"><div class="qt"><span class="qno">21</span>At the start, when Dr Lan names the topic of her talk</div>
+          <div class="qitem" data-qn="21" id="rq21" data-loi="1" data-loi-tay="1" data-cum="1:how you learn, how you feel and even how you grow: sleep" data-cum-t="0.0-11.97"><div class="qt"><span class="qno">26</span>At the start, when Dr Lan names the topic of her talk</div>
             <div class="qopt" data-q="q21">A · learn</div>
             <div class="qopt" data-q="q21">B · grow</div>
             <div class="qopt" data-q="q21" data-ok="">C · sleep</div>
           </div>
-          <div class="qitem" data-qn="22" id="rq22" data-loi="3" data-loi-tay="1" data-cum="3:A common reason is not getting enough sleep"><div class="qt"><span class="qno">22</span>When Dr Lan gives a common reason students feel tired</div>
+          <div class="qitem" data-qn="22" id="rq22" data-loi="3" data-loi-tay="1" data-cum="3:A common reason is not getting enough sleep" data-cum-t="18.91-34.48"><div class="qt"><span class="qno">27</span>When Dr Lan gives a common reason students feel tired</div>
             <div class="qopt" data-q="q22">A · reason</div>
             <div class="qopt" data-q="q22" data-ok="">B · enough</div>
             <div class="qopt" data-q="q22">C · getting</div>
           </div>
-          <div class="qitem" data-qn="23" id="rq23" data-loi="7" data-loi-tay="1" data-cum="7:During the teenage years, your body clock moves later"><div class="qt"><span class="qno">23</span>When Dr Lan explains what changes in the teenage years</div>
+          <div class="qitem" data-qn="23" id="rq23" data-loi="7" data-loi-tay="1" data-cum="7:During the teenage years, your body clock moves later" data-cum-t="54.01-67.5"><div class="qt"><span class="qno">28</span>When Dr Lan explains what changes in the teenage years</div>
             <div class="qopt" data-q="q23">A · teenage</div>
             <div class="qopt" data-q="q23" data-ok="">B · body clock</div>
             <div class="qopt" data-q="q23">C · years</div>
           </div>
-          <div class="qitem" data-qn="24" id="rq24" data-loi="9" data-loi-tay="1" data-cum="9:First, keep the same bedtime every night, even at weekends"><div class="qt"><span class="qno">24</span>In Dr Lan’s first tip</div>
+          <div class="qitem" data-qn="24" id="rq24" data-loi="9" data-loi-tay="1" data-cum="9:First, keep the same bedtime every night, even at weekends" data-cum-t="70.57-85.5"><div class="qt"><span class="qno">29</span>In Dr Lan’s first tip</div>
             <div class="qopt" data-q="q24" data-ok="">A · same</div>
             <div class="qopt" data-q="q24">B · every</div>
             <div class="qopt" data-q="q24">C · night</div>

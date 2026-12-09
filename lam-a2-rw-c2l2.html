@@ -1,5 +1,150 @@
 <!DOCTYPE html>
 <html lang="en"><head><script>/* ==VA-DUPHONGGH-05-12== ban du phong GitHub: tieng -> kho tieng-1/tieng-2 */(function(){var T1="https://xuancongspk4d-cmd.github.io/tieng-1/",T2="https://xuancongspk4d-cmd.github.io/tieng-2/";function map(u){try{if(!u||typeof u!=="string")return u;var x=new URL(u,location.href),k=null;if(x.hostname==="audio.thaycong.com")k=x.pathname.slice(1);else if(x.origin===location.origin&&/^\/audio\//i.test(x.pathname))k=x.pathname.slice(7);if(k===null)return u;var d=decodeURIComponent(k);if(/^(USA1|USA2|USOC|assess)/i.test(d.split("/").pop()))return u;if(d.indexOf("/")<0)return T1+k+x.search;if(d.indexOf("luyen-noi/")===0)return "https://audio.thaycong.com/"+k;return T2+k+x.search;}catch(e){return u;}}window.__duPhongTieng=map;function boc(P){var d=Object.getOwnPropertyDescriptor(P,"src");if(d&&d.set)Object.defineProperty(P,"src",{get:d.get,set:function(v){d.set.call(this,map(v));},configurable:true});}boc(HTMLMediaElement.prototype);boc(HTMLSourceElement.prototype);var sa=Element.prototype.setAttribute;Element.prototype.setAttribute=function(n,v){if((this instanceof HTMLMediaElement||this instanceof HTMLSourceElement)&&String(n).toLowerCase()==="src")v=map(v);return sa.call(this,n,v);};var A=window.Audio;if(A){var N=function(s){return arguments.length?new A(map(s)):new A();};N.prototype=A.prototype;window.Audio=N;}var f=window.fetch;if(f)window.fetch=function(i,o){try{if(typeof i==="string")i=map(i);else if(i instanceof URL)i=map(String(i));else if(typeof Request!=="undefined"&&i instanceof Request){var m=map(i.url);if(m!==i.url)i=new Request(m,i);}}catch(_){}return f.call(this,i,o);};var xo=XMLHttpRequest.prototype.open;XMLHttpRequest.prototype.open=function(m,u){arguments[1]=map(u);return xo.apply(this,arguments);};function quet(){try{var e=document.querySelectorAll("audio[src],source[src],video[src]");for(var i=0;i<e.length;i++){var s=e[i].getAttribute("src"),m=map(s);if(m!==s)sa.call(e[i],"src",m);}}catch(_){}}var n=0,t=setInterval(function(){quet();if(++n>40)clearInterval(t);},500);document.addEventListener("DOMContentLoaded",quet);})();</script><meta name="robots" content="noindex,nofollow"><meta charset="utf-8"><!--VA-LAMNHE-25-09 · trang làm bài nhẹ — SINH TỪ trang học bằng sinh_lam_nhe.py, đừng sửa tay-->
+<script id="VA-HANGCHONOP-09-12">
+/* ==VA-HANGCHONOP-09-12== · HÀNG CHỜ NỘP BÀI KHI SUPABASE / MẠNG HỎNG (thầy 09/12: «làm thêm lớp đó cho khi supabase hỏng»).
+   Bọc window.fetch, CHỈ nhìn POST tới /rest/v1/submissions (bài làm). Gửi hỏng vì MẠNG (fetch ném lỗi) hoặc MÁY CHỦ 5xx / 408 / 429
+   → cất nguyên yêu cầu vào localStorage['hangChoNop'] + báo em «bài đã giữ trên máy, sẽ tự gửi lại».
+   KHÔNG đổi kết quả trả về: mã nộp vẫn nhận đúng lỗi như cũ (vẫn hiện nút nộp lại, sổ lỗi VA-SOLOI vẫn ghi).
+   Tự gửi lại: 4 giây sau khi mở trang · khi có mạng lại (online) · khi quay lại tab · mỗi 60 giây khi còn bài chờ.
+   2xx → xoá khỏi hàng · 4xx (409 trùng, 400 hồ sơ không còn…) → bỏ (gửi lại cũng vô ích) · mạng/5xx → giữ, thử sau. Quá 7 ngày → bỏ.
+   Chống trùng: cùng nội dung (body) chỉ giữ một bản; em bấm nộp lại mà lần ấy vào được → xoá bản đang chờ trùng nội dung.
+   Không giữ: BOARD-… (tín hiệu trên lớp), GAME-…, phiếu bình chọn (poll) — gửi muộn vô nghĩa.
+   Chèn ở VÙNG NGOÀI gói, ngay sau <head>, TRƯỚC mọi lớp bọc fetch khác → thấy body cuối cùng; gửi lại bằng fetch gốc. Nguồn: va_hangchonop.py */
+(function () {
+  var W = window;
+  if (W.__hangChoNop) return; W.__hangChoNop = 1;
+  var goc = W.fetch;
+  if (typeof goc !== 'function') return;
+  var KHOA = 'hangChoNop', TOI_DA = 40, HAN = 7 * 864e5, CO_BAN = 300000;
+  function doc() {
+    try { var a = JSON.parse(W.localStorage.getItem(KHOA) || '[]'); return Array.isArray(a) ? a : []; } catch (_) { return []; }
+  }
+  function luu(a) {
+    try {
+      if (!a.length) W.localStorage.removeItem(KHOA);
+      else W.localStorage.setItem(KHOA, JSON.stringify(a));
+      return true;
+    } catch (_) { return false; }
+  }
+  function laNop(u, o) {
+    try {
+      if (typeof u !== 'string' || !o || typeof o.body !== 'string') return false;
+      if (String(o.method || '').toUpperCase() !== 'POST') return false;
+      return /\/rest\/v1\/submissions(\?|$)/.test(u);
+    } catch (_) { return false; }
+  }
+  function nenGiu(body) {
+    try {
+      var g = JSON.parse(body); if (!g || typeof g !== 'object' || Array.isArray(g)) return false;
+      var ls = String(g.lesson || '');
+      if (/^(BOARD|GAME)-/.test(ls)) return false;
+      var it = g.items;
+      if (Array.isArray(it) && it[0] && (it[0].q === 'poll' || it[0].q === 'here')) return false;
+      return true;
+    } catch (_) { return false; }
+  }
+  function layDau(o) {
+    var h = {}, src = o.headers;
+    try {
+      if (src && typeof src.forEach === 'function' && !Array.isArray(src)) src.forEach(function (v, k) { h[k] = v; });
+      else if (Array.isArray(src)) src.forEach(function (p) { h[p[0]] = p[1]; });
+      else if (src) for (var k in src) if (Object.prototype.hasOwnProperty.call(src, k)) h[k] = src[k];
+    } catch (_) {}
+    return h;
+  }
+  function loiTam(st) { return st >= 500 || st === 408 || st === 429; }
+  var hop = null, hen = 0;
+  function bao(chu, mau) {
+    try {
+      var D = W.document; if (!D || !D.body) return;
+      if (!hop) {
+        hop = D.createElement('div'); hop.id = 'hangChoNopBao';
+        hop.style.cssText = 'position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:2147482000;max-width:92vw;'
+          + 'box-sizing:border-box;padding:12px 16px;border-radius:12px;font:600 15px/1.4 system-ui,sans-serif;'
+          + 'box-shadow:0 6px 24px rgba(0,0,0,.35);text-align:center;';
+        D.body.appendChild(hop);
+      }
+      hop.style.background = mau || '#7a4b00'; hop.style.color = '#fff'; hop.textContent = chu; hop.style.display = 'block';
+      clearTimeout(hen); hen = setTimeout(function () { if (hop) hop.style.display = 'none'; }, 9000);
+    } catch (_) {}
+  }
+  function giu(u, o) {
+    var a = doc(), b = o.body;
+    if (b.length > CO_BAN) return false;
+    for (var i = 0; i < a.length; i++) if (a[i].b === b) return true;
+    a.push({ luc: Date.now(), u: u, h: layDau(o), b: b, n: 0 });
+    while (a.length > TOI_DA) a.shift();
+    return luu(a);
+  }
+  function boTrung(b) {
+    var a = doc(), c = a.filter(function (x) { return x.b !== b; });
+    if (c.length !== a.length) luu(c);
+  }
+  var dangGui = false;
+  function guiLai() {
+    if (dangGui) return;
+    var a = doc(); if (!a.length) return;
+    var bay = Date.now();
+    a = a.filter(function (x) { return x && x.u && typeof x.b === 'string' && bay - (x.luc || 0) < HAN; });
+    luu(a);
+    var x = null;
+    for (var i = 0; i < a.length; i++) if (!a[i].dang || bay - a[i].dang > 30000) { x = a[i]; break; }
+    if (!x) return;
+    x.dang = bay; luu(a);
+    dangGui = true;
+    var xong = function (bo) {
+      dangGui = false;
+      var c = doc(), con = [];
+      for (var j = 0; j < c.length; j++) {
+        if (c[j].b === x.b) { if (!bo) { c[j].dang = 0; c[j].n = (c[j].n || 0) + 1; con.push(c[j]); } }
+        else con.push(c[j]);
+      }
+      luu(con);
+      if (bo === 'ok') {
+        if (!con.length) bao('✅ Đã gửi xong bài đang chờ lên máy chủ.', '#1f6b3a');
+        setTimeout(guiLai, 300);
+      }
+    };
+    try {
+      goc.call(W, x.u, { method: 'POST', headers: x.h, body: x.b }).then(function (r) {
+        var st = (r && r.status) || 0;
+        if (r && r.ok) xong('ok');
+        else if (st && !loiTam(st)) xong('bo');
+        else xong(false);
+      }, function () { xong(false); });
+    } catch (_) { xong(false); }
+  }
+  W.fetch = function (u, o) {
+    var nop = laNop(u, o);
+    var p = goc.apply(this, arguments);
+    if (!nop) return p;
+    var b = o.body;
+    return p.then(function (r) {
+      try {
+        if (r && r.ok) boTrung(b);
+        else if (r && loiTam(r.status) && nenGiu(b) && giu(u, o))
+          bao('📶 Máy chủ đang trục trặc — bài của em đã được GIỮ TRÊN MÁY và sẽ tự gửi lại. Đừng xoá dữ liệu trình duyệt nhé.');
+      } catch (_) {}
+      return r;
+    }, function (e) {
+      try {
+        if (nenGiu(b) && giu(u, o))
+          bao('📶 Mạng đang trục trặc — bài của em đã được GIỮ TRÊN MÁY và sẽ tự gửi lại khi có mạng.');
+      } catch (_) {}
+      throw e;
+    });
+  };
+  W.fetch.__daBocHangCho = 1;
+  W.__hangChoNopXem = function () { return doc(); };
+  W.__hangChoNopGui = guiLai;
+  try {
+    setTimeout(guiLai, 4000);
+    setInterval(function () { if (doc().length) guiLai(); }, 60000);
+    W.addEventListener('online', function () { setTimeout(guiLai, 1500); });
+    W.document.addEventListener('visibilitychange', function () { if (!W.document.hidden) setTimeout(guiLai, 1000); });
+  } catch (_) {}
+})();
+</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>A2 RW Ch2 L2 · Giving Examples &amp; Present Perfect · làm bài</title>
 <style>
@@ -64,7 +209,7 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <div class="vi">Trang này dùng khi trang học trên máy không mở được. Số câu giống hệt trang học. Làm xong phần nào bấm «📤 Nộp phần này» — biết điểm ngay.</div>
 <div id="vao"></div>
 <section class="phan" data-si="8" data-p="1">
-<div class="phead"><span class="pso">Phần 1/6</span> · Skill A · Which signal word? · câu 1–4</div>
+<div class="phead"><span class="pso">Phần 1/7</span> · Skill A · Which signal word? · câu 1–4</div>
 <details class="hoc"><summary>📘 Học trước khi làm · Skill · Giving examples</summary><div class="kick"><span class="dot"></span>Writing skill</div>
   <h2>Giving examples 💡</h2>
 <div class="vi">Cách đưa ví dụ cho ý của mình: for example, such as, like.</div>
@@ -79,16 +224,16 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <div class="vi">Thử kỹ năng vừa học trên vài ví dụ ngắn.</div>
   <div class="sub"><b>Choose the best linking word.</b></div>
   <div class="grid">
-    <div class="crow"><span class="qno">1</span>Young people often buy snacks, <span data-qn="1" class="qopt inline" data-q="s1">because</span><span data-qn="2" class="qopt inline" data-q="s1" data-ok="">such as</span><span data-qn="3" class="qopt inline" data-q="s1">so</span> bread and milk.</div>
-    <div class="crow"><span class="qno">2</span>This store is convenient. <span data-qn="4" class="qopt inline" data-q="s2">Such as,</span><span data-qn="5" class="qopt inline" data-q="s2">Like,</span><span data-qn="6" class="qopt inline" data-q="s2" data-ok="">For example,</span> you can shop at midnight.</div>
-    <div class="crow"><span class="qno">3</span>Small stores <span data-qn="7" class="qopt inline" data-q="s3">because</span><span data-qn="8" class="qopt inline" data-q="s3">so</span><span data-qn="9" class="qopt inline" data-q="s3" data-ok="">like</span> the one near my school are open all day.</div>
-    <div class="crow"><span class="qno">4</span>Which example supports “This store can save me time”? <span data-qn="170" class="qopt inline" data-q="s4">a · I like shopping with my friends.</span><span data-qn="171" class="qopt inline" data-q="s4" data-ok="">b · For example, I can scan and pay for one item quickly.</span><span data-qn="172" class="qopt inline" data-q="s4">c · Some stores are very big.</span></div>
+    <div class="crow" data-qn="1"><span class="qno">1</span>Young people often buy snacks, <span class="qopt inline" data-q="s1">because</span><span class="qopt inline" data-q="s1" data-ok="">such as</span><span class="qopt inline" data-q="s1">so</span> bread and milk.</div>
+    <div class="crow" data-qn="4"><span class="qno">2</span>This store is convenient. <span class="qopt inline" data-q="s2">Such as,</span><span class="qopt inline" data-q="s2">Like,</span><span class="qopt inline" data-q="s2" data-ok="">For example,</span> you can shop at midnight.</div>
+    <div class="crow" data-qn="7"><span class="qno">3</span>Small stores <span class="qopt inline" data-q="s3">because</span><span class="qopt inline" data-q="s3">so</span><span class="qopt inline" data-q="s3" data-ok="">like</span> the one near my school are open all day.</div>
+    <div class="crow" data-qn="170"><span class="qno">4</span>Which example supports “This store can save me time”? <span class="qopt inline" data-q="s4">a · I like shopping with my friends.</span><span class="qopt inline" data-q="s4" data-ok="">b · For example, I can scan and pay for one item quickly.</span><span class="qopt inline" data-q="s4">c · Some stores are very big.</span></div>
   </div></div>
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
 <section class="phan" data-si="10" data-p="2">
-<div class="phead"><span class="pso">Phần 2/6</span> · Grammar A · Present perfect · câu 5–8</div>
+<div class="phead"><span class="pso">Phần 2/7</span> · Grammar A · Present perfect · câu 5–8</div>
 <details class="hoc"><summary>📘 Học trước khi làm · Grammar · present perfect</summary><div class="kick k-lav"><span class="dot"></span>Grammar for writing</div>
   <h2>Present perfect: experiences ✔</h2>
   <div class="vi">Thì hiện tại hoàn thành: have / has + quá khứ phân từ (nối quá khứ với hiện tại).</div>
@@ -103,124 +248,121 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <div class="vi">Bài tập ngữ pháp: chọn dạng đúng.</div>
   <div class="sub">Tap the form that is correct.</div>
   <div class="grid">
-    <div class="crow"><span class="qno">5</span>Omar <span data-qn="26" class="qopt inline" data-q="a1" data-ok="">has eaten</span><span data-qn="27" class="qopt inline" data-q="a1">has ate</span> at many different cashless restaurants.</div>
-    <div class="crow"><span class="qno">6</span>Many people <span data-qn="28" class="qopt inline" data-q="a2">have never went</span><span data-qn="29" class="qopt inline" data-q="a2" data-ok="">have never been</span> to a cashless restaurant.</div>
-    <div class="crow"><span class="qno">7</span>Online stores <span data-qn="32" class="qopt inline" data-q="a4">has become</span><span data-qn="33" class="qopt inline" data-q="a4" data-ok="">have become</span> very popular.</div>
-    <div class="crow"><span class="qno">8</span><span data-qn="173" class="qopt inline" data-q="a5" data-ok="">Have</span><span data-qn="174" class="qopt inline" data-q="a5">Has</span><span data-qn="175" class="qopt inline" data-q="a5">Did</span> you ever used a payment app?</div>
+    <div class="crow" data-qn="26"><span class="qno">5</span>Omar <span class="qopt inline" data-q="a1" data-ok="">has eaten</span><span class="qopt inline" data-q="a1">has ate</span> at many different cashless restaurants.</div>
+    <div class="crow" data-qn="28"><span class="qno">6</span>Many people <span class="qopt inline" data-q="a2">have never went</span><span class="qopt inline" data-q="a2" data-ok="">have never been</span> to a cashless restaurant.</div>
+    <div class="crow" data-qn="32"><span class="qno">7</span>Online stores <span class="qopt inline" data-q="a4">has become</span><span class="qopt inline" data-q="a4" data-ok="">have become</span> very popular.</div>
+    <div class="crow" data-qn="173"><span class="qno">8</span><span class="qopt inline" data-q="a5" data-ok="">Have</span><span class="qopt inline" data-q="a5">Has</span><span class="qopt inline" data-q="a5">Did</span> you ever used a payment app?</div>
   </div></div>
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
 <section class="phan" data-si="11" data-p="3">
-<div class="phead"><span class="pso">Phần 3/6</span> · 📖 Model · Lan’s paragraph · câu 9–12</div>
+<div class="phead"><span class="pso">Phần 3/7</span> · 📖 Model · Lan’s paragraph · câu 9–12</div>
 
 <div class="cham"><div class="kick k-amber"><span class="dot"></span>📖 Model · read, then answer</div>
   <h2>Lan’s paragraph 📖</h2>
-  <div class="spStep"><span class="st on"><b>1</b><i>model</i></span><span class="ar">→</span><span class="st"><b>2</b><i>plan + write</i></span><span class="ar">→</span><span class="st"><b>3</b><i>correct + rewrite</i></span></div><div class="spStepTen">model</div>
+  <div class="spStep"><span class="st on"><b>1</b><i>model</i></span><span class="ar">→</span><span class="st"><b>2</b><i>plan + write</i></span><span class="ar">→</span><span class="st"><b>3</b><i>read aloud</i></span></div><div class="spStepTen">model</div>
   <div class="vi">Đọc mẫu, trả lời câu hỏi.</div>
   <div class="sub"><b>Read the model. Answer the questions.</b></div>
-  <div class="grid twocol">
-    <div class="card"><div class="sub"><b class="spNum">1</b>I would like to try a store without workers because shopping there could be quick.<br><b class="spNum">2</b>It can sell everyday things, such as snacks, drinks and pens.<br><b class="spNum">3</b>For example, I could buy some bread quickly after school.<br><b class="spNum">4</b>I could scan the items and pay with an app.<br><b class="spNum">5</b>I have never visited one, but I have used a self-checkout <span>(máy tự thanh toán)</span> at a supermarket.<br><b class="spNum">6</b>So I would like to try it.</div></div>
+  <div class="grid">
+    <div class="card"><div data-nghecau="A2_RW_C2L2_mau_{n}_v4.mp3" class="sub"><span class="rs"><b class="spNum">1</b>I would like to try a store without workers because shopping there could be quick.</span> <span class="rs"><b class="spNum">2</b>It can sell everyday things, such as snacks, drinks and pens.</span> <span class="rs"><b class="spNum">3</b>For example, I could buy some bread quickly after school.</span> <span class="rs"><b class="spNum">4</b>I could scan the items and pay with an app.</span> <span class="rs"><b class="spNum">5</b>I have never visited one, but I have used a self-checkout <span>(máy tự thanh toán)</span> at a supermarket.</span> <span class="rs"><b class="spNum">6</b>So I would like to try it.</span></div></div>
     <div class="grid">
-    <div class="crow"><span class="qno">9</span>Which sentence introduces Lan’s opinion? <span data-qn="176" class="qopt inline" data-q="f1" data-ok="">1</span><span data-qn="177" class="qopt inline" data-q="f1">3</span><span data-qn="178" class="qopt inline" data-q="f1">6</span></div>
-    <div class="crow"><span class="qno">10</span>Which items are examples of everyday things in sentence 2? <span data-qn="179" class="qopt inline" data-q="f2">everyday things</span><span data-qn="180" class="qopt inline" data-q="f2" data-ok="">snacks, drinks and pens</span><span data-qn="181" class="qopt inline" data-q="f2">It can sell</span></div>
-    <div class="crow"><span class="qno">11</span>Which sentence gives an example of a quick visit? <span data-qn="182" class="qopt inline" data-q="f3">2</span><span data-qn="183" class="qopt inline" data-q="f3" data-ok="">3</span><span data-qn="184" class="qopt inline" data-q="f3">5</span></div>
-    <div class="crow"><span class="qno">12</span>Which phrase in sentence 5 is in the present perfect? <span data-qn="185" class="qopt inline" data-q="f4" data-ok="">have used</span><span data-qn="186" class="qopt inline" data-q="f4">a self-checkout</span><span data-qn="187" class="qopt inline" data-q="f4">at a supermarket</span></div>
+    <div class="crow" data-qn="176"><span class="qno">9</span>Which sentence introduces <b>Lan’s opinion</b>? <span class="qopt inline" data-q="f1" data-ok="">1</span><span class="qopt inline" data-q="f1">3</span><span class="qopt inline" data-q="f1">6</span></div>
+    <div class="crow" data-qn="179"><span class="qno">10</span>Which items are <b>examples of everyday things</b> in sentence 2? <span class="qopt inline" data-q="f2">everyday things</span><span class="qopt inline" data-q="f2" data-ok="">snacks, drinks and pens</span><span class="qopt inline" data-q="f2">It can sell</span></div>
+    <div class="crow" data-qn="182"><span class="qno">11</span>Which sentence gives <b>an example of a quick visit</b>? <span class="qopt inline" data-q="f3">2</span><span class="qopt inline" data-q="f3" data-ok="">3</span><span class="qopt inline" data-q="f3">5</span></div>
+    <div class="crow" data-qn="185"><span class="qno">12</span>Which phrase in sentence 5 is in the <b>present perfect</b>? <span class="qopt inline" data-q="f4" data-ok="">have used</span><span class="qopt inline" data-q="f4">a self-checkout</span><span class="qopt inline" data-q="f4">at a supermarket</span></div>
     </div>
   </div></div>
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
 <section class="phan" data-si="18" data-p="4" id="extra">
-<div class="phead"><span class="pso">Phần 4/6 · EXTRA</span> · Grammar B · Add an example · 1 · câu 13–15</div>
-<details class="hoc"><summary>📘 Học trước khi làm · 🗺 Plan + write</summary><div class="kick k-green"><span class="dot"></span>✍ Plan + write · 8 minutes</div>
+<div class="phead"><span class="pso">Phần 4/7 · EXTRA</span> · 🔎 Word Hunt · Round 1 · câu 13–17</div>
+<details class="hoc"><summary>📘 Học trước khi làm · 🗺 Plan + write</summary><div class="kick k-green"><span class="dot"></span>✍ Plan + write · 10 minutes</div>
   <h2>Would you shop at a store without workers? 🏪</h2>
-  <div class="spStep"><span class="st xong"><b>✓</b><i>model</i></span><span class="ar">→</span><span class="st on"><b>2</b><i>plan + write</i></span><span class="ar">→</span><span class="st"><b>3</b><i>correct + rewrite</i></span></div><div class="spStepTen">plan + write</div>
-  <div class="vi">Viết câu ý kiến và một câu ví dụ theo khung.</div>
-  <div class="sub"><b>Write two sentences: your opinion and one example.</b></div>
-  <div class="grid twocol">
-    <div class="card"><div class="big">Yes 👍</div><div class="sub">I would like to shop there because <span class="spO"></span>.<br>For example, I could <span class="spO"></span>.</div></div>
-    <div class="card"><div class="big">No 👎</div><div class="sub">I wouldn’t like to shop there because <span class="spO"></span>.<br>For example, I do not have <span class="spO"></span>.<br>For example, I might need help with <span class="spO"></span> <span>(the app · paying)</span>.</div></div>
+  <div class="spStep"><span class="st xong"><b>✓</b><i>model</i></span><span class="ar">→</span><span class="st on"><b>2</b><i>plan + write</i></span><span class="ar">→</span><span class="st"><b>3</b><i>read aloud</i></span></div><div class="spStepTen">plan + write</div>
+  <div class="vi">Chọn Có hoặc Không. Viết bốn câu — mỗi câu dùng một ý.</div>
+  <div class="sub"><b>Choose Yes or No. Write four sentences — use one idea for each.</b></div>
+  <div class="grid twocol"><div class="card kcCot"><div class="nlab">✍ Your paragraph · 4 sentences</div><div class="sub"><b>1 · Your opinion</b> &nbsp;I would / wouldn’t like to shop there because <span class="spO"></span>.</div><div class="sub"><b>2 · One example</b> &nbsp;For example, I <span class="spO"></span>.</div><div class="sub"><b>3 · Your experience</b> &nbsp;I have <span class="spO"></span>.</div><div class="sub"><b>4 · Ending</b> &nbsp;So, <span class="spO"></span>.</div></div><div class="card"><div class="nlab">💡 Ideas — or use your own</div><div data-kcchon="1" class="sub goiY"><div class="spIdea">👍 <b>Yes</b> <span class="spChips"><span data-kcvao="kcC2a1">I don’t like waiting in line</span><span data-kcvao="kcC2a2">could get a cold drink in one minute</span><span data-kcvao="kcC2a3">paid with an app before</span><span data-kcvao="kcC2a4">I would like to try it</span></span></div><div class="spIdea">👎 <b>No</b> <span class="spChips"><span data-kcvao="kcC2a1">I like talking to a cashier</span><span data-kcvao="kcC2a2">might need help with the app</span><span data-kcvao="kcC2a3">never used a self-checkout</span><span data-kcvao="kcC2a4">I prefer a shop with a cashier</span></span></div><div class="kcKhi">③ I have + V3: used · paid · visited · tried</div></div></div></div></details><details class="hoc"><summary>📘 Học trước khi làm · ✍ Read – correct – rewrite</summary><div class="kick k-sky"><span class="dot"></span>🗣 Read aloud · 8 minutes</div>
+  <h2>Read your paragraph aloud 🗣</h2>
+  <div class="spStep"><span class="st xong"><b>✓</b><i>model</i></span><span class="ar">→</span><span class="st xong"><b>✓</b><i>plan + write</i></span><span class="ar">→</span><span class="st on"><b>3</b><i>read aloud</i></span></div><div class="spStepTen">read aloud</div>
+  <div class="vi">Đọc to bốn câu em vừa viết · nghe thầy nhận xét.</div>
+  <div class="card"><div class="sub"><b class="spNum">1</b> Read your four sentences aloud.<br><b class="spNum">2</b> Listen to your teacher’s feedback.</div></div><div data-kcdoc="kcC2a1,kcC2a2,kcC2a3,kcC2a4"></div></details>
+<div class="cham"><div class="kick k-sky"><span class="dot"></span>🎮 Game cuối buổi · Word Hunt · Round 1</div>
+  <h2>Find it fast 🔎</h2>
+<div class="vi">Mỗi lần một từ — chạm thật nhanh đúng từ ấy trong đoạn văn ⏱.</div>
+  <div class="dictBar"><span class="dictSo">Câu tiếp: 1/5</span><span class="dictDem"></span></div>
+  <div class="dictGhi">📌 Bắt buộc ở nhà (5 từ) — mỗi lần một từ: chạm đúng từ ấy trong đoạn văn. Xong cả 5 thì bấm 📤 Nộp bài.</div>
+  <div class="whCho"></div>
+  <div class="grid">
+    <div class="crow dictRow" data-qn="120" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">13</span></span>Find: <b class="whDich">employees</b> <input class="gap" data-a="employees" readonly></div>
+    <div class="crow dictRow" data-qn="121" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">14</span></span>Find: <b class="whDich">charges</b> <input class="gap" data-a="charges" readonly></div>
+    <div class="crow dictRow" data-qn="122" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">15</span></span>Find: <b class="whDich">QuickBox</b> <input class="gap" data-a="QuickBox" readonly></div>
+    <div class="crow dictRow" data-qn="123" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">16</span></span>Find: <b class="whDich">Shanghai</b> <input class="gap" data-a="Shanghai" readonly></div>
+    <div class="crow dictRow" data-qn="124" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">17</span></span>Find: <b class="whDich">China</b> <input class="gap" data-a="China" readonly></div>
   </div>
-  <div class="sub goiY">💡 <span class="spChips"><span>buy a notebook</span><span>get a cold drink</span><span>pay in one minute</span><span>ask a cashier for help</span></span></div>
-  <div class="wcount"><span class="n">0</span><span class="tgt">/ 2 sentences</span></div></details><details class="hoc"><summary>📘 Học trước khi làm · ✍ Read – correct – rewrite</summary><div class="kick k-sky"><span class="dot"></span>✍ Read – correct – rewrite · 10 minutes</div>
-  <h2>Make your sentences better ✨</h2>
-  <div class="spStep"><span class="st xong"><b>✓</b><i>model</i></span><span class="ar">→</span><span class="st xong"><b>✓</b><i>plan + write</i></span><span class="ar">→</span><span class="st on"><b>3</b><i>correct + rewrite</i></span></div><div class="spStepTen">correct + rewrite</div>
-  <div class="vi">Đọc nhỏ, tự kiểm · đọc to một câu · sửa một lỗi rồi viết lại · đọc lại câu đã sửa.</div>
-  <div class="spHai2"><div class="card"><div class="sub"><b class="spNum">1</b> Read your sentences quietly. Check them.<br><b class="spNum">2</b> Read one sentence aloud.<br><b class="spNum">3</b> Correct one mistake. Rewrite the sentence.<br><b class="spNum">4</b> Read your new sentence aloud.</div></div><div class="card"><div class="nlab">✅ Checklist</div><div class="sub"><div class="ckR"><span class="spCk"></span><span>I answered the question.</span></div><div class="ckR"><span class="spCk"></span><span>I gave an example.</span></div><div class="ckR"><span class="spCk"></span><span>I used <b>For example,</b> correctly.</span></div><div class="ckR"><span class="spCk"></span><span>Capital letters and periods.</span></div></div></div></div></details>
+  <div class="whBao"></div>
+    <div class="whDoan" data-qn="120"><p><span class="wh">With</span> <span class="wh">EasyGo,</span> <span class="wh">shoppers</span> <span class="wh">download</span> <span class="wh">the</span> <span class="wh">app</span> <span class="wh">and</span> <span class="wh">swipe</span> <span class="wh">their</span> <span class="wh">phone</span> <span class="wh">across</span> <span class="wh">a</span> <span class="wh">scanner</span> <span class="wh">as</span> <span class="wh">they</span> <span class="wh">enter</span> <span class="wh">the</span> <span class="wh">store.</span> <span class="wh">Through</span> <span class="wh">mobile</span> <span class="wh">phone</span> <span class="wh">technology</span> <span class="wh">and</span> <span class="wh">hundreds</span> <span class="wh">of</span> <span class="wh">cameras,</span> <span class="wh">the</span> <span class="wh">store</span> <span class="wh">tracks</span> <span class="wh">the</span> <span class="wh">shopper’s</span> <span class="wh">items</span> <span class="wh">and</span> <span class="wh">then</span> <span class="wh">charges</span> <span class="wh">the</span> <span class="wh">shopper’s</span> <span class="wh">BigShop</span> <span class="wh">account.</span> <span class="wh">Because</span> <span class="wh">it</span> <span class="wh">saves</span> <span class="wh">money,</span> <span class="wh">unstaffed</span> <span class="wh">shopping</span> <span class="wh">has</span> <span class="wh">become</span> <span class="wh">popular</span> <span class="wh">with</span> <span class="wh">retailers.</span> <span class="wh">For</span> <span class="wh">example,</span> <span class="wh">they</span> <span class="wh">don’t</span> <span class="wh">have</span> <span class="wh">to</span> <span class="wh">pay</span> <span class="wh">for</span> <span class="wh">employees,</span> <span class="wh">such</span> <span class="wh">as</span> <span class="wh">cashiers.</span> <span class="wh">As</span> <span class="wh">a</span> <span class="wh">result,</span> <span class="wh">they</span> <span class="wh">can</span> <span class="wh">charge</span> <span class="wh">less</span> <span class="wh">for</span> <span class="wh">products—</span> <span class="wh">sometimes</span> <span class="wh">as</span> <span class="wh">much</span> <span class="wh">as</span> <span class="wh">5</span> <span class="wh">percent</span> <span class="wh">less—</span> <span class="wh">which</span> <span class="wh">is</span> <span class="wh">a</span> <span class="wh">perk</span> <span class="wh">that</span> <span class="wh">shoppers</span> <span class="wh">enjoy.</span></p></div>
+    <div class="whDoan" data-qn="121"><p><span class="wh">After</span> <span class="wh">she</span> <span class="wh">has</span> <span class="wh">paid,</span> <span class="wh">the</span> <span class="wh">door</span> <span class="wh">opens</span> <span class="wh">and</span> <span class="wh">she</span> <span class="wh">leaves.</span> <span class="wh">Unstaffed</span> <span class="wh">stores,</span> <span class="wh">like</span> <span class="wh">QuickBox,</span> <span class="wh">are</span> <span class="wh">a</span> <span class="wh">new</span> <span class="wh">option</span> <span class="wh">for</span> <span class="wh">shoppers.</span> <span class="wh">Since</span> <span class="wh">2016,</span> <span class="wh">300</span> <span class="wh">QuickBox</span> <span class="wh">stores</span> <span class="wh">have</span> <span class="wh">opened</span> <span class="wh">in</span> <span class="wh">China,</span> <span class="wh">with</span> <span class="wh">3,000</span> <span class="wh">more</span> <span class="wh">scheduled</span> <span class="wh">to</span> <span class="wh">open</span> <span class="wh">in</span> <span class="wh">China</span> <span class="wh">and</span> <span class="wh">abroad.</span> <span class="wh">Also</span> <span class="wh">in</span> <span class="wh">the</span> <span class="wh">game,</span> <span class="wh">since</span> <span class="wh">2018,</span> <span class="wh">is</span> <span class="wh">online</span> <span class="wh">retailer</span> <span class="wh">BigShop,</span> <span class="wh">which</span> <span class="wh">offers</span> <span class="wh">a</span> <span class="wh">similar</span> <span class="wh">experience.</span> <span class="wh">With</span> <span class="wh">EasyGo,</span> <span class="wh">shoppers</span> <span class="wh">download</span> <span class="wh">the</span> <span class="wh">app</span> <span class="wh">and</span> <span class="wh">swipe</span> <span class="wh">their</span> <span class="wh">phone</span> <span class="wh">across</span> <span class="wh">a</span> <span class="wh">scanner</span> <span class="wh">as</span> <span class="wh">they</span> <span class="wh">enter</span> <span class="wh">the</span> <span class="wh">store.</span> <span class="wh">Through</span> <span class="wh">mobile</span> <span class="wh">phone</span> <span class="wh">technology</span> <span class="wh">and</span> <span class="wh">hundreds</span> <span class="wh">of</span> <span class="wh">cameras,</span> <span class="wh">the</span> <span class="wh">store</span> <span class="wh">tracks</span> <span class="wh">the</span> <span class="wh">shopper’s</span> <span class="wh">items</span> <span class="wh">and</span> <span class="wh">then</span> <span class="wh">charges</span> <span class="wh">the</span> <span class="wh">shopper’s</span> <span class="wh">BigShop</span> <span class="wh">account.</span></p></div>
+    <div class="whDoan" data-qn="122"><p><span class="wh">She</span> <span class="wh">checks</span> <span class="wh">out</span> <span class="wh">by</span> <span class="wh">scanning</span> <span class="wh">each</span> <span class="wh">item</span> <span class="wh">and</span> <span class="wh">paying</span> <span class="wh">with</span> <span class="wh">a</span> <span class="wh">mobile</span> <span class="wh">payment</span> <span class="wh">app,</span> <span class="wh">such</span> <span class="wh">as</span> <span class="wh">QuickPay.</span> <span class="wh">She</span> <span class="wh">does</span> <span class="wh">all</span> <span class="wh">of</span> <span class="wh">this</span> <span class="wh">herself</span> <span class="wh">because</span> <span class="wh">there</span> <span class="wh">are</span> <span class="wh">no</span> <span class="wh">store</span> <span class="wh">workers</span> <span class="wh">around.</span> <span class="wh">After</span> <span class="wh">she</span> <span class="wh">has</span> <span class="wh">paid,</span> <span class="wh">the</span> <span class="wh">door</span> <span class="wh">opens</span> <span class="wh">and</span> <span class="wh">she</span> <span class="wh">leaves.</span> <span class="wh">Unstaffed</span> <span class="wh">stores,</span> <span class="wh">like</span> <span class="wh">QuickBox,</span> <span class="wh">are</span> <span class="wh">a</span> <span class="wh">new</span> <span class="wh">option</span> <span class="wh">for</span> <span class="wh">shoppers.</span></p></div>
+    <div class="whDoan" data-qn="123"><p><span class="wh">Ling</span> <span class="wh">Meng</span> <span class="wh">needs</span> <span class="wh">to</span> <span class="wh">buy</span> <span class="wh">something</span> <span class="wh">for</span> <span class="wh">dinner.</span> <span class="wh">She</span> <span class="wh">heads</span> <span class="wh">to</span> <span class="wh">a</span> <span class="wh">QuickBox</span> <span class="wh">in</span> <span class="wh">Shanghai,</span> <span class="wh">China,</span> <span class="wh">scans</span> <span class="wh">a</span> <span class="wh">QR</span> <span class="wh">code</span> <span class="wh">on</span> <span class="wh">her</span> <span class="wh">phone</span> <span class="wh">to</span> <span class="wh">get</span> <span class="wh">in,</span> <span class="wh">and</span> <span class="wh">picks</span> <span class="wh">out</span> <span class="wh">some</span> <span class="wh">items.</span> <span class="wh">She</span> <span class="wh">checks</span> <span class="wh">out</span> <span class="wh">by</span> <span class="wh">scanning</span> <span class="wh">each</span> <span class="wh">item</span> <span class="wh">and</span> <span class="wh">paying</span> <span class="wh">with</span> <span class="wh">a</span> <span class="wh">mobile</span> <span class="wh">payment</span> <span class="wh">app,</span> <span class="wh">such</span> <span class="wh">as</span> <span class="wh">QuickPay.</span> <span class="wh">She</span> <span class="wh">does</span> <span class="wh">all</span> <span class="wh">of</span> <span class="wh">this</span> <span class="wh">herself</span> <span class="wh">because</span> <span class="wh">there</span> <span class="wh">are</span> <span class="wh">no</span> <span class="wh">store</span> <span class="wh">workers</span> <span class="wh">around.</span></p></div>
+    <div class="whDoan" data-qn="124"><p><span class="wh">Ling</span> <span class="wh">Meng</span> <span class="wh">needs</span> <span class="wh">to</span> <span class="wh">buy</span> <span class="wh">something</span> <span class="wh">for</span> <span class="wh">dinner.</span> <span class="wh">She</span> <span class="wh">heads</span> <span class="wh">to</span> <span class="wh">a</span> <span class="wh">QuickBox</span> <span class="wh">in</span> <span class="wh">Shanghai,</span> <span class="wh">China,</span> <span class="wh">scans</span> <span class="wh">a</span> <span class="wh">QR</span> <span class="wh">code</span> <span class="wh">on</span> <span class="wh">her</span> <span class="wh">phone</span> <span class="wh">to</span> <span class="wh">get</span> <span class="wh">in,</span> <span class="wh">and</span> <span class="wh">picks</span> <span class="wh">out</span> <span class="wh">some</span> <span class="wh">items.</span> <span class="wh">She</span> <span class="wh">checks</span> <span class="wh">out</span> <span class="wh">by</span> <span class="wh">scanning</span> <span class="wh">each</span> <span class="wh">item</span> <span class="wh">and</span> <span class="wh">paying</span> <span class="wh">with</span> <span class="wh">a</span> <span class="wh">mobile</span> <span class="wh">payment</span> <span class="wh">app,</span> <span class="wh">such</span> <span class="wh">as</span> <span class="wh">QuickPay.</span> <span class="wh">She</span> <span class="wh">does</span> <span class="wh">all</span> <span class="wh">of</span> <span class="wh">this</span> <span class="wh">herself</span> <span class="wh">because</span> <span class="wh">there</span> <span class="wh">are</span> <span class="wh">no</span> <span class="wh">store</span> <span class="wh">workers</span> <span class="wh">around.</span> <span class="wh">After</span> <span class="wh">she</span> <span class="wh">has</span> <span class="wh">paid,</span> <span class="wh">the</span> <span class="wh">door</span> <span class="wh">opens</span> <span class="wh">and</span> <span class="wh">she</span> <span class="wh">leaves.</span></p></div></div>
+<div class="ket"></div>
+<div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
+</section>
+<section class="phan" data-si="19" data-p="5">
+<div class="phead"><span class="pso">Phần 5/7 · EXTRA</span> · Grammar B · Add an example · 1 · câu 18–20</div>
+
 <div class="cham"><div class="kick k-sky"><span class="dot"></span>Game 1 · which punctuation is right?</div>
   <h2>Add an example 💡</h2>
 <div class="vi">Bài tập ngữ pháp: chọn câu có dấu câu đúng.</div>
   <div class="sub">Choose the correct words and punctuation.</div>
   <div class="grid">
-    <div class="crow"><span class="qno">13</span><span data-qn="41" class="qopt inline" data-q="e2" data-ok="">Unstaffed stores save money; for example, they pay no cashiers.</span><span data-qn="42" class="qopt inline" data-q="e2">Unstaffed stores save money, for example they pay no cashiers.</span><span data-qn="43" class="qopt inline" data-q="e2">Unstaffed stores save money; for example they pay no cashiers.</span></div>
-    <div class="crow"><span class="qno">14</span>I have used my phone to pay for many things. ____ I have paid for coffee and taxi rides. <span data-qn="47" class="qopt inline" data-q="e4" data-ok="">For instance,</span><span data-qn="48" class="qopt inline" data-q="e4">Such as,</span><span data-qn="49" class="qopt inline" data-q="e4">For instance</span></div>
-    <div class="crow"><span class="qno">15</span><span data-qn="53" class="qopt inline" data-q="e6" data-ok="">Mobile payment apps, such as QuickPay, are easy to use.</span><span data-qn="54" class="qopt inline" data-q="e6">Mobile payment apps, such as QuickPay are easy to use.</span><span data-qn="55" class="qopt inline" data-q="e6">Mobile payment apps such as, QuickPay, are easy to use.</span></div>
+    <div class="crow" data-qn="41"><span class="qno">18</span><span class="qopt inline" data-q="e2" data-ok="">Unstaffed stores save money; for example, they pay no cashiers.</span><span class="qopt inline" data-q="e2">Unstaffed stores save money, for example they pay no cashiers.</span><span class="qopt inline" data-q="e2">Unstaffed stores save money; for example they pay no cashiers.</span></div>
+    <div class="crow" data-qn="47"><span class="qno">19</span>I have used my phone to pay for many things. ____ I have paid for coffee and taxi rides. <span class="qopt inline" data-q="e4" data-ok="">For instance,</span><span class="qopt inline" data-q="e4">Such as,</span><span class="qopt inline" data-q="e4">For instance</span></div>
+    <div class="crow" data-qn="53"><span class="qno">20</span><span class="qopt inline" data-q="e6" data-ok="">Mobile payment apps, such as QuickPay, are easy to use.</span><span class="qopt inline" data-q="e6">Mobile payment apps, such as QuickPay are easy to use.</span><span class="qopt inline" data-q="e6">Mobile payment apps such as, QuickPay, are easy to use.</span></div>
   </div>
   <div class="sub">✏️ Check the punctuation rule: 
   </div></div>
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
-<section class="phan" data-si="19" data-p="5">
-<div class="phead"><span class="pso">Phần 5/6 · EXTRA</span> · Grammar · Which use? · câu 16–17</div>
+<section class="phan" data-si="20" data-p="6">
+<div class="phead"><span class="pso">Phần 6/7 · EXTRA</span> · Grammar · Which use? · câu 21–22</div>
 
 <div class="cham"><div class="kick k-lav"><span class="dot"></span>Game · why this tense?</div>
   <h2>Which use is it? ⏳</h2>
 <div class="vi">Cùng một thì, ba cách dùng — câu này thuộc cách nào?</div>
   <div class="sub">Read the sentence, then tap the reason.</div>
   <div class="grid">
-    <div class="crow"><span class="qno">16</span><i>I have never used a cashless store.</i> <span data-qn="11" class="qopt inline" data-q="u1" data-ok="">experience</span><span data-qn="12" class="qopt inline" data-q="u1">repeated</span><span data-qn="13" class="qopt inline" data-q="u1">ongoing</span></div>
-    <div class="crow"><span class="qno">17</span><i>My brother has worked at a supermarket for three years, and he still works there.</i> <span data-qn="14" class="qopt inline" data-q="u2">experience</span><span data-qn="15" class="qopt inline" data-q="u2">repeated</span><span data-qn="16" class="qopt inline" data-q="u2" data-ok="">ongoing</span></div>
+    <div class="crow" data-qn="11"><span class="qno">21</span><i>I have never used a cashless store.</i> <span class="qopt inline" data-q="u1" data-ok="">experience</span><span class="qopt inline" data-q="u1">repeated</span><span class="qopt inline" data-q="u1">ongoing</span></div>
+    <div class="crow" data-qn="14"><span class="qno">22</span><i>My brother has worked at a supermarket for three years, and he still works there.</i> <span class="qopt inline" data-q="u2">experience</span><span class="qopt inline" data-q="u2">repeated</span><span class="qopt inline" data-q="u2" data-ok="">ongoing</span></div>
   </div></div>
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
-<section class="phan" data-si="20" data-p="6">
-<div class="phead"><span class="pso">Phần 6/6 · EXTRA</span> · 📖 A Store Without Workers · read to write · câu 18–22</div>
+<section class="phan" data-si="21" data-p="7">
+<div class="phead"><span class="pso">Phần 7/7 · EXTRA</span> · 🔎 Word Hunt · Round 2 · câu 23–27</div>
 
-<div class="cham"><div class="rws-body">
-    <div class="rws-left">
-      <div class="rhead">A Store Without Workers</div>
-      <div class="rtext">
-        <div class="rbanner"></div>
-        <p class="rp" data-p="1"><span class="pn">1</span><span><span class="rs">Ling Meng needs to buy something for dinner.</span> <span class="rs">She heads to a QuickBox in Shanghai, China, scans a QR code on her phone to get in, and picks out some items.</span> <span class="rs">She <b class="rw" data-nghia="pays for the things she is buying">checks out</b> by scanning each item and paying with a mobile payment app, <b>such as</b> QuickPay.</span> <span class="rs">She does all of this herself because there are no store workers around.</span> <span class="rs">After she has paid, the door opens and she leaves.</span></span></p>
-        <p class="rp" data-p="2"><span class="pn">2</span><span><span class="rs"><b class="rw" data-nghia="stores that do not have employees to help customers">Unstaffed stores</b>, <b>like</b> QuickBox, are a new <b class="rw" data-nghia="something you can choose">option</b> for shoppers.</span> <span class="rs">Since 2016, 300 QuickBox stores <b>have opened</b> in China, with 3,000 more <b class="rw" data-nghia="arranged to happen at a particular time">scheduled</b> to open in China and abroad.</span> <span class="rs">Also in the game, since 2018, is online <b class="rw" data-nghia="a person or company that sells goods to customers">retailer</b> BigShop, which offers a similar experience.</span> <span class="rs">With EasyGo, shoppers download the app and swipe their phone across a scanner as they enter the store.</span> <span class="rs">Through mobile phone technology and hundreds of cameras, the store <b class="rw" data-nghia="follows or records someone or something">tracks</b> the shopper’s items and then charges the shopper’s BigShop account.</span></span></p>
-        <p class="rp" data-p="3"><span class="pn">3</span><span><span class="rs">Because it saves money, unstaffed shopping <b>has become</b> popular with retailers.</span> <span class="rs"><b>For example</b>, they don’t have to pay for employees, <b>such as</b> <b class="rw" data-nghia="people whose job is to take and give out money in a store">cashiers</b>.</span> <span class="rs">As a result, they can charge less for products—sometimes as much as 5 percent less—which is a <b class="rw" data-nghia="a benefit">perk</b> that shoppers enjoy.</span> <span class="rs">Plus, stores are open around the clock—meaning more profit for owners and more convenience for shoppers.</span></span></p>
-        <p class="rp" data-p="4"><span class="pn">4</span><span><span class="rs">While unstaffed shopping isn’t perfect—<b>for example</b>, some shoppers <b>have complained</b> about mispriced items—the future looks bright.</span></span></p>
-      </div>
-    </div>
-    <div class="rws-right">
-      <div class="rhead">Questions 18–22</div>
-      <div class="rqs">
-      <div class="qgroup">
-        <div class="qhead">Questions 18–19 · Complete the sentences</div>
-        <span class="qrule">Choose <b>NO MORE THAN TWO WORDS AND/OR A NUMBER</b> from the passage for each answer</span>
-        <div class="qvi">Scan the text for the exact words. Copy them exactly.</div>
-        <div class="qvi-vi">👉 Đọc quét tìm đúng chữ trong bài rồi chép lại nguyên văn.</div>
-        <div class="qitem" data-qn="68"><div class="qline"><span class="qno">18</span>Ling Meng gets into the store by scanning a
-          <input class="gap" data-a="QR code|qr code" placeholder="noun"> on her phone.</div></div>
-        <div class="qitem" data-qn="71"><div class="qline"><span class="qno">19</span>Savings on staff costs can let these stores charge up to
-          <input class="gap" data-a="5 percent" placeholder="number"> less for products.</div></div>
-      </div>
-      <div class="qgroup">
-        <div class="qhead">Questions 20–22 · True / False / Not Given</div>
-        <span class="qrule">Do the statements agree with the passage? <b>TRUE</b> — the text agrees · <b>FALSE</b> — the text says the opposite · <b>NOT GIVEN</b> — the text does not tell us</span>
-        <div class="qvi">If a statement is FALSE, say the correct information.</div>
-        <div class="qvi-vi">👉 Câu FALSE thì nói lại cho đúng · NOT GIVEN = bài không nói tới.</div>
-        <div class="qitem" data-qn="67">
-          <div class="tfrow tfcheck"><div class="qt"><span class="qno">20</span>EasyGo has more stores than QuickBox.</div><div class="tfwrap"><div class="qopt" data-q="tf21">True</div><div class="qopt" data-q="tf21">False</div><div class="qopt" data-q="tf21" data-ok="">Not Given</div></div><span class="fix">✓ The text gives the number of QuickBox stores, but not of EasyGo stores.</span></div>
-        </div>
-        <div class="qitem" data-qn="72">
-          <div class="tfrow tfcheck"><div class="qt"><span class="qno">21</span>Shoppers at EasyGo use an app to enter the store.</div><div class="tfwrap"><div class="qopt" data-q="tf19" data-ok="">True</div><div class="qopt" data-q="tf19">False</div><div class="qopt" data-q="tf19">Not Given</div></div><span class="fix">✓ ¶2: shoppers <b>download the app</b> and swipe their phone as they enter.</span></div>
-        </div>
-        <div class="qitem" data-qn="66">
-          <div class="tfrow tfcheck"><div class="qt"><span class="qno">22</span>Unstaffed stores close at night.</div><div class="tfwrap"><div class="qopt" data-q="tf20">True</div><div class="qopt" data-q="tf20" data-ok="">False</div><div class="qopt" data-q="tf20">Not Given</div></div><span class="fix">✓ ¶3: stores are open <b>around the clock</b>.</span></div>
-        </div>
-      </div>
-      </div>
-    </div>
-  </div></div>
+<div class="cham"><div class="kick k-sky"><span class="dot"></span>🎮 Word Hunt · Round 2 · ở nhà</div>
+  <h2>Find it fast 🔎</h2>
+<div class="vi">Đọc nghĩa tiếng Anh — chạm thật nhanh từ đúng trong đoạn văn ⏱.</div>
+  <div class="dictBar"><span class="dictSo">Câu tiếp: 1/5</span><span class="dictDem"></span></div>
+  <div class="dictGhi">⭐ Tự chọn ở nhà (5 từ) — mỗi lần một nghĩa: chạm từ có nghĩa ấy trong đoạn văn. Xong cả 5 thì bấm 📤 Nộp bài. Chạm ĐÚNG DẠNG từ trong đoạn (có thể có -s, -ed…). Tap the word exactly as it appears in the passage.</div>
+  <div class="whCho"></div>
+  <div class="grid">
+    <div class="crow dictRow" data-qn="125" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">23</span></span>Find the word that means: <i class="whDich">having no workers to help customers</i> <input class="gap" data-a="Unstaffed" readonly></div>
+    <div class="crow dictRow" data-qn="126" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">24</span></span>Find the word that means: <i class="whDich">a person who takes and gives out money in a shop</i> <input class="gap" data-a="cashiers" readonly></div>
+    <div class="crow dictRow" data-qn="127" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">25</span></span>Find the word that means: <i class="whDich">one thing that you buy or sell</i> <input class="gap" data-a="items" readonly></div>
+    <div class="crow dictRow" data-qn="128" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">26</span></span>Find the word that means: <i class="whDich">to read a code with a phone camera</i> <input class="gap" data-a="scans" readonly></div>
+    <div class="crow dictRow" data-qn="129" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">27</span></span>Find the word that means: <i class="whDich">to keep money so you can use it later</i> <input class="gap" data-a="saves" readonly></div>
+  </div>
+  <div class="whBao"></div>
+    <div class="whDoan" data-qn="125"><p><span class="wh">She</span> <span class="wh">heads</span> <span class="wh">to</span> <span class="wh">a</span> <span class="wh">QuickBox</span> <span class="wh">in</span> <span class="wh">Shanghai,</span> <span class="wh">China,</span> <span class="wh">scans</span> <span class="wh">a</span> <span class="wh">QR</span> <span class="wh">code</span> <span class="wh">on</span> <span class="wh">her</span> <span class="wh">phone</span> <span class="wh">to</span> <span class="wh">get</span> <span class="wh">in,</span> <span class="wh">and</span> <span class="wh">picks</span> <span class="wh">out</span> <span class="wh">some</span> <span class="wh">items.</span> <span class="wh">She</span> <span class="wh">checks</span> <span class="wh">out</span> <span class="wh">by</span> <span class="wh">scanning</span> <span class="wh">each</span> <span class="wh">item</span> <span class="wh">and</span> <span class="wh">paying</span> <span class="wh">with</span> <span class="wh">a</span> <span class="wh">mobile</span> <span class="wh">payment</span> <span class="wh">app,</span> <span class="wh">such</span> <span class="wh">as</span> <span class="wh">QuickPay.</span> <span class="wh">She</span> <span class="wh">does</span> <span class="wh">all</span> <span class="wh">of</span> <span class="wh">this</span> <span class="wh">herself</span> <span class="wh">because</span> <span class="wh">there</span> <span class="wh">are</span> <span class="wh">no</span> <span class="wh">store</span> <span class="wh">workers</span> <span class="wh">around.</span> <span class="wh">After</span> <span class="wh">she</span> <span class="wh">has</span> <span class="wh">paid,</span> <span class="wh">the</span> <span class="wh">door</span> <span class="wh">opens</span> <span class="wh">and</span> <span class="wh">she</span> <span class="wh">leaves.</span> <span class="wh">Unstaffed</span> <span class="wh">stores,</span> <span class="wh">like</span> <span class="wh">QuickBox,</span> <span class="wh">are</span> <span class="wh">a</span> <span class="wh">new</span> <span class="wh">option</span> <span class="wh">for</span> <span class="wh">shoppers.</span> <span class="wh">Since</span> <span class="wh">2016,</span> <span class="wh">300</span> <span class="wh">QuickBox</span> <span class="wh">stores</span> <span class="wh">have</span> <span class="wh">opened</span> <span class="wh">in</span> <span class="wh">China,</span> <span class="wh">with</span> <span class="wh">3,000</span> <span class="wh">more</span> <span class="wh">scheduled</span> <span class="wh">to</span> <span class="wh">open</span> <span class="wh">in</span> <span class="wh">China</span> <span class="wh">and</span> <span class="wh">abroad.</span></p></div>
+    <div class="whDoan" data-qn="126"><p><span class="wh">With</span> <span class="wh">EasyGo,</span> <span class="wh">shoppers</span> <span class="wh">download</span> <span class="wh">the</span> <span class="wh">app</span> <span class="wh">and</span> <span class="wh">swipe</span> <span class="wh">their</span> <span class="wh">phone</span> <span class="wh">across</span> <span class="wh">a</span> <span class="wh">scanner</span> <span class="wh">as</span> <span class="wh">they</span> <span class="wh">enter</span> <span class="wh">the</span> <span class="wh">store.</span> <span class="wh">Through</span> <span class="wh">mobile</span> <span class="wh">phone</span> <span class="wh">technology</span> <span class="wh">and</span> <span class="wh">hundreds</span> <span class="wh">of</span> <span class="wh">cameras,</span> <span class="wh">the</span> <span class="wh">store</span> <span class="wh">tracks</span> <span class="wh">the</span> <span class="wh">shopper’s</span> <span class="wh">items</span> <span class="wh">and</span> <span class="wh">then</span> <span class="wh">charges</span> <span class="wh">the</span> <span class="wh">shopper’s</span> <span class="wh">BigShop</span> <span class="wh">account.</span> <span class="wh">Because</span> <span class="wh">it</span> <span class="wh">saves</span> <span class="wh">money,</span> <span class="wh">unstaffed</span> <span class="wh">shopping</span> <span class="wh">has</span> <span class="wh">become</span> <span class="wh">popular</span> <span class="wh">with</span> <span class="wh">retailers.</span> <span class="wh">For</span> <span class="wh">example,</span> <span class="wh">they</span> <span class="wh">don’t</span> <span class="wh">have</span> <span class="wh">to</span> <span class="wh">pay</span> <span class="wh">for</span> <span class="wh">employees,</span> <span class="wh">such</span> <span class="wh">as</span> <span class="wh">cashiers.</span> <span class="wh">As</span> <span class="wh">a</span> <span class="wh">result,</span> <span class="wh">they</span> <span class="wh">can</span> <span class="wh">charge</span> <span class="wh">less</span> <span class="wh">for</span> <span class="wh">products—</span> <span class="wh">sometimes</span> <span class="wh">as</span> <span class="wh">much</span> <span class="wh">as</span> <span class="wh">5</span> <span class="wh">percent</span> <span class="wh">less—</span> <span class="wh">which</span> <span class="wh">is</span> <span class="wh">a</span> <span class="wh">perk</span> <span class="wh">that</span> <span class="wh">shoppers</span> <span class="wh">enjoy.</span></p></div>
+    <div class="whDoan" data-qn="127"><p><span class="wh">Unstaffed</span> <span class="wh">stores,</span> <span class="wh">like</span> <span class="wh">QuickBox,</span> <span class="wh">are</span> <span class="wh">a</span> <span class="wh">new</span> <span class="wh">option</span> <span class="wh">for</span> <span class="wh">shoppers.</span> <span class="wh">Since</span> <span class="wh">2016,</span> <span class="wh">300</span> <span class="wh">QuickBox</span> <span class="wh">stores</span> <span class="wh">have</span> <span class="wh">opened</span> <span class="wh">in</span> <span class="wh">China,</span> <span class="wh">with</span> <span class="wh">3,000</span> <span class="wh">more</span> <span class="wh">scheduled</span> <span class="wh">to</span> <span class="wh">open</span> <span class="wh">in</span> <span class="wh">China</span> <span class="wh">and</span> <span class="wh">abroad.</span> <span class="wh">Also</span> <span class="wh">in</span> <span class="wh">the</span> <span class="wh">game,</span> <span class="wh">since</span> <span class="wh">2018,</span> <span class="wh">is</span> <span class="wh">online</span> <span class="wh">retailer</span> <span class="wh">BigShop,</span> <span class="wh">which</span> <span class="wh">offers</span> <span class="wh">a</span> <span class="wh">similar</span> <span class="wh">experience.</span> <span class="wh">With</span> <span class="wh">EasyGo,</span> <span class="wh">shoppers</span> <span class="wh">download</span> <span class="wh">the</span> <span class="wh">app</span> <span class="wh">and</span> <span class="wh">swipe</span> <span class="wh">their</span> <span class="wh">phone</span> <span class="wh">across</span> <span class="wh">a</span> <span class="wh">scanner</span> <span class="wh">as</span> <span class="wh">they</span> <span class="wh">enter</span> <span class="wh">the</span> <span class="wh">store.</span> <span class="wh">Through</span> <span class="wh">mobile</span> <span class="wh">phone</span> <span class="wh">technology</span> <span class="wh">and</span> <span class="wh">hundreds</span> <span class="wh">of</span> <span class="wh">cameras,</span> <span class="wh">the</span> <span class="wh">store</span> <span class="wh">tracks</span> <span class="wh">the</span> <span class="wh">shopper’s</span> <span class="wh">items</span> <span class="wh">and</span> <span class="wh">then</span> <span class="wh">charges</span> <span class="wh">the</span> <span class="wh">shopper’s</span> <span class="wh">BigShop</span> <span class="wh">account.</span></p></div>
+    <div class="whDoan" data-qn="128"><p><span class="wh">Ling</span> <span class="wh">Meng</span> <span class="wh">needs</span> <span class="wh">to</span> <span class="wh">buy</span> <span class="wh">something</span> <span class="wh">for</span> <span class="wh">dinner.</span> <span class="wh">She</span> <span class="wh">heads</span> <span class="wh">to</span> <span class="wh">a</span> <span class="wh">QuickBox</span> <span class="wh">in</span> <span class="wh">Shanghai,</span> <span class="wh">China,</span> <span class="wh">scans</span> <span class="wh">a</span> <span class="wh">QR</span> <span class="wh">code</span> <span class="wh">on</span> <span class="wh">her</span> <span class="wh">phone</span> <span class="wh">to</span> <span class="wh">get</span> <span class="wh">in,</span> <span class="wh">and</span> <span class="wh">picks</span> <span class="wh">out</span> <span class="wh">some</span> <span class="wh">items.</span> <span class="wh">She</span> <span class="wh">checks</span> <span class="wh">out</span> <span class="wh">by</span> <span class="wh">scanning</span> <span class="wh">each</span> <span class="wh">item</span> <span class="wh">and</span> <span class="wh">paying</span> <span class="wh">with</span> <span class="wh">a</span> <span class="wh">mobile</span> <span class="wh">payment</span> <span class="wh">app,</span> <span class="wh">such</span> <span class="wh">as</span> <span class="wh">QuickPay.</span> <span class="wh">She</span> <span class="wh">does</span> <span class="wh">all</span> <span class="wh">of</span> <span class="wh">this</span> <span class="wh">herself</span> <span class="wh">because</span> <span class="wh">there</span> <span class="wh">are</span> <span class="wh">no</span> <span class="wh">store</span> <span class="wh">workers</span> <span class="wh">around.</span> <span class="wh">After</span> <span class="wh">she</span> <span class="wh">has</span> <span class="wh">paid,</span> <span class="wh">the</span> <span class="wh">door</span> <span class="wh">opens</span> <span class="wh">and</span> <span class="wh">she</span> <span class="wh">leaves.</span></p></div>
+    <div class="whDoan" data-qn="129"><p><span class="wh">Unstaffed</span> <span class="wh">stores,</span> <span class="wh">like</span> <span class="wh">QuickBox,</span> <span class="wh">are</span> <span class="wh">a</span> <span class="wh">new</span> <span class="wh">option</span> <span class="wh">for</span> <span class="wh">shoppers.</span> <span class="wh">Since</span> <span class="wh">2016,</span> <span class="wh">300</span> <span class="wh">QuickBox</span> <span class="wh">stores</span> <span class="wh">have</span> <span class="wh">opened</span> <span class="wh">in</span> <span class="wh">China,</span> <span class="wh">with</span> <span class="wh">3,000</span> <span class="wh">more</span> <span class="wh">scheduled</span> <span class="wh">to</span> <span class="wh">open</span> <span class="wh">in</span> <span class="wh">China</span> <span class="wh">and</span> <span class="wh">abroad.</span> <span class="wh">Also</span> <span class="wh">in</span> <span class="wh">the</span> <span class="wh">game,</span> <span class="wh">since</span> <span class="wh">2018,</span> <span class="wh">is</span> <span class="wh">online</span> <span class="wh">retailer</span> <span class="wh">BigShop,</span> <span class="wh">which</span> <span class="wh">offers</span> <span class="wh">a</span> <span class="wh">similar</span> <span class="wh">experience.</span> <span class="wh">With</span> <span class="wh">EasyGo,</span> <span class="wh">shoppers</span> <span class="wh">download</span> <span class="wh">the</span> <span class="wh">app</span> <span class="wh">and</span> <span class="wh">swipe</span> <span class="wh">their</span> <span class="wh">phone</span> <span class="wh">across</span> <span class="wh">a</span> <span class="wh">scanner</span> <span class="wh">as</span> <span class="wh">they</span> <span class="wh">enter</span> <span class="wh">the</span> <span class="wh">store.</span> <span class="wh">Through</span> <span class="wh">mobile</span> <span class="wh">phone</span> <span class="wh">technology</span> <span class="wh">and</span> <span class="wh">hundreds</span> <span class="wh">of</span> <span class="wh">cameras,</span> <span class="wh">the</span> <span class="wh">store</span> <span class="wh">tracks</span> <span class="wh">the</span> <span class="wh">shopper’s</span> <span class="wh">items</span> <span class="wh">and</span> <span class="wh">then</span> <span class="wh">charges</span> <span class="wh">the</span> <span class="wh">shopper’s</span> <span class="wh">BigShop</span> <span class="wh">account.</span> <span class="wh">Because</span> <span class="wh">it</span> <span class="wh">saves</span> <span class="wh">money,</span> <span class="wh">unstaffed</span> <span class="wh">shopping</span> <span class="wh">has</span> <span class="wh">become</span> <span class="wh">popular</span> <span class="wh">with</span> <span class="wh">retailers.</span></p></div></div>
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
@@ -229,7 +371,7 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
   <div class="btvnDs"><div class="btvnTieu">✍ Bài viết (bắt buộc) · First draft: about 20 minutes. Rewrite after feedback.</div><div class="btvnNut">Đoạn 5–6 câu (50–60 từ): ý kiến · ví dụ phù hợp · một câu hiện tại hoàn thành về trải nghiệm thật.<br>It can sell everyday things, such as ___. · I have ___ before. / I have never visited one. · I would like to try it. / I prefer a shop with a cashier.</div><div class="btvnTieu">📚 Bắt buộc · Required</div><div class="btvnDong">🔁 Làm lại các câu em làm sai</div><div class="btvnDong">⭐ Làm phần Extra</div><div class="btvnDong">✍️ Viết bài về nhà rồi bấm nộp</div><div class="btvnDong">🎯 Bài riêng của em: 5 câu</div><div class="btvnTieu">Tự chọn · Optional</div><div class="btvnDong">📒 Ghi vào vở: từ vựng + ngữ pháp (chép tay)</div><div class="btvnDong">🃏 Học từ vựng bài mới</div></div>
   <div class="grid btvnViet"><div class="card">
       <div class="big">✍️ Bài viết về nhà · bắt buộc ⭐</div>
-      <div class="sub">✍️ Write <b>6–8 sentences</b> giving your opinion about unstaffed stores. Include <b>two examples</b>, <b>two different example phrases</b>, and at least <b>one present perfect</b> sentence.</div>
+      <div class="sub">✍️ Write <b>5–6 sentences</b> (50–60 words): your opinion about stores without workers, one example, and one sentence with <b>I have …</b><br><span>Viết 5–6 câu: ý kiến · một ví dụ · một câu «I have …» về trải nghiệm thật.</span></div>
     </div></div>
   <div class="sub">👋 Hẹn gặp em ở <span class="glow">Bài 3 — Apply Your Skills: Cashless Societies</span>! ✍️</div>
 <div class="vnNha"><div class="big">Viết đoạn văn của em ở đây rồi bấm nộp</div><textarea id="vnDoan" placeholder="I like paying with … because …"></textarea>

@@ -26,10 +26,10 @@
   - Quy định bảo lưu, nghỉ giữa chừng: https://xuancongspk4d-cmd.github.io/quy-dinh
   - Quyền lợi học viên lớp nhóm trả phí: học kèm 1:1 giá học viên 350.000đ/giờ · giữ nguyên mức học phí suốt thời gian con theo học, kể cả khi học lên khoá sau (nghỉ giữa chừng rồi quay lại thì theo mức lúc quay lại, nhưng không thấp hơn mức đang đóng lúc nghỉ) · học viên cũ và anh chị em được giữ chỗ trước khi mở lớp mới · được luyện thêm đủ sau mỗi buổi Chủ Nhật (máy chấm phát âm): https://xuancongspk4d-cmd.github.io/quy-dinh#quyen-loi
 - Phụ huynh học viên lớp Tổng Quát được thầy gửi link trang theo dõi việc học riêng của con (qua Zalo).
-- Tình trạng lớp (cập nhật 22/11/2026):
-  - Khoá A2 — ĐANG HỌC (tối Thứ Ba & Thứ Bảy 20:00–21:00), còn nhận thêm học viên; lớp mới ĐANG NHẬN GIỮ CHỖ, khai giảng Thứ Hai 30/11/2026, tối Thứ Hai & Thứ Tư 20:00–21:00: https://xuancongspk4d-cmd.github.io/khoa-a2 · lộ trình khoá A2: https://xuancongspk4d-cmd.github.io/lo-trinh
-  - Khoá A1 — lớp mới ĐANG NHẬN GIỮ CHỖ, dự kiến khai giảng Thứ Tư 16/12/2026, tối Thứ Tư & Thứ Sáu 19:00–20:00 (lịch dự kiến, có thể thay đổi; giữ chỗ: https://xuancongspk4d-cmd.github.io/dat-coc?lop=A1-26121): https://xuancongspk4d-cmd.github.io/khoa-a1
-  - Khoá B1 — CHƯA KHAI GIẢNG, nhận đăng ký quan tâm, lịch khai giảng thông báo sau (112 buổi): https://xuancongspk4d-cmd.github.io/khoa-b1
+- Tình trạng lớp (cập nhật 08/12/2026 · VA-SEO0812-08-12):
+  - Khoá A2 — ĐANG HỌC (tối Thứ Ba & Thứ Bảy 20:00–21:00), còn nhận thêm học viên; lớp mới ĐÃ KHAI GIẢNG Thứ Hai 30/11/2026, tối Thứ Hai & Thứ Tư 20:00–21:00, còn chỗ thì vẫn nhận thêm bạn: https://xuancongspk4d-cmd.github.io/khoa-a2 · lộ trình khoá A2: https://xuancongspk4d-cmd.github.io/lo-trinh
+  - Khoá A1 — lớp mới đang nhận đăng ký quan tâm, dự kiến khai giảng cuối tháng 12/2026 hoặc đầu tháng 1/2027 (đủ bạn thầy báo ngày cụ thể), tối Thứ Tư & Thứ Sáu 19:00–20:00 (lịch dự kiến, chốt sau; giữ chỗ: https://xuancongspk4d-cmd.github.io/dat-coc?lop=A1-26121): https://xuancongspk4d-cmd.github.io/khoa-a1
+  - Khoá B1 — CHƯA KHAI GIẢNG, nhận đăng ký quan tâm, lịch khai giảng thông báo sau (68 buổi: 8 chương Nghe–Nói + Đọc–Viết và 4 bài ôn giữa/cuối khoá): https://xuancongspk4d-cmd.github.io/khoa-b1
   - B2, C1 — chưa mở; mở dần khi lớp học lên tới.
 - Khoá IELTS Speaking (24 buổi, lớp 6–10 bạn, Part 1 → 2 → 3 → 2 buổi thi thử) — CHƯA KHAI GIẢNG, đăng ký nhận thông tin qua Zalo; lịch và học phí sẽ thông báo khi mở lớp. KHÁC app luyện nói IELTS miễn phí: https://xuancongspk4d-cmd.github.io/khoa-ielts-speaking
 - Học kèm 1:1 với thầy — NHẬN HỌC VIÊN (số ít): Phát âm, IELTS Speaking, Tiếng Anh Tổng Quát A1–B1 (nội dung giống lớp nhóm cùng khoá, đi theo tốc độ riêng), qua Zoom; khung giờ tối 18:45–19:45, hoặc sáng/chiều các ngày trong tuần và cuối tuần; không dạy kèm theo sách giáo khoa: https://xuancongspk4d-cmd.github.io/kem-1-1
@@ -37,7 +37,7 @@
 
 ## Lớp miễn phí
 
-- Lớp Zoom miễn phí tối Chủ nhật 20:00, xen kẽ mỗi tuần: buổi Phát âm hoặc Ngữ pháp (Grammar in Action) MIỄN PHÍ cho mọi bạn (lớp 6–9; các bạn lớp 3–5 vẫn tham gia được). Lịch từng tuần: https://xuancongspk4d-cmd.github.io/lich-lop-mien-phi · Đăng ký tham gia trước 12:00 Chủ nhật ở https://xuancongspk4d-cmd.github.io/diem-danh (đủ người lớp mới học); link Zoom hiện trên trang đăng ký sau 12:00 Chủ nhật (khi đã chốt lớp học), link vào bài hiện 15 phút trước giờ học. Nhóm Zalo của lớp là đường phụ để nhận thông báo.
+- Lớp Zoom tối Chủ nhật 20:00: buổi Phát âm hoặc Ngữ pháp (Grammar in Action) miễn phí xen kẽ mỗi tuần (lớp 6–9; các bạn lớp 3–5 vẫn tham gia được); một số tuần chỉ dành cho học sinh lớp trả phí và bạn đã mua gói — xem lịch từng tuần. Lịch từng tuần: https://xuancongspk4d-cmd.github.io/lich-lop-mien-phi · Đăng ký tham gia trước 12:00 Chủ nhật ở https://xuancongspk4d-cmd.github.io/diem-danh (đủ người lớp mới học); link Zoom hiện trên trang đăng ký sau 12:00 Chủ nhật (khi đã chốt lớp học), link vào bài hiện 15 phút trước giờ học. Nhóm Zalo của lớp là đường phụ để nhận thông báo.
 - Sau buổi học, phụ huynh đăng nhập trang https://xuancongspk4d-cmd.github.io/diem-danh bằng email (không cần mật khẩu) để xem kết quả của con trong 30 ngày: điểm từng phần, câu con chưa đúng, nghe lại và tải bản thu giọng con đọc/nói; mỗi bé có một mã vào lớp 6 ký tự (một tài khoản đăng ký được nhiều bé). Phụ huynh không dùng email thì nhắn Zalo thầy số điện thoại + tên các bé, thầy gửi mã vào lớp và link xem kết quả riêng.
 - Sau mỗi buổi có phần luyện thêm 5 câu có máy chấm (câu có âm vừa học, hoặc câu hỏi Part 1 của chủ đề IELTS): ai cũng thử được câu đầu; học viên lớp trả phí của thầy được luyện đủ 5 câu.
 

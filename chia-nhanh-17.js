@@ -5,7 +5,7 @@
   var TY = {1: 4, 2: 3, 3: 4, 4: 3, 5: 3, 6: 3}, TY12 = {1: 2, 2: 2, 3: 2, 4: 2, 5: 2, 6: 2};   /* VA-CHIANHANH17-24-11: 6 nhóm = my · your · his · her · our · their */   /* VA-GIASOI8: lượt trên lớp 12 từ (thầy chốt 19/11) */
 
   /* ==VA-CHIANHANH17-24-11== thẻ bài 17: x.v = đồ vật (khoá thẻ) · x.c = người sở hữu cố định của thẻ → màn «người sở hữu / đồ vật → ___». */
-  var CHU17 = {"bag": "I", "room": "I", "cat": "I", "pen": "I", "book": "you", "phone": "you", "ruler": "you", "hat": "you", "bike": "Tom", "ball": "my dad", "dog": "my brother", "watch": "Nam", "doll": "Lan", "kite": "my mum", "notebook": "my sister", "guitar": "Mai", "class": "Tom and I", "house": "we", "teacher": "my sister and I", "garden": "we", "car": "my parents", "school": "they", "farm": "Anna and Ben", "shop": "my grandparents"};
+  var CHU17 = {"bag": "I", "room": "I", "cat": "I", "pen": "I", "book": "you", "phone": "you", "ruler": "you", "hat": "you", "bike": "Tom", "ball": "my dad", "dog": "my brother", "watch": "Nam", "doll": "Lan", "kite": "my mom", "notebook": "my sister", "guitar": "Mai", "class": "Tom and I", "house": "we", "teacher": "my sister and I", "garden": "we", "car": "my parents", "school": "they", "farm": "Anna and Ben", "shop": "my grandparents"};
   function the(x, r){ x.c = CHU17[x.v] || 'I'; return x; }
 
 

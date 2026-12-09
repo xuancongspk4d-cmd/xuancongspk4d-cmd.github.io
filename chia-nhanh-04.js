@@ -5,7 +5,7 @@
   var TY = {1: 10, 2: 10}, TY12 = {1: 6, 2: 6};   /* VA-CHIANHANH04-23-11: nhóm 1 = 🔁 thói quen · nhóm 2 = 👀 đang diễn ra */   /* VA-GIASOI8: lượt trên lớp 12 từ (thầy chốt 19/11) */
 
   /* ==VA-CHIANHANH04-23-11== thẻ bài 4: đáp án theo Ý (🔁 / 👀) + CHỦ NGỮ. x.f = dạng gốc trong kho (V-s hoặc V-ing). */
-  var CHU4 = [['Tom', 1], ['my mum', 1], ['Lan', 1], ['she', 1], ['he', 1], ['my dad', 1], ['I', 0], ['you', 0], ['we', 0], ['they', 0], ['my friends', 0]], DAU1 = ['every day', 'usually', 'on Sundays', 'often', 'every morning', 'twice a week'], DAU2 = ['now', 'right now', 'at the moment', 'Look!', 'Listen!'];
+  var CHU4 = [['Tom', 1], ['my mom', 1], ['Lan', 1], ['she', 1], ['he', 1], ['my dad', 1], ['I', 0], ['you', 0], ['we', 0], ['they', 0], ['my friends', 0]], DAU1 = ['every day', 'usually', 'on Sundays', 'often', 'every morning', 'twice a week'], DAU2 = ['now', 'right now', 'at the moment', 'Look!', 'Listen!'];
   function the(x, r){
     var f = x.f || x.d, c = CHU4[Math.floor(r() * CHU4.length)], v = x.v;
     x.f = f;

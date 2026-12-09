@@ -1,5 +1,150 @@
 <!DOCTYPE html>
 <html lang="en"><head><script>/* ==VA-DUPHONGGH-05-12== ban du phong GitHub: tieng -> kho tieng-1/tieng-2 */(function(){var T1="https://xuancongspk4d-cmd.github.io/tieng-1/",T2="https://xuancongspk4d-cmd.github.io/tieng-2/";function map(u){try{if(!u||typeof u!=="string")return u;var x=new URL(u,location.href),k=null;if(x.hostname==="audio.thaycong.com")k=x.pathname.slice(1);else if(x.origin===location.origin&&/^\/audio\//i.test(x.pathname))k=x.pathname.slice(7);if(k===null)return u;var d=decodeURIComponent(k);if(/^(USA1|USA2|USOC|assess)/i.test(d.split("/").pop()))return u;if(d.indexOf("/")<0)return T1+k+x.search;if(d.indexOf("luyen-noi/")===0)return "https://audio.thaycong.com/"+k;return T2+k+x.search;}catch(e){return u;}}window.__duPhongTieng=map;function boc(P){var d=Object.getOwnPropertyDescriptor(P,"src");if(d&&d.set)Object.defineProperty(P,"src",{get:d.get,set:function(v){d.set.call(this,map(v));},configurable:true});}boc(HTMLMediaElement.prototype);boc(HTMLSourceElement.prototype);var sa=Element.prototype.setAttribute;Element.prototype.setAttribute=function(n,v){if((this instanceof HTMLMediaElement||this instanceof HTMLSourceElement)&&String(n).toLowerCase()==="src")v=map(v);return sa.call(this,n,v);};var A=window.Audio;if(A){var N=function(s){return arguments.length?new A(map(s)):new A();};N.prototype=A.prototype;window.Audio=N;}var f=window.fetch;if(f)window.fetch=function(i,o){try{if(typeof i==="string")i=map(i);else if(i instanceof URL)i=map(String(i));else if(typeof Request!=="undefined"&&i instanceof Request){var m=map(i.url);if(m!==i.url)i=new Request(m,i);}}catch(_){}return f.call(this,i,o);};var xo=XMLHttpRequest.prototype.open;XMLHttpRequest.prototype.open=function(m,u){arguments[1]=map(u);return xo.apply(this,arguments);};function quet(){try{var e=document.querySelectorAll("audio[src],source[src],video[src]");for(var i=0;i<e.length;i++){var s=e[i].getAttribute("src"),m=map(s);if(m!==s)sa.call(e[i],"src",m);}}catch(_){}}var n=0,t=setInterval(function(){quet();if(++n>40)clearInterval(t);},500);document.addEventListener("DOMContentLoaded",quet);})();</script><meta name="robots" content="noindex,nofollow"><meta charset="utf-8"><!--VA-LAMNHE-25-09 · trang làm bài nhẹ — SINH TỪ trang học bằng sinh_lam_nhe.py, đừng sửa tay-->
+<script id="VA-HANGCHONOP-09-12">
+/* ==VA-HANGCHONOP-09-12== · HÀNG CHỜ NỘP BÀI KHI SUPABASE / MẠNG HỎNG (thầy 09/12: «làm thêm lớp đó cho khi supabase hỏng»).
+   Bọc window.fetch, CHỈ nhìn POST tới /rest/v1/submissions (bài làm). Gửi hỏng vì MẠNG (fetch ném lỗi) hoặc MÁY CHỦ 5xx / 408 / 429
+   → cất nguyên yêu cầu vào localStorage['hangChoNop'] + báo em «bài đã giữ trên máy, sẽ tự gửi lại».
+   KHÔNG đổi kết quả trả về: mã nộp vẫn nhận đúng lỗi như cũ (vẫn hiện nút nộp lại, sổ lỗi VA-SOLOI vẫn ghi).
+   Tự gửi lại: 4 giây sau khi mở trang · khi có mạng lại (online) · khi quay lại tab · mỗi 60 giây khi còn bài chờ.
+   2xx → xoá khỏi hàng · 4xx (409 trùng, 400 hồ sơ không còn…) → bỏ (gửi lại cũng vô ích) · mạng/5xx → giữ, thử sau. Quá 7 ngày → bỏ.
+   Chống trùng: cùng nội dung (body) chỉ giữ một bản; em bấm nộp lại mà lần ấy vào được → xoá bản đang chờ trùng nội dung.
+   Không giữ: BOARD-… (tín hiệu trên lớp), GAME-…, phiếu bình chọn (poll) — gửi muộn vô nghĩa.
+   Chèn ở VÙNG NGOÀI gói, ngay sau <head>, TRƯỚC mọi lớp bọc fetch khác → thấy body cuối cùng; gửi lại bằng fetch gốc. Nguồn: va_hangchonop.py */
+(function () {
+  var W = window;
+  if (W.__hangChoNop) return; W.__hangChoNop = 1;
+  var goc = W.fetch;
+  if (typeof goc !== 'function') return;
+  var KHOA = 'hangChoNop', TOI_DA = 40, HAN = 7 * 864e5, CO_BAN = 300000;
+  function doc() {
+    try { var a = JSON.parse(W.localStorage.getItem(KHOA) || '[]'); return Array.isArray(a) ? a : []; } catch (_) { return []; }
+  }
+  function luu(a) {
+    try {
+      if (!a.length) W.localStorage.removeItem(KHOA);
+      else W.localStorage.setItem(KHOA, JSON.stringify(a));
+      return true;
+    } catch (_) { return false; }
+  }
+  function laNop(u, o) {
+    try {
+      if (typeof u !== 'string' || !o || typeof o.body !== 'string') return false;
+      if (String(o.method || '').toUpperCase() !== 'POST') return false;
+      return /\/rest\/v1\/submissions(\?|$)/.test(u);
+    } catch (_) { return false; }
+  }
+  function nenGiu(body) {
+    try {
+      var g = JSON.parse(body); if (!g || typeof g !== 'object' || Array.isArray(g)) return false;
+      var ls = String(g.lesson || '');
+      if (/^(BOARD|GAME)-/.test(ls)) return false;
+      var it = g.items;
+      if (Array.isArray(it) && it[0] && (it[0].q === 'poll' || it[0].q === 'here')) return false;
+      return true;
+    } catch (_) { return false; }
+  }
+  function layDau(o) {
+    var h = {}, src = o.headers;
+    try {
+      if (src && typeof src.forEach === 'function' && !Array.isArray(src)) src.forEach(function (v, k) { h[k] = v; });
+      else if (Array.isArray(src)) src.forEach(function (p) { h[p[0]] = p[1]; });
+      else if (src) for (var k in src) if (Object.prototype.hasOwnProperty.call(src, k)) h[k] = src[k];
+    } catch (_) {}
+    return h;
+  }
+  function loiTam(st) { return st >= 500 || st === 408 || st === 429; }
+  var hop = null, hen = 0;
+  function bao(chu, mau) {
+    try {
+      var D = W.document; if (!D || !D.body) return;
+      if (!hop) {
+        hop = D.createElement('div'); hop.id = 'hangChoNopBao';
+        hop.style.cssText = 'position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:2147482000;max-width:92vw;'
+          + 'box-sizing:border-box;padding:12px 16px;border-radius:12px;font:600 15px/1.4 system-ui,sans-serif;'
+          + 'box-shadow:0 6px 24px rgba(0,0,0,.35);text-align:center;';
+        D.body.appendChild(hop);
+      }
+      hop.style.background = mau || '#7a4b00'; hop.style.color = '#fff'; hop.textContent = chu; hop.style.display = 'block';
+      clearTimeout(hen); hen = setTimeout(function () { if (hop) hop.style.display = 'none'; }, 9000);
+    } catch (_) {}
+  }
+  function giu(u, o) {
+    var a = doc(), b = o.body;
+    if (b.length > CO_BAN) return false;
+    for (var i = 0; i < a.length; i++) if (a[i].b === b) return true;
+    a.push({ luc: Date.now(), u: u, h: layDau(o), b: b, n: 0 });
+    while (a.length > TOI_DA) a.shift();
+    return luu(a);
+  }
+  function boTrung(b) {
+    var a = doc(), c = a.filter(function (x) { return x.b !== b; });
+    if (c.length !== a.length) luu(c);
+  }
+  var dangGui = false;
+  function guiLai() {
+    if (dangGui) return;
+    var a = doc(); if (!a.length) return;
+    var bay = Date.now();
+    a = a.filter(function (x) { return x && x.u && typeof x.b === 'string' && bay - (x.luc || 0) < HAN; });
+    luu(a);
+    var x = null;
+    for (var i = 0; i < a.length; i++) if (!a[i].dang || bay - a[i].dang > 30000) { x = a[i]; break; }
+    if (!x) return;
+    x.dang = bay; luu(a);
+    dangGui = true;
+    var xong = function (bo) {
+      dangGui = false;
+      var c = doc(), con = [];
+      for (var j = 0; j < c.length; j++) {
+        if (c[j].b === x.b) { if (!bo) { c[j].dang = 0; c[j].n = (c[j].n || 0) + 1; con.push(c[j]); } }
+        else con.push(c[j]);
+      }
+      luu(con);
+      if (bo === 'ok') {
+        if (!con.length) bao('✅ Đã gửi xong bài đang chờ lên máy chủ.', '#1f6b3a');
+        setTimeout(guiLai, 300);
+      }
+    };
+    try {
+      goc.call(W, x.u, { method: 'POST', headers: x.h, body: x.b }).then(function (r) {
+        var st = (r && r.status) || 0;
+        if (r && r.ok) xong('ok');
+        else if (st && !loiTam(st)) xong('bo');
+        else xong(false);
+      }, function () { xong(false); });
+    } catch (_) { xong(false); }
+  }
+  W.fetch = function (u, o) {
+    var nop = laNop(u, o);
+    var p = goc.apply(this, arguments);
+    if (!nop) return p;
+    var b = o.body;
+    return p.then(function (r) {
+      try {
+        if (r && r.ok) boTrung(b);
+        else if (r && loiTam(r.status) && nenGiu(b) && giu(u, o))
+          bao('📶 Máy chủ đang trục trặc — bài của em đã được GIỮ TRÊN MÁY và sẽ tự gửi lại. Đừng xoá dữ liệu trình duyệt nhé.');
+      } catch (_) {}
+      return r;
+    }, function (e) {
+      try {
+        if (nenGiu(b) && giu(u, o))
+          bao('📶 Mạng đang trục trặc — bài của em đã được GIỮ TRÊN MÁY và sẽ tự gửi lại khi có mạng.');
+      } catch (_) {}
+      throw e;
+    });
+  };
+  W.fetch.__daBocHangCho = 1;
+  W.__hangChoNopXem = function () { return doc(); };
+  W.__hangChoNopGui = guiLai;
+  try {
+    setTimeout(guiLai, 4000);
+    setInterval(function () { if (doc().length) guiLai(); }, 60000);
+    W.addEventListener('online', function () { setTimeout(guiLai, 1500); });
+    W.document.addEventListener('visibilitychange', function () { if (!W.document.hidden) setTimeout(guiLai, 1000); });
+  } catch (_) {}
+})();
+</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>B1-C4L3 · Choosing a film together · làm bài</title>
 <style>
@@ -64,7 +209,7 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <div class="vi">Trang này dùng khi trang học trên máy không mở được. Số câu giống hệt trang học. Làm xong phần nào bấm «📤 Nộp phần này» — biết điểm ngay.</div>
 <div id="vao"></div>
 <section class="phan" data-si="7" data-p="1">
-<div class="phead"><span class="pso">Phần 1/5</span> · 🎧 Listen 1 · choosing a film · câu 1–5</div>
+<div class="phead"><span class="pso">Phần 1/6</span> · 🎧 Listen 1 · choosing a film · câu 1–5</div>
 <details class="hoc"><summary>📘 Học trước khi làm · Today&#x27;s plan</summary><div class="kick k-sky"><span class="dot"></span>Lesson 3 · Apply &amp; soft skills</div>
   <h2>Today’s plan · 60 minutes</h2>
 <div class="vi">Các chặng của buổi hôm nay.</div>
@@ -126,27 +271,27 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
           <div class="qhead">Questions 1–5 · Multiple choice</div>
           <span class="qrule">Choose the correct answer, <b>A</b>, <b>B</b> or <b>C</b></span>
           <div class="qvi-vi">👉 Nghe toàn bộ hội thoại. Chọn đáp án đúng A, B hoặc C.</div>
-          <div class="qitem" data-qn="1" id="rq1" data-loi="1" data-loi-tay="1" data-cum="1:Huy, we need to choose something for History Club next Friday"><div class="qt"><span class="qno">1</span>What are Thu and Huy doing?</div>
+          <div class="qitem" data-qn="1" id="rq1" data-loi="1" data-loi-tay="1" data-cum="1:Huy, we need to choose something for History Club next Friday" data-cum-t="0.0-5.02"><div class="qt"><span class="qno">1</span>What are Thu and Huy doing?</div>
             <div class="qopt" data-q="q1" data-ok="">A · choosing an activity for a club meeting</div>
             <div class="qopt" data-q="q1">B · writing a history test for their class</div>
             <div class="qopt" data-q="q1">C · planning a school trip to Egypt</div>
           </div>
-          <div class="qitem" data-qn="2" id="rq2" data-loi="3" data-loi-tay="1" data-cum="3:Ancient poems tell different parts of the story of Troy. People have retold these stories for centuries"><div class="qt"><span class="qno">2</span>What does Thu say about the story of Troy?</div>
+          <div class="qitem" data-qn="2" id="rq2" data-loi="3" data-loi-tay="1" data-cum="3:Ancient poems tell different parts of the story of Troy. People have retold these stories for centuries" data-cum-t="11.59-19.63"><div class="qt"><span class="qno">2</span>What does Thu say about the story of Troy?</div>
             <div class="qopt" data-q="q2">A · Archaeologists found the wooden horse.</div>
             <div class="qopt" data-q="q2" data-ok="">B · It comes from ancient stories that people have retold many times.</div>
             <div class="qopt" data-q="q2">C · Their teacher showed a film about it last week.</div>
           </div>
-          <div class="qitem" data-qn="3" id="rq3" data-loi="7" data-loi-tay="1" data-cum="7:About a hundred years ago, newspapers printed photos of a young king's gold treasures. Soon, cinemas and jewellery copied the Egyptian style"><div class="qt"><span class="qno">3</span>According to Thu, how did Egypt become popular?</div>
+          <div class="qitem" data-qn="3" id="rq3" data-loi="7" data-loi-tay="1" data-cum="7:About a hundred years ago, newspapers printed photos of a young king's gold treasures. Soon, cinemas and jewellery copied the Egyptian style" data-cum-t="31.71-44.62"><div class="qt"><span class="qno">3</span>According to Thu, how did Egypt become popular?</div>
             <div class="qopt" data-q="q3">A · A famous poem about Egypt was retold for centuries.</div>
             <div class="qopt" data-q="q3" data-ok="">B · Newspapers showed gold objects from an ancient king about 100 years ago.</div>
             <div class="qopt" data-q="q3">C · Many tourists went to Egypt on holiday.</div>
           </div>
-          <div class="qitem" data-qn="4" id="rq4" data-loi="13" data-loi-tay="1" data-cum="13:It sounds fun, but it's ninety-five minutes long. Our meeting is only sixty minutes"><div class="qt"><span class="qno">4</span>Why don’t they choose Choice A?</div>
+          <div class="qitem" data-qn="4" id="rq4" data-loi="13" data-loi-tay="1" data-cum="13:It sounds fun, but it's ninety-five minutes long. Our meeting is only sixty minutes" data-cum-t="87.37-93.26"><div class="qt"><span class="qno">4</span>Why don’t they choose Choice A?</div>
             <div class="qopt" data-q="q4">A · It costs too much to show.</div>
             <div class="qopt" data-q="q4">B · It is not suitable for young members.</div>
             <div class="qopt" data-q="q4" data-ok="">C · It is too long for their meeting.</div>
           </div>
-          <div class="qitem" data-qn="5" id="rq5" data-loi="19,20" data-loi-tay="1" data-cum="19:But it's for ages twelve and up, and some of our members are only eleven. Also, we'd need a computer for everyone|20:Fair point. So we can't go with C"><div class="qt"><span class="qno">5</span>Why can’t they go with Choice C?</div>
+          <div class="qitem" data-qn="5" id="rq5" data-loi="19,20" data-loi-tay="1" data-cum="19:But it's for ages twelve and up, and some of our members are only eleven. Also, we'd need a computer for everyone|20:Fair point. So we can't go with C" data-cum-t="120.49-135.66"><div class="qt"><span class="qno">5</span>Why can’t they go with Choice C?</div>
             <div class="qopt" data-q="q5" data-ok="">A · Some members are too young, and everyone would need a computer.</div>
             <div class="qopt" data-q="q5">B · It is too short for their meeting.</div>
             <div class="qopt" data-q="q5">C · Huy does not like computer games.</div>
@@ -159,7 +304,7 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
 <section class="phan" data-si="8" data-p="2">
-<div class="phead"><span class="pso">Phần 2/5</span> · 🎧 Listen 2 · club notes · câu 6–11</div>
+<div class="phead"><span class="pso">Phần 2/6</span> · 🎧 Listen 2 · club notes · câu 6–11</div>
 
 <div class="cham"><div class="rws-body">
     <div class="rws-left">
@@ -182,12 +327,12 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
           <span class="qrule">Write <b>ONE WORD AND/OR A NUMBER</b> for each answer.</span>
           <div class="qvi-vi">👉 Nghe lại, điền phiếu ghi chú. Mỗi chỗ trống viết MỘT TỪ VÀ/HOẶC MỘT SỐ. Số viết bằng chữ hay bằng số đều được.</div>
           <div class="qt">HISTORY CLUB — NEXT FRIDAY</div>
-          <div class="qitem" data-qn="6" id="rq6" data-loi="10" data-loi-tay="1" data-cum="10:It needs to work for everyone from eleven to fifteen"><div class="qt"><span class="qno">6</span>• <b>Members:</b> aged 11 to <input class="gap" data-a="15|fifteen" placeholder="ONE WORD"> </div></div>
-          <div class="qitem" data-qn="7" id="rq7" data-loi="13" data-loi-tay="1" data-cum="13:it's ninety-five minutes long"><div class="qt"><span class="qno">7</span>• <b>Choice A</b> (animated film): length <input class="gap" data-a="95|ninety-five|ninety five" placeholder="word or number"> minutes</div></div>
-          <div class="qitem" data-qn="8" id="rq8" data-loi="13" data-loi-tay="1" data-cum="13:Our meeting is only sixty minutes"><div class="qt"><span class="qno">8</span>• <b>Club meeting:</b> only <input class="gap" data-a="60|sixty" placeholder="ONE WORD"> minutes</div></div>
-          <div class="qitem" data-qn="9" id="rq9" data-loi="15" data-loi-tay="1" data-cum="15:It uses real photos"><div class="qt"><span class="qno">9</span>• <b>Choice B</b> (documentary): uses real <input class="gap" data-a="photos|photographs|pictures" placeholder="ONE WORD"> </div></div>
-          <div class="qitem" data-qn="10" id="rq10" data-loi="19" data-loi-tay="1" data-cum="19:it's for ages twelve and up"><div class="qt"><span class="qno">10</span>• <b>Choice C</b> (computer game): for ages <input class="gap" data-a="12|twelve" placeholder="ONE WORD"> and up</div></div>
-          <div class="qitem" data-qn="11" id="rq11" data-loi="21" data-loi-tay="1" data-cum="21:we do a quiz in teams for the last ten minutes"><div class="qt"><span class="qno">11</span>• <b>Plan:</b> team quiz in the last <input class="gap" data-a="10|ten" placeholder="ONE WORD"> minutes</div></div>
+          <div class="qitem" data-qn="6" id="rq6" data-loi="10" data-loi-tay="1" data-cum="10:It needs to work for everyone from eleven to fifteen" data-cum-t="61.93-72.37"><div class="qt"><span class="qno">6</span>• <b>Members:</b> aged 11 to <input class="gap" data-a="15|fifteen" placeholder="ONE WORD"> </div></div>
+          <div class="qitem" data-qn="7" id="rq7" data-loi="13" data-loi-tay="1" data-cum="13:it's ninety-five minutes long" data-cum-t="87.37-93.26"><div class="qt"><span class="qno">7</span>• <b>Choice A</b> (animated film): length <input class="gap" data-a="95|ninety-five|ninety five" placeholder="word or number"> minutes</div></div>
+          <div class="qitem" data-qn="8" id="rq8" data-loi="13" data-loi-tay="1" data-cum="13:Our meeting is only sixty minutes" data-cum-t="87.37-93.26"><div class="qt"><span class="qno">8</span>• <b>Club meeting:</b> only <input class="gap" data-a="60|sixty" placeholder="ONE WORD"> minutes</div></div>
+          <div class="qitem" data-qn="9" id="rq9" data-loi="15" data-loi-tay="1" data-cum="15:It uses real photos" data-cum-t="102.37-107.83"><div class="qt"><span class="qno">9</span>• <b>Choice B</b> (documentary): uses real <input class="gap" data-a="photos|photographs|pictures" placeholder="ONE WORD"> </div></div>
+          <div class="qitem" data-qn="10" id="rq10" data-loi="19" data-loi-tay="1" data-cum="19:it's for ages twelve and up" data-cum-t="120.49-128.1"><div class="qt"><span class="qno">10</span>• <b>Choice C</b> (computer game): for ages <input class="gap" data-a="12|twelve" placeholder="ONE WORD"> and up</div></div>
+          <div class="qitem" data-qn="11" id="rq11" data-loi="21" data-loi-tay="1" data-cum="21:we do a quiz in teams for the last ten minutes" data-cum-t="135.65-142.06"><div class="qt"><span class="qno">11</span>• <b>Plan:</b> team quiz in the last <input class="gap" data-a="10|ten" placeholder="ONE WORD"> minutes</div></div>
         </div>
       </div>
     </div>
@@ -196,7 +341,7 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
 <section class="phan" data-si="9" data-p="3">
-<div class="phead"><span class="pso">Phần 3/5</span> · ✍ Which phrase helps the group decide? · câu 12–15</div>
+<div class="phead"><span class="pso">Phần 3/6</span> · ✍ Which phrase helps the group decide? · câu 12–15</div>
 
 <div class="cham"><div class="kick k-sky"><span class="dot"></span>✍ Group decisions · 4 questions</div>
   <h2>Which phrase helps the group decide? 🤝</h2>
@@ -210,8 +355,8 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
-<section class="phan" data-si="17" data-p="4" id="extra">
-<div class="phead"><span class="pso">Phần 4/5 · EXTRA</span> · ✍ Vocabulary · fill the gap · câu 16–21</div>
+<section class="phan" data-si="13" data-p="4">
+<div class="phead"><span class="pso">Phần 4/6</span> · 🎧 Dictation · câu 16–20</div>
 <details class="hoc"><summary>📘 Học trước khi làm · Chuẩn bị · our class choice</summary><div class="grid">
     <div>1 · prepare</div>
     <div>2 · choose together · 3 students</div>
@@ -257,6 +402,24 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
     <div class="card"><div class="sub">2 · “When you answered your friend, you said: ‘______’.”</div></div>
     <div class="card"><div class="sub">3 · “Your idea for the time left was: ‘______’.”</div></div>
   </div></details>
+<div class="cham"><div class="kick k-sky"><span class="dot"></span>🎮 Game cuối buổi · Dictation</div>
+  <h2>Listen twice and fill the gap 🎧</h2>
+<div class="vi">Nghe câu 2 lần, rồi điền 1 từ còn thiếu trước khi hết giờ ⏱. Không phân biệt chữ hoa, chữ thường.</div>
+  <div class="dictBar"><span class="dictSo">Câu tiếp: 1/5</span><span class="dictDem"></span></div>
+  <div class="dictGhi">📌 Bắt buộc ở nhà (5 câu · 1 từ) — Bấm ▶ ở từng câu để nghe lại thoải mái, không giới hạn thời gian.</div>
+  <div class="grid">
+    <div class="crow dictRow" data-qn="120" data-dt-a="13.41" data-dt-b="16.74"><span class="dictDau"><span class="qno">16</span><audio controls preload="none" src="audio/b1/b1-c4-ls3-nghe.mp3?v=0812#t=13.41,16.74"></audio></span>Ancient poems tell <input class="gap" data-a="different" placeholder="1 word"> parts of the story of Troy.</div>
+    <div class="crow dictRow" data-qn="121" data-dt-a="56.09" data-dt-b="59.92"><span class="dictDau"><span class="qno">17</span><audio controls preload="none" src="audio/b1/b1-c4-ls3-nghe.mp3?v=0812#t=56.09,59.92"></audio></span>Some old films about mummies are just made-up <input class="gap" data-a="adventure" placeholder="1 word"> stories.</div>
+    <div class="crow dictRow" data-qn="122" data-dt-a="66.91" data-dt-b="70.32"><span class="dictDau"><span class="qno">18</span><audio controls preload="none" src="audio/b1/b1-c4-ls3-nghe.mp3?v=0812#t=66.91,70.32"></audio></span>It needs to work for everyone from <input class="gap" data-a="eleven" placeholder="1 word"> to fifteen.</div>
+    <div class="crow dictRow" data-qn="123" data-dt-a="96.73" data-dt-b="100.86"><span class="dictDau"><span class="qno">19</span><audio controls preload="none" src="audio/b1/b1-c4-ls3-nghe.mp3?v=0812#t=96.73,100.86"></audio></span>It's a documentary about how <input class="gap" data-a="archaeologists" placeholder="1 word"> study ancient Egypt.</div>
+    <div class="crow dictRow" data-qn="124" data-dt-a="146.09" data-dt-b="148.88"><span class="dictDau"><span class="qno">20</span><audio controls preload="none" src="audio/b1/b1-c4-ls3-nghe.mp3?v=0812#t=146.09,148.88"></audio></span>So we <input class="gap" data-a="agree" placeholder="1 word"> on B and a quiz.</div>
+  </div></div>
+<div class="ket"></div>
+<div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
+</section>
+<section class="phan" data-si="18" data-p="5" id="extra">
+<div class="phead"><span class="pso">Phần 5/6 · EXTRA</span> · ✍ Vocabulary · fill the gap · câu 21–26</div>
+
 <div class="cham"><div class="kick k-green"><span class="dot"></span>✍ Vocabulary · 8 words, 6 gaps</div>
   <h2>Fill the gap 🗂</h2>
   <div class="sub wbLenh">Tap a word, then tap a gap. Use each word once. 2 words are extra.</div>
@@ -265,26 +428,26 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
     <span class="tuchip">retell</span><span class="tuchip">fiction</span><span class="tuchip">accurate</span><span class="tuchip">animated</span><span class="tuchip">suitable for</span><span class="tuchip">compromise</span><span class="tuchip">agree on</span><span class="tuchip">go with</span>
   </div>
   <div class="grid">
-    <div class="qitem card" data-qn="16"><div class="sub"><span class="qno">16</span> In <select class="blank" data-w="animated"><option value="">— chọn —</option><option>retell</option><option>fiction</option><option>accurate</option><option>animated</option><option>suitable for</option><option>compromise</option><option>agree on</option><option>go with</option></select> films, the characters are drawings, not real actors.</div></div>
-    <div class="qitem card" data-qn="17"><div class="sub"><span class="qno">17</span> We call stories about people and places that never existed <select class="blank" data-w="fiction"><option value="">— chọn —</option><option>retell</option><option>fiction</option><option>accurate</option><option>animated</option><option>suitable for</option><option>compromise</option><option>agree on</option><option>go with</option></select>.</div></div>
-    <div class="qitem card" data-qn="18"><div class="sub"><span class="qno">18</span> Please check your dates again. A history timeline needs to be <select class="blank" data-w="accurate"><option value="">— chọn —</option><option>retell</option><option>fiction</option><option>accurate</option><option>animated</option><option>suitable for</option><option>compromise</option><option>agree on</option><option>go with</option></select>.</div></div>
-    <div class="qitem card" data-qn="19"><div class="sub"><span class="qno">19</span> This film has some scary parts, so it isn’t <select class="blank" data-w="suitable for"><option value="">— chọn —</option><option>retell</option><option>fiction</option><option>accurate</option><option>animated</option><option>suitable for</option><option>compromise</option><option>agree on</option><option>go with</option></select> young children.</div></div>
-    <div class="qitem card" data-qn="20"><div class="sub"><span class="qno">20</span> Grandpa likes to <select class="blank" data-w="retell"><option value="">— chọn —</option><option>retell</option><option>fiction</option><option>accurate</option><option>animated</option><option>suitable for</option><option>compromise</option><option>agree on</option><option>go with</option></select> old folk tales in his own words.</div></div>
-    <div class="qitem card" data-qn="21"><div class="sub"><span class="qno">21</span> My parents don’t always <select class="blank" data-w="agree on"><option value="">— chọn —</option><option>retell</option><option>fiction</option><option>accurate</option><option>animated</option><option>suitable for</option><option>compromise</option><option>agree on</option><option>go with</option></select> what to watch on TV.</div></div>
+    <div class="qitem card" data-qn="16"><div class="sub"><span class="qno">21</span> In <select class="blank" data-w="animated"><option value="">— chọn —</option><option>retell</option><option>fiction</option><option>accurate</option><option>animated</option><option>suitable for</option><option>compromise</option><option>agree on</option><option>go with</option></select> films, the characters are drawings, not real actors.</div></div>
+    <div class="qitem card" data-qn="17"><div class="sub"><span class="qno">22</span> We call stories about people and places that never existed <select class="blank" data-w="fiction"><option value="">— chọn —</option><option>retell</option><option>fiction</option><option>accurate</option><option>animated</option><option>suitable for</option><option>compromise</option><option>agree on</option><option>go with</option></select>.</div></div>
+    <div class="qitem card" data-qn="18"><div class="sub"><span class="qno">23</span> Please check your dates again. A history timeline needs to be <select class="blank" data-w="accurate"><option value="">— chọn —</option><option>retell</option><option>fiction</option><option>accurate</option><option>animated</option><option>suitable for</option><option>compromise</option><option>agree on</option><option>go with</option></select>.</div></div>
+    <div class="qitem card" data-qn="19"><div class="sub"><span class="qno">24</span> This film has some scary parts, so it isn’t <select class="blank" data-w="suitable for"><option value="">— chọn —</option><option>retell</option><option>fiction</option><option>accurate</option><option>animated</option><option>suitable for</option><option>compromise</option><option>agree on</option><option>go with</option></select> young children.</div></div>
+    <div class="qitem card" data-qn="20"><div class="sub"><span class="qno">25</span> Grandpa likes to <select class="blank" data-w="retell"><option value="">— chọn —</option><option>retell</option><option>fiction</option><option>accurate</option><option>animated</option><option>suitable for</option><option>compromise</option><option>agree on</option><option>go with</option></select> old folk tales in his own words.</div></div>
+    <div class="qitem card" data-qn="21"><div class="sub"><span class="qno">26</span> My parents don’t always <select class="blank" data-w="agree on"><option value="">— chọn —</option><option>retell</option><option>fiction</option><option>accurate</option><option>animated</option><option>suitable for</option><option>compromise</option><option>agree on</option><option>go with</option></select> what to watch on TV.</div></div>
   </div></div>
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
-<section class="phan" data-si="18" data-p="5">
-<div class="phead"><span class="pso">Phần 5/5 · EXTRA</span> · ✍ Choose the best reply in a group decision · câu 22–24</div>
+<section class="phan" data-si="19" data-p="6">
+<div class="phead"><span class="pso">Phần 6/6 · EXTRA</span> · ✍ Choose the best reply in a group decision · câu 27–29</div>
 
 <div class="cham"><div class="kick k-green"><span class="dot"></span>🤝 Choose · 3 replies</div>
   <h2>Choose the best reply 🤝</h2>
 <div class="vi">Đọc lời người thứ nhất. Chọn câu đáp hợp nhất A, B hoặc C. 🔑 chấm điểm.</div>
   <div class="grid">
-    <div class="crow" data-qn="22"><span class="qno">22</span> (Your class has 45 minutes for a film.) Friend: “Let’s watch the two-hour film. It’s really exciting.”<span class="qopt inline" data-q="k22">A · Great, let’s go with that.</span><span class="qopt inline" data-q="k22" data-ok="">B · It looks exciting, but it’s longer than our lesson. What about a shorter one?</span><span class="qopt inline" data-q="k22">C · Films are boring.</span></div>
-    <div class="crow" data-qn="23"><span class="qno">23</span> Friend: “How about a compromise? We watch the first half today and the rest next week.”<span class="qopt inline" data-q="k23">A · What time is it now?</span><span class="qopt inline" data-q="k23">B · No. I’m right and you’re wrong.</span><span class="qopt inline" data-q="k23" data-ok="">C · Good idea. So we agree on that.</span></div>
-    <div class="crow" data-qn="24"><span class="qno">24</span> Teacher: “So, which choice fits all our rules?”<span class="qopt inline" data-q="k24" data-ok="">A · Only the documentary fits all of them.</span><span class="qopt inline" data-q="k24">B · I just like the game best.</span><span class="qopt inline" data-q="k24">C · Let’s vote, and the biggest group wins.</span></div>
+    <div class="crow" data-qn="22"><span class="qno">27</span> (Your class has 45 minutes for a film.) Friend: “Let’s watch the two-hour film. It’s really exciting.”<span class="qopt inline" data-q="k22">A · Great, let’s go with that.</span><span class="qopt inline" data-q="k22" data-ok="">B · It looks exciting, but it’s longer than our lesson. What about a shorter one?</span><span class="qopt inline" data-q="k22">C · Films are boring.</span></div>
+    <div class="crow" data-qn="23"><span class="qno">28</span> Friend: “How about a compromise? We watch the first half today and the rest next week.”<span class="qopt inline" data-q="k23">A · What time is it now?</span><span class="qopt inline" data-q="k23">B · No. I’m right and you’re wrong.</span><span class="qopt inline" data-q="k23" data-ok="">C · Good idea. So we agree on that.</span></div>
+    <div class="crow" data-qn="24"><span class="qno">29</span> Teacher: “So, which choice fits all our rules?”<span class="qopt inline" data-q="k24" data-ok="">A · Only the documentary fits all of them.</span><span class="qopt inline" data-q="k24">B · I just like the game best.</span><span class="qopt inline" data-q="k24">C · Let’s vote, and the biggest group wins.</span></div>
   </div></div>
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>

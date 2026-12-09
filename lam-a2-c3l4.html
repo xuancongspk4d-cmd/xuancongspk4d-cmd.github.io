@@ -1,5 +1,150 @@
 <!DOCTYPE html>
 <html lang="en"><head><script>/* ==VA-DUPHONGGH-05-12== ban du phong GitHub: tieng -> kho tieng-1/tieng-2 */(function(){var T1="https://xuancongspk4d-cmd.github.io/tieng-1/",T2="https://xuancongspk4d-cmd.github.io/tieng-2/";function map(u){try{if(!u||typeof u!=="string")return u;var x=new URL(u,location.href),k=null;if(x.hostname==="audio.thaycong.com")k=x.pathname.slice(1);else if(x.origin===location.origin&&/^\/audio\//i.test(x.pathname))k=x.pathname.slice(7);if(k===null)return u;var d=decodeURIComponent(k);if(/^(USA1|USA2|USOC|assess)/i.test(d.split("/").pop()))return u;if(d.indexOf("/")<0)return T1+k+x.search;if(d.indexOf("luyen-noi/")===0)return "https://audio.thaycong.com/"+k;return T2+k+x.search;}catch(e){return u;}}window.__duPhongTieng=map;function boc(P){var d=Object.getOwnPropertyDescriptor(P,"src");if(d&&d.set)Object.defineProperty(P,"src",{get:d.get,set:function(v){d.set.call(this,map(v));},configurable:true});}boc(HTMLMediaElement.prototype);boc(HTMLSourceElement.prototype);var sa=Element.prototype.setAttribute;Element.prototype.setAttribute=function(n,v){if((this instanceof HTMLMediaElement||this instanceof HTMLSourceElement)&&String(n).toLowerCase()==="src")v=map(v);return sa.call(this,n,v);};var A=window.Audio;if(A){var N=function(s){return arguments.length?new A(map(s)):new A();};N.prototype=A.prototype;window.Audio=N;}var f=window.fetch;if(f)window.fetch=function(i,o){try{if(typeof i==="string")i=map(i);else if(i instanceof URL)i=map(String(i));else if(typeof Request!=="undefined"&&i instanceof Request){var m=map(i.url);if(m!==i.url)i=new Request(m,i);}}catch(_){}return f.call(this,i,o);};var xo=XMLHttpRequest.prototype.open;XMLHttpRequest.prototype.open=function(m,u){arguments[1]=map(u);return xo.apply(this,arguments);};function quet(){try{var e=document.querySelectorAll("audio[src],source[src],video[src]");for(var i=0;i<e.length;i++){var s=e[i].getAttribute("src"),m=map(s);if(m!==s)sa.call(e[i],"src",m);}}catch(_){}}var n=0,t=setInterval(function(){quet();if(++n>40)clearInterval(t);},500);document.addEventListener("DOMContentLoaded",quet);})();</script><meta name="robots" content="noindex,nofollow"><meta charset="utf-8"><!--VA-LAMNHE-25-09 · trang làm bài nhẹ — SINH TỪ trang học bằng sinh_lam_nhe.py, đừng sửa tay-->
+<script id="VA-HANGCHONOP-09-12">
+/* ==VA-HANGCHONOP-09-12== · HÀNG CHỜ NỘP BÀI KHI SUPABASE / MẠNG HỎNG (thầy 09/12: «làm thêm lớp đó cho khi supabase hỏng»).
+   Bọc window.fetch, CHỈ nhìn POST tới /rest/v1/submissions (bài làm). Gửi hỏng vì MẠNG (fetch ném lỗi) hoặc MÁY CHỦ 5xx / 408 / 429
+   → cất nguyên yêu cầu vào localStorage['hangChoNop'] + báo em «bài đã giữ trên máy, sẽ tự gửi lại».
+   KHÔNG đổi kết quả trả về: mã nộp vẫn nhận đúng lỗi như cũ (vẫn hiện nút nộp lại, sổ lỗi VA-SOLOI vẫn ghi).
+   Tự gửi lại: 4 giây sau khi mở trang · khi có mạng lại (online) · khi quay lại tab · mỗi 60 giây khi còn bài chờ.
+   2xx → xoá khỏi hàng · 4xx (409 trùng, 400 hồ sơ không còn…) → bỏ (gửi lại cũng vô ích) · mạng/5xx → giữ, thử sau. Quá 7 ngày → bỏ.
+   Chống trùng: cùng nội dung (body) chỉ giữ một bản; em bấm nộp lại mà lần ấy vào được → xoá bản đang chờ trùng nội dung.
+   Không giữ: BOARD-… (tín hiệu trên lớp), GAME-…, phiếu bình chọn (poll) — gửi muộn vô nghĩa.
+   Chèn ở VÙNG NGOÀI gói, ngay sau <head>, TRƯỚC mọi lớp bọc fetch khác → thấy body cuối cùng; gửi lại bằng fetch gốc. Nguồn: va_hangchonop.py */
+(function () {
+  var W = window;
+  if (W.__hangChoNop) return; W.__hangChoNop = 1;
+  var goc = W.fetch;
+  if (typeof goc !== 'function') return;
+  var KHOA = 'hangChoNop', TOI_DA = 40, HAN = 7 * 864e5, CO_BAN = 300000;
+  function doc() {
+    try { var a = JSON.parse(W.localStorage.getItem(KHOA) || '[]'); return Array.isArray(a) ? a : []; } catch (_) { return []; }
+  }
+  function luu(a) {
+    try {
+      if (!a.length) W.localStorage.removeItem(KHOA);
+      else W.localStorage.setItem(KHOA, JSON.stringify(a));
+      return true;
+    } catch (_) { return false; }
+  }
+  function laNop(u, o) {
+    try {
+      if (typeof u !== 'string' || !o || typeof o.body !== 'string') return false;
+      if (String(o.method || '').toUpperCase() !== 'POST') return false;
+      return /\/rest\/v1\/submissions(\?|$)/.test(u);
+    } catch (_) { return false; }
+  }
+  function nenGiu(body) {
+    try {
+      var g = JSON.parse(body); if (!g || typeof g !== 'object' || Array.isArray(g)) return false;
+      var ls = String(g.lesson || '');
+      if (/^(BOARD|GAME)-/.test(ls)) return false;
+      var it = g.items;
+      if (Array.isArray(it) && it[0] && (it[0].q === 'poll' || it[0].q === 'here')) return false;
+      return true;
+    } catch (_) { return false; }
+  }
+  function layDau(o) {
+    var h = {}, src = o.headers;
+    try {
+      if (src && typeof src.forEach === 'function' && !Array.isArray(src)) src.forEach(function (v, k) { h[k] = v; });
+      else if (Array.isArray(src)) src.forEach(function (p) { h[p[0]] = p[1]; });
+      else if (src) for (var k in src) if (Object.prototype.hasOwnProperty.call(src, k)) h[k] = src[k];
+    } catch (_) {}
+    return h;
+  }
+  function loiTam(st) { return st >= 500 || st === 408 || st === 429; }
+  var hop = null, hen = 0;
+  function bao(chu, mau) {
+    try {
+      var D = W.document; if (!D || !D.body) return;
+      if (!hop) {
+        hop = D.createElement('div'); hop.id = 'hangChoNopBao';
+        hop.style.cssText = 'position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:2147482000;max-width:92vw;'
+          + 'box-sizing:border-box;padding:12px 16px;border-radius:12px;font:600 15px/1.4 system-ui,sans-serif;'
+          + 'box-shadow:0 6px 24px rgba(0,0,0,.35);text-align:center;';
+        D.body.appendChild(hop);
+      }
+      hop.style.background = mau || '#7a4b00'; hop.style.color = '#fff'; hop.textContent = chu; hop.style.display = 'block';
+      clearTimeout(hen); hen = setTimeout(function () { if (hop) hop.style.display = 'none'; }, 9000);
+    } catch (_) {}
+  }
+  function giu(u, o) {
+    var a = doc(), b = o.body;
+    if (b.length > CO_BAN) return false;
+    for (var i = 0; i < a.length; i++) if (a[i].b === b) return true;
+    a.push({ luc: Date.now(), u: u, h: layDau(o), b: b, n: 0 });
+    while (a.length > TOI_DA) a.shift();
+    return luu(a);
+  }
+  function boTrung(b) {
+    var a = doc(), c = a.filter(function (x) { return x.b !== b; });
+    if (c.length !== a.length) luu(c);
+  }
+  var dangGui = false;
+  function guiLai() {
+    if (dangGui) return;
+    var a = doc(); if (!a.length) return;
+    var bay = Date.now();
+    a = a.filter(function (x) { return x && x.u && typeof x.b === 'string' && bay - (x.luc || 0) < HAN; });
+    luu(a);
+    var x = null;
+    for (var i = 0; i < a.length; i++) if (!a[i].dang || bay - a[i].dang > 30000) { x = a[i]; break; }
+    if (!x) return;
+    x.dang = bay; luu(a);
+    dangGui = true;
+    var xong = function (bo) {
+      dangGui = false;
+      var c = doc(), con = [];
+      for (var j = 0; j < c.length; j++) {
+        if (c[j].b === x.b) { if (!bo) { c[j].dang = 0; c[j].n = (c[j].n || 0) + 1; con.push(c[j]); } }
+        else con.push(c[j]);
+      }
+      luu(con);
+      if (bo === 'ok') {
+        if (!con.length) bao('✅ Đã gửi xong bài đang chờ lên máy chủ.', '#1f6b3a');
+        setTimeout(guiLai, 300);
+      }
+    };
+    try {
+      goc.call(W, x.u, { method: 'POST', headers: x.h, body: x.b }).then(function (r) {
+        var st = (r && r.status) || 0;
+        if (r && r.ok) xong('ok');
+        else if (st && !loiTam(st)) xong('bo');
+        else xong(false);
+      }, function () { xong(false); });
+    } catch (_) { xong(false); }
+  }
+  W.fetch = function (u, o) {
+    var nop = laNop(u, o);
+    var p = goc.apply(this, arguments);
+    if (!nop) return p;
+    var b = o.body;
+    return p.then(function (r) {
+      try {
+        if (r && r.ok) boTrung(b);
+        else if (r && loiTam(r.status) && nenGiu(b) && giu(u, o))
+          bao('📶 Máy chủ đang trục trặc — bài của em đã được GIỮ TRÊN MÁY và sẽ tự gửi lại. Đừng xoá dữ liệu trình duyệt nhé.');
+      } catch (_) {}
+      return r;
+    }, function (e) {
+      try {
+        if (nenGiu(b) && giu(u, o))
+          bao('📶 Mạng đang trục trặc — bài của em đã được GIỮ TRÊN MÁY và sẽ tự gửi lại khi có mạng.');
+      } catch (_) {}
+      throw e;
+    });
+  };
+  W.fetch.__daBocHangCho = 1;
+  W.__hangChoNopXem = function () { return doc(); };
+  W.__hangChoNopGui = guiLai;
+  try {
+    setTimeout(guiLai, 4000);
+    setInterval(function () { if (doc().length) guiLai(); }, 60000);
+    W.addEventListener('online', function () { setTimeout(guiLai, 1500); });
+    W.document.addEventListener('visibilitychange', function () { if (!W.document.hidden) setTimeout(guiLai, 1000); });
+  } catch (_) {}
+})();
+</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>A2 LS Ch3 L4 · Storytelling · làm bài</title>
 <style>
@@ -64,7 +209,7 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <div class="vi">Trang này dùng khi trang học trên máy không mở được. Số câu giống hệt trang học. Làm xong phần nào bấm «📤 Nộp phần này» — biết điểm ngay.</div>
 <div id="vao"></div>
 <section class="phan" data-si="7" data-p="1">
-<div class="phead"><span class="pso">Phần 1/6</span> · 📝 Bo &amp; the librarian · câu 1–6</div>
+<div class="phead"><span class="pso">Phần 1/7</span> · 📝 Bo &amp; the librarian · câu 1–6</div>
 <details class="hoc"><summary>📘 Học trước khi làm · Today&#x27;s plan</summary><div class="kick k-sky"><span class="dot"></span>Lesson 4 · Soft Skills and Review</div>
   <h2>Today’s plan · 60 minutes</h2>
   <div class="vi">Năm chặng của buổi hôm nay.</div>
@@ -114,46 +259,44 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
 <section class="phan" data-si="9" data-p="2">
-<div class="phead"><span class="pso">Phần 2/6</span> · ✍ What did you learn? · câu 7–10</div>
+<div class="phead"><span class="pso">Phần 2/7</span> · ✍ What did you learn? · câu 7–8</div>
 <details class="hoc"><summary>📘 Học trước khi làm · 📚 Better search terms</summary><div class="kick k-green"><span class="dot"></span>Soft skill summary · keep this list</div>
   <h2>How to search better 📚</h2>
   <div class="vi">Đọc các mẹo; lưu lại để dùng sau.</div><div class="sub"><b>Read the tips. Save them for later.</b></div>
-  <div class="msDs"><div class="msR key"><span class="msN">1</span><div><span class="msK">⭐ key</span><div class="msT">Try different search words</div><div class="msD">“Japan stories” → “<b>Japanese storytelling</b>”</div></div></div><div class="msR"><span class="msN">2</span><div><div class="msT">Search for a more exact topic</div><div class="msD">Not just “stories” — try the exact word you found, like <b>rakugo</b>.</div></div></div><div class="msR"><span class="msN">3</span><div><div class="msT">Check who wrote the page</div><div class="msD">Is there a writer’s name? Are there sources?</div></div></div><div class="msR key"><span class="msN">4</span><div><span class="msK">⭐ key</span><div class="msT">Ask the librarian to help you find a book</div><div class="msD">Use the library <b>catalog</b>, then look in the <b>stacks</b>.</div></div></div><div class="msR"><span class="msN">5</span><div><div class="msT">Thank the person who helps you</div><div class="msD">Say thank you before you leave.</div></div></div></div></details>
+  <div class="msDs"><div class="msR key"><span class="msN">1</span><div><div class="msT">Try exact search words</div><div class="msD">“<b>Japanese storytelling</b>”</div></div></div><div class="msR"><span class="msN">2</span><div><div class="msT">Check the writer and sources</div></div></div><div class="msR key"><span class="msN">3</span><div><div class="msT">Ask the librarian for a book</div></div></div><div class="msR"><span class="msN">4</span><div><div class="msT">Say thank you</div></div></div></div></details>
 <div class="cham"><div class="kick k-green"><span class="dot"></span>Game 5 · the chapter check</div>
   <h2>Check what you have learned ✍</h2>
-  <div class="vi">Điền MỘT từ, rồi chọn đáp án đúng. 🔑 chấm điểm.</div>
+  <div class="sub"><b>Choose the best answer.</b></div>
+  <div class="vi">Chọn đáp án đúng. 🔑 chấm điểm.</div>
   <div class="grid">
-    <div class="qitem card" data-qn="10"><div class="qline"><span class="qno">7</span>Words with the same meaning are called <input class="gap" data-a="synonyms" placeholder="plural noun">.</div></div>
-    <div class="qitem card" data-qn="11" data-loi="111" data-loi-tay="1" data-cum="111:Good luck with your project."><div class="qline"><span class="qno">8</span>At the end, the librarian wishes Bo good <input class="gap" data-a="luck" placeholder="noun"> with his project.</div></div>
-    <div class="crow tight" data-qn="12"><span class="qno">9</span> Your search gives nothing useful. What do you do first?<span class="qopt inline" data-q="u1">Choose a different topic.</span><span class="qopt inline" data-q="u1" data-ok="">Change the search terms to something more exact.</span><span class="qopt inline" data-q="u1">Read the first link anyway.</span></div>
-    <div class="crow tight" data-qn="13"><span class="qno">10</span> Your teacher wants trustworthy information about rakugo. Which page is the best choice?<span class="qopt inline" data-q="u2">an online encyclopedia page with no sources</span><span class="qopt inline" data-q="u2">a shopping page selling tickets</span><span class="qopt inline" data-q="u2" data-ok="">a university page about rakugo with a named writer and sources</span></div>
+    <div class="crow tight" data-qn="12"><span class="qno">7</span> Your search gives nothing useful. What do you do first?<span class="qopt inline" data-q="u1">Choose a different topic.</span><span class="qopt inline" data-q="u1" data-ok="">Change the search terms to something more exact.</span><span class="qopt inline" data-q="u1">Read the first link anyway.</span></div>
+    <div class="crow tight" data-qn="13"><span class="qno">8</span> Your teacher wants trustworthy information about rakugo. Which page is the best choice?<span class="qopt inline" data-q="u2">an online encyclopedia page with no sources</span><span class="qopt inline" data-q="u2">a shopping page selling tickets</span><span class="qopt inline" data-q="u2" data-ok="">a university page about rakugo with a named writer and sources</span></div>
   </div></div>
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
 <section class="phan" data-si="10" data-p="3">
-<div class="phead"><span class="pso">Phần 3/6</span> · ✍ Chapter review · grammar · câu 11–15</div>
+<div class="phead"><span class="pso">Phần 3/7</span> · ✍ Chapter review · grammar · câu 9–12</div>
 
 <div class="cham"><div class="kick k-sky"><span class="dot"></span>Chapter review · grammar</div>
   <h2>Choose the correct word ⛓</h2>
   <div class="vi">Chọn đáp án đúng. 🔑 chấm điểm.</div>
   <div class="grid">
-    <div class="crow" data-qn="22"><span class="qno">11</span> One day, a man <b>___</b> around a lake when he saw a fish.<span class="qopt inline" data-q="lg9" data-ok="">was walking</span><span class="qopt inline" data-q="lg9">was walk</span></div>
-    <div class="crow" data-qn="24"><span class="qno">12</span> While the man <b>___</b> the fish, it jumped out of the water.<span class="qopt inline" data-q="lg11" data-ok="">was watching</span><span class="qopt inline" data-q="lg11">were watching</span></div>
-    <div class="crow" data-qn="25"><span class="qno">13</span> The fish <b>___</b> to sing to the man.<span class="qopt inline" data-q="lg12">start</span><span class="qopt inline" data-q="lg12" data-ok="">started</span></div>
-    <div class="crow" data-qn="27"><span class="qno">14</span> The fish <b>___</b> a very sad song and began to cry.<span class="qopt inline" data-q="lg14">was sing</span><span class="qopt inline" data-q="lg14" data-ok="">sang</span></div>
-    <div class="crow" data-qn="28"><span class="qno">15</span> The man’s wife <b>___</b> him, ‘Who is singing?’<span class="qopt inline" data-q="lg15">was ask</span><span class="qopt inline" data-q="lg15" data-ok="">asked</span></div>
+    <div class="crow" data-qn="22"><span class="qno">9</span> One day, a man <b>___</b> around a lake when he saw a fish.<span class="qopt inline" data-q="lg9" data-ok="">was walking</span><span class="qopt inline" data-q="lg9">was walk</span></div>
+    <div class="crow" data-qn="24"><span class="qno">10</span> While the man <b>___</b> the fish, it jumped out of the water.<span class="qopt inline" data-q="lg11" data-ok="">was watching</span><span class="qopt inline" data-q="lg11">were watching</span></div>
+    <div class="crow" data-qn="27"><span class="qno">11</span> The fish <b>___</b> a very sad song and began to cry.<span class="qopt inline" data-q="lg14">was sing</span><span class="qopt inline" data-q="lg14" data-ok="">sang</span></div>
+    <div class="crow" data-qn="28"><span class="qno">12</span> The man’s wife <b>___</b> him, “Who is singing?”<span class="qopt inline" data-q="lg15">was ask</span><span class="qopt inline" data-q="lg15" data-ok="">asked</span></div>
   </div></div>
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
-<section class="phan" data-si="14" data-p="4">
-<div class="phead"><span class="pso">Phần 4/6</span> · 🎧 Dictation · Round 1 · câu 16–20</div>
+<section class="phan" data-si="18" data-p="4" id="extra">
+<div class="phead"><span class="pso">Phần 4/7 · EXTRA</span> · 🎧 Dictation · Round 1 · câu 13–17</div>
 <details class="hoc"><summary>📘 Học trước khi làm · 🗣 Speak 1/3 · skill: ask for help</summary><div class="kick k-amber"><span class="dot"></span>Speaking practice</div>
   <h2>How to ask a librarian for help 🗣</h2>
   <div class="spStep"><span class="st on"><b>1</b><i>skill</i></span><span class="ar">→</span><span class="st"><b>2</b><i>model + frame + read</i></span><span class="ar">→</span><span class="st"><b>3</b><i>try without the frame</i></span></div><div class="spStepTen">skill</div>
   <div class="vi">Nhờ người khác giúp: gây chú ý → hỏi lịch sự → nói lý do → hỏi nguồn → cảm ơn. Nghe thầy đọc, rồi nhắc theo.</div>
-  <div class="ntdList spTl" onclick="var r=event.target.closest('.ntdR');if(!r)return;var c=this,s=c.closest('section');if(!c.__ntd){if(s){c.__ntd=new MutationObserver(function(){if(!s.classList.contains('on')){c.classList.remove('ntdChon');[].forEach.call(c.querySelectorAll('.ntdOn'),function(x){x.classList.remove('ntdOn')})}});c.__ntd.observe(s,{attributes:true,attributeFilter:['class']})}}var on=r.classList.contains('ntdOn');[].forEach.call(c.querySelectorAll('.ntdR'),function(x){x.classList.remove('ntdOn')});if(!on){r.classList.add('ntdOn')}c.classList.toggle('ntdChon',!on);"><div class="card ntdR" data-ntd="1"><span class="spIc">👋</span><span class="ntdN">① Get attention</span><span class="ntdS"><mark class="ntdHl">Excuse me.</mark></span></div><div class="card ntdR" data-ntd="2"><span class="spIc">🙏</span><span class="ntdN">② Ask politely</span><span class="ntdS"><mark class="ntdHl">Could you help me</mark> find information about …?</span></div><div class="card ntdR" data-ntd="3"><span class="spIc">📝</span><span class="ntdN">③ Say why</span><span class="ntdS"><mark class="ntdHl">I need it for</mark> my … project.</span></div><div class="card ntdR" data-ntd="4"><span class="spIc">📚</span><span class="ntdN">④ Ask for a source</span><span class="ntdS"><mark class="ntdHl">Do you have</mark> any books about it?</span></div><div class="card ntdR" data-ntd="5"><span class="spIc">💛</span><span class="ntdN">⑤ Say thank you</span><span class="ntdS"><mark class="ntdHl">Thank you</mark> for your help!</span></div></div>
+  <div class="ntdList spTl" onclick="var r=event.target.closest('.ntdR');if(!r)return;var c=this,s=c.closest('section');if(!c.__ntd){if(s){c.__ntd=new MutationObserver(function(){if(!s.classList.contains('on')){c.classList.remove('ntdChon');[].forEach.call(c.querySelectorAll('.ntdOn'),function(x){x.classList.remove('ntdOn')})}});c.__ntd.observe(s,{attributes:true,attributeFilter:['class']})}}var on=r.classList.contains('ntdOn');[].forEach.call(c.querySelectorAll('.ntdR'),function(x){x.classList.remove('ntdOn')});if(!on){r.classList.add('ntdOn')}c.classList.toggle('ntdChon',!on);"><div class="card ntdR" data-ntd="1"><span class="spIc">👋</span><span class="ntdN">① Get attention</span><span class="ntdS"><mark class="ntdHl">Excuse me.</mark></span><audio controls preload="none" src="audio/A2_LS_C3L4_skill1_v4.mp3"></audio></div><div class="card ntdR" data-ntd="2"><span class="spIc">🙏</span><span class="ntdN">② Ask politely</span><span class="ntdS"><mark class="ntdHl">Could you help me</mark> find information about …?</span><audio controls preload="none" src="audio/A2_LS_C3L4_skill2_v4.mp3"></audio></div><div class="card ntdR" data-ntd="3"><span class="spIc">📝</span><span class="ntdN">③ Say why</span><span class="ntdS"><mark class="ntdHl">I need it for</mark> my … project.</span><audio controls preload="none" src="audio/A2_LS_C3L4_skill3_v4.mp3"></audio></div><div class="card ntdR" data-ntd="4"><span class="spIc">📚</span><span class="ntdN">④ Ask for a source</span><span class="ntdS"><mark class="ntdHl">Do you have</mark> any books about it?</span><audio controls preload="none" src="audio/A2_LS_C3L4_skill4_v4.mp3"></audio></div><div class="card ntdR" data-ntd="5"><span class="spIc">💛</span><span class="ntdN">⑤ Say thank you</span><span class="ntdS"><mark class="ntdHl">Thank you</mark> for your help!</span><audio controls preload="none" src="audio/A2_LS_C3L4_skill5_v4.mp3"></audio></div></div>
   <div class="note">🎵 Listen and repeat. Try a gentle rise on question ② ↗</div></details><details class="hoc"><summary>📘 Học trước khi làm · 🗣 Speak 2/3 · model + frame + read aloud</summary><div class="kick k-amber"><span class="dot"></span>Speaking practice</div>
   <h2>Read the model. Choose a different topic. Complete your frame, then read it aloud. ✍</h2>
   <div class="spStep"><span class="st xong"><b>✓</b><i>skill</i></span><span class="ar">→</span><span class="st on"><b>2</b><i>model + frame + read</i></span><span class="ar">→</span><span class="st"><b>3</b><i>try without the frame</i></span></div><div class="spStepTen">model + frame + read</div>
@@ -164,25 +307,39 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
   </div></details><details class="hoc"><summary>📘 Học trước khi làm · 🗣 Speak 3/3 · try without the frame</summary><div class="kick k-amber"><span class="dot"></span>Speaking practice</div>
   <h2>Ask for help. Say why. Then say thank you. 🗣</h2>
   <div class="spStep"><span class="st xong"><b>✓</b><i>skill</i></span><span class="ar">→</span><span class="st xong"><b>✓</b><i>model + frame + read</i></span><span class="ar">→</span><span class="st on"><b>3</b><i>try without the frame</i></span></div><div class="spStepTen">try without the frame</div>
-  <div class="vi">Nhờ giúp, nói lý do rồi cảm ơn. Thầy gọi 2–3 bạn, mỗi bạn một tình huống. Bí thì nhìn lại khung.</div><div class="sub"><b>Ask the librarian for help.</b></div><div class="sub">⭐ Extra: ask for a book, map or video.</div>
-  <div class="ntdGrid" onclick="var c=event.target.closest('.ntdC');if(!c)return;var g=this,s=g.closest('section'),ds=g.querySelectorAll('.ntdC'),moi=function(f){[].forEach.call(ds,f)};if(!g.__ntd){if(s){g.__ntd=new MutationObserver(function(){if(!s.classList.contains('on')){g.classList.remove('ntdChon');moi(function(x){x.classList.remove('ntdOn');x.classList.toggle('ntdMo',document.body.classList.contains('goiYBat'))})}});g.__ntd.observe(s,{attributes:true,attributeFilter:['class']})}}if(event.target.closest('.ntdB')){c.classList.toggle('ntdMo');return}var on=c.classList.contains('ntdOn');moi(function(x){x.classList.remove('ntdOn')});if(!on){c.classList.add('ntdOn')}g.classList.toggle('ntdChon',!on);"><div class="card ntdC" data-ntd="1"><div class="ntdH"><span class="ntdSo">1</span><div class="ntdT"><span class="spTi">🗺️</span>You need <mark class="ntdHl">a map of Vietnam</mark> for your <mark class="ntdHl">geography project</mark>.</div></div><div class="ntdG">💡 Excuse me. Could you help me find …? · I need it for my … project. · Do you have any … about it? · Thank you for your help!</div></div><div class="card ntdC" data-ntd="2"><div class="ntdH"><span class="ntdSo">2</span><div class="ntdT"><span class="spTi">🎬</span>You need <mark class="ntdHl">a video about Ha Long Bay</mark> for your <mark class="ntdHl">English project</mark>.</div></div><div class="ntdG">💡 Excuse me. Could you help me find …? · I need it for my … project. · Do you have any … about it? · Thank you for your help!</div></div><div class="card ntdC" data-ntd="3"><div class="ntdH"><span class="ntdSo">3</span><div class="ntdT"><span class="spTi">🐘</span>You need <mark class="ntdHl">a book about animals in the forest</mark> for your <mark class="ntdHl">science project</mark>.</div></div><div class="ntdG">💡 Excuse me. Could you help me find …? · I need it for my … project. · Do you have any … about it? · Thank you for your help!</div></div></div></details>
-<div class="cham"><div class="kick k-sky"><span class="dot"></span>🎮 End-of-lesson game · Dictation</div><div class="vgHang"></div>
+  <div class="vi">Nhờ giúp, nói lý do rồi cảm ơn. Thầy gọi 2–3 bạn, mỗi bạn một tình huống. Bí thì nhìn lại khung.</div><div class="sub"><b>Choose ONE situation. Ask the librarian for help.</b></div><div class="sub">⭐ Extra: Ask one more question.</div>
+  <div class="ntdGrid" onclick="var c=event.target.closest('.ntdC');if(!c)return;var g=this,s=g.closest('section'),ds=g.querySelectorAll('.ntdC'),moi=function(f){[].forEach.call(ds,f)};if(!g.__ntd){if(s){g.__ntd=new MutationObserver(function(){if(!s.classList.contains('on')){g.classList.remove('ntdChon');moi(function(x){x.classList.remove('ntdOn');x.classList.toggle('ntdMo',document.body.classList.contains('goiYBat'))})}});g.__ntd.observe(s,{attributes:true,attributeFilter:['class']})}}if(event.target.closest('.v4Thang'))return;if(event.target.closest('.ntdB')){c.classList.toggle('ntdMo');return}var on=c.classList.contains('ntdOn');moi(function(x){x.classList.remove('ntdOn')});if(!on){c.classList.add('ntdOn')}g.classList.toggle('ntdChon',!on);"><div class="card ntdC" data-ntd="1"><div class="ntdH"><span class="ntdSo">1</span><div class="ntdT"><span class="spTi">🗺️</span>You need <mark class="ntdHl">a map of Vietnam</mark> for your <mark class="ntdHl">geography project</mark>.</div></div><details class="v4Thang"><summary><b>🪜 Model answers</b> <span class="v4Mo">· tap to open</span></summary><div class="v4Hang"><audio controls preload="none" src="audio/A2_LS_C3L4_thang0_v4.mp3"></audio><audio controls preload="none" src="audio/A2_LS_C3L4_thang1_v4.mp3"></audio><audio controls preload="none" src="audio/A2_LS_C3L4_thang2_v4.mp3"></audio><audio controls preload="none" src="audio/A2_LS_C3L4_thang3_v4.mp3"></audio></div></details><div class="ntdG">💡 Excuse me. Could you help me find …? · I need it for my … project. · Do you have any … about it? · Thank you for your help! · ⭐ Do you have any other maps?</div></div><div class="card ntdC" data-ntd="2"><div class="ntdH"><span class="ntdSo">2</span><div class="ntdT"><span class="spTi">🎬</span>You need <mark class="ntdHl">a video about Ha Long Bay</mark> for your <mark class="ntdHl">English project</mark>.</div></div><div class="ntdG">💡 Excuse me. Could you help me find …? · I need it for my … project. · Do you have any … about it? · Thank you for your help! · ⭐ Do you have any other videos?</div></div><div class="card ntdC" data-ntd="3"><div class="ntdH"><span class="ntdSo">3</span><div class="ntdT"><span class="spTi">🐘</span>You need <mark class="ntdHl">a book about forest animals</mark> for your <mark class="ntdHl">science project</mark>.</div></div><div class="ntdG">💡 Excuse me. Could you help me find …? · I need it for my … project. · Do you have any … about it? · Thank you for your help! · ⭐ Do you have any other books?</div></div></div></details>
+<div class="cham"><div class="kick k-sky"><span class="dot"></span>🎮 Game · Dictation</div><div class="vgHang"></div>
   <h2>Listen twice and fill the gap 🎧</h2>
-<div class="vi">Nghe câu 2 lần, rồi điền 1 từ còn thiếu trước khi hết giờ ⏱. Không phân biệt chữ hoa, chữ thường.</div>
+<div class="vi">Nghe rồi điền từng ô. Không phân biệt chữ hoa, chữ thường.</div>
   <div class="dictBar"><span class="dictSo">Next: 1/5</span><span class="dictDem"></span></div>
-  <div class="dictGhi">📌 Vòng 1 · 5 câu · 1 từ — trên lớp nghe thầy phát; ở nhà bấm ▶ ×2 để nghe lại.</div>
+  <div class="dictGhi">📌 Bắt buộc ở nhà (5 câu · 1 từ) — Bấm ▶ ở từng câu để nghe lại thoải mái, không giới hạn thời gian.</div>
   <div class="grid">
-    <div class="crow dictRow" data-qn="120" data-dt-a="6.93" data-dt-b="15.01" data-tu="7.10:7.15,7.33:7.80,7.89:8.22,8.29:8.76,9.24:9.30,9.39:9.48,9.60:10.00,10.09:10.67,10.76:10.90,10.99:11.46,12.29:12.36,12.43:12.83,12.92:13.19,13.26:13.39,13.42:13.60,13.69:14.16,14.27:14.67"><span class="dictDau"><span class="qno">16</span></span>A long time ago, in a small <input class="gap" data-a="village" placeholder="1 word"> in India, a mother lived with her kind son.</div>
-    <div class="crow dictRow" data-qn="121" data-dt-a="22.93" data-dt-b="31.17" data-tu="23.10:23.21,23.28:23.51,23.84:23.93,24.00:24.29,24.36:24.49,24.56:24.88,24.94:25.24,25.33:25.82,25.89:26.02,26.11:26.34,26.38:26.54,26.61:27.37,27.93:28.07,28.22:28.56,28.61:28.74,28.81:29.33,29.42:29.51,29.55:29.66,29.73:30.16,30.25:30.83"><span class="dictDau"><span class="qno">17</span></span>One day, the mother was going into town to <input class="gap" data-a="sell" placeholder="1 word"> her vegetables and asked the boy if he wanted anything.</div>
-    <div class="crow dictRow" data-qn="122" data-dt-a="42.66" data-dt-b="47.69" data-tu="42.83:42.92,42.99:43.30,43.39:43.64,43.71:44.54,45.01:45.26,45.35:45.78,45.84:46.16,46.22:46.31,46.38:46.65,46.74:46.81,46.90:47.35"><span class="dictDau"><span class="qno">18</span></span>The mother felt <input class="gap" data-a="upset" placeholder="1 word"> she couldn’t buy the boy a drum.</div>
-    <div class="crow dictRow" data-qn="123" data-dt-a="155.72" data-dt-b="163.60" data-tu="155.89:155.98,156.04:156.18,156.25:156.36,156.43:157.35,157.44:157.55,157.60:157.82,157.93:158.63,159.08:159.64,159.73:160.36,160.99:161.10,161.15:161.28,161.39:161.62,161.69:162.02,162.11:162.47,162.74:163.26"><span class="dictDau"><span class="qno">19</span></span>He met a <input class="gap" data-a="bridegroom" placeholder="1 word"> and his family carrying drums, but they all looked very sad.</div>
-    <div class="crow dictRow" data-qn="124" data-dt-a="187.18" data-dt-b="196.34" data-tu="187.35:187.46,187.53:187.66,187.75:188.02,188.70:188.85,188.94:189.28,189.35:189.57,189.66:189.96,190.47:190.63,190.70:190.85,191.03:191.37,191.48:191.78,191.87:192.13,192.20:192.45,193.44:193.98,194.22:194.79,195.42:196.00"><span class="dictDau"><span class="qno">20</span></span>In the end, he told his mother that the <input class="gap" data-a="stick" placeholder="1 word"> she gave him really was magic!</div>
+    <div class="crow dictRow" data-qn="120" data-dt-a="6.93" data-dt-b="15.01" data-tu="7.10:7.15,7.33:7.80,7.89:8.22,8.29:8.76,9.24:9.30,9.39:9.48,9.60:10.00,10.09:10.67,10.76:10.90,10.99:11.46,12.29:12.36,12.43:12.83,12.92:13.19,13.26:13.39,13.42:13.60,13.69:14.16,14.27:14.67"><span class="dictDau"><span class="qno">13</span><audio controls preload="none" src="audio/assess-test3_cham.mp3#t=6.93,15.01"></audio></span>A long time ago, in a small <input class="gap" data-a="village" placeholder="1 word"> in India, a mother lived with her kind son.</div>
+    <div class="crow dictRow" data-qn="121" data-dt-a="22.93" data-dt-b="31.17" data-tu="23.10:23.21,23.28:23.51,23.84:23.93,24.00:24.29,24.36:24.49,24.56:24.88,24.94:25.24,25.33:25.82,25.89:26.02,26.11:26.34,26.38:26.54,26.61:27.37,27.93:28.07,28.22:28.56,28.61:28.74,28.81:29.33,29.42:29.51,29.55:29.66,29.73:30.16,30.25:30.83"><span class="dictDau"><span class="qno">14</span><audio controls preload="none" src="audio/assess-test3_cham.mp3#t=22.93,31.17"></audio></span>One day, the mother was going into town to <input class="gap" data-a="sell" placeholder="1 word"> her vegetables and asked the boy if he wanted anything.</div>
+    <div class="crow dictRow" data-qn="122" data-dt-a="42.66" data-dt-b="47.69" data-tu="42.83:42.92,42.99:43.30,43.39:43.64,43.71:44.54,45.01:45.26,45.35:45.78,45.84:46.16,46.22:46.31,46.38:46.65,46.74:46.81,46.90:47.35"><span class="dictDau"><span class="qno">15</span><audio controls preload="none" src="audio/assess-test3_cham.mp3#t=42.66,47.69"></audio></span>The mother felt <input class="gap" data-a="upset" placeholder="1 word"> she couldn’t buy the boy a drum.</div>
+    <div class="crow dictRow" data-qn="123" data-dt-a="155.72" data-dt-b="163.60" data-tu="155.89:155.98,156.04:156.18,156.25:156.36,156.43:157.35,157.44:157.55,157.60:157.82,157.93:158.63,159.08:159.64,159.73:160.36,160.99:161.10,161.15:161.28,161.39:161.62,161.69:162.02,162.11:162.47,162.74:163.26"><span class="dictDau"><span class="qno">16</span><audio controls preload="none" src="audio/assess-test3_cham.mp3#t=155.72,163.60"></audio></span>He met a <input class="gap" data-a="bridegroom" placeholder="1 word"> and his family carrying drums, but they all looked very sad.</div>
+    <div class="crow dictRow" data-qn="124" data-dt-a="187.18" data-dt-b="196.34" data-tu="187.35:187.46,187.53:187.66,187.75:188.02,188.70:188.85,188.94:189.28,189.35:189.57,189.66:189.96,190.47:190.63,190.70:190.85,191.03:191.37,191.48:191.78,191.87:192.13,192.20:192.45,193.44:193.98,194.22:194.79,195.42:196.00"><span class="dictDau"><span class="qno">17</span><audio controls preload="none" src="audio/assess-test3_cham.mp3#t=187.18,196.34"></audio></span>In the end, he told his mother that the <input class="gap" data-a="stick" placeholder="1 word"> she gave him really was magic!</div>
   </div></div>
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
-<section class="phan" data-si="19" data-p="5" id="extra">
-<div class="phead"><span class="pso">Phần 5/6 · EXTRA</span> · 🎧 Jin &amp; Bo · câu 21–23</div>
+<section class="phan" data-si="19" data-p="5">
+<div class="phead"><span class="pso">Phần 5/7 · EXTRA</span> · ✍ What did you learn? · more · câu 18–19</div>
+
+<div class="cham"><div class="kick k-green"><span class="dot"></span>Extra · chapter check</div>
+  <h2>What did you learn? · more ✍</h2>
+  <div class="sub"><b>Write ONE WORD ONLY in each gap.</b></div>
+  <div class="vi">Tự chọn, làm ở nhà: điền MỘT từ vào mỗi chỗ trống.</div>
+  <div class="grid">
+    <div class="qitem card" data-qn="10"><div class="qline"><span class="qno">18</span>Words with the same meaning are called <input class="gap" data-a="synonyms" placeholder="plural noun">.</div></div>
+    <div class="qitem card" data-qn="11" data-loi="111" data-loi-tay="1" data-cum="111:Good luck with your project."><div class="qline"><span class="qno">19</span>At the end, the librarian wishes Bo good <input class="gap" data-a="luck" placeholder="noun"> with his project.</div></div>
+  </div></div>
+<div class="ket"></div>
+<div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
+</section>
+<section class="phan" data-si="20" data-p="6">
+<div class="phead"><span class="pso">Phần 6/7 · EXTRA</span> · 🎧 Jin &amp; Bo · câu 20–22</div>
 
 <div class="cham"><div class="rws-body">
     <div class="rws-left">
@@ -199,21 +356,21 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
       </div>
     </div>
     <div class="rws-right">
-      <div class="rhead">Questions 21–23</div>
+      <div class="rhead">Questions 20–22</div>
       <div class="rqs">
         <div class="qgroup">
-          <div class="qhead">Questions 21–23 · Multiple choice</div>
+          <div class="qhead">Questions 20–22 · Multiple choice</div>
           <span class="qrule">Choose the correct letter, <b>A</b>, <b>B</b> or <b>C</b></span>
           <div class="qvi-vi">👉 Nghe đoạn hội thoại ngắn giữa hai người bạn.</div>
-          <div class="qitem" data-qn="1" id="rq41" data-loi="80" data-cum="80:Have you started our history project yet?"><div class="qt"><span class="qno">21</span>What does Bo ask Jin about first?</div>
+          <div class="qitem" data-qn="1" id="rq41" data-loi="80" data-cum="80:Have you started our history project yet?"><div class="qt"><span class="qno">20</span>What does Bo ask Jin about first?</div>
             <div class="qopt" data-q="j1">A · Jin’s favorite story</div>
             <div class="qopt" data-q="j1" data-ok="">B · their history project</div>
             <div class="qopt" data-q="j1">C · the school library</div></div>
-          <div class="qitem" data-qn="2" id="rq42" data-loi="82" data-loi-may="1" data-cum="82:enough information" data-cum-t="20.88-28.08"><div class="qt"><span class="qno">22</span>What is Bo’s problem?</div>
+          <div class="qitem" data-qn="2" id="rq42" data-loi="82" data-loi-may="1" data-cum="82:enough information" data-cum-t="20.88-28.08"><div class="qt"><span class="qno">21</span>What is Bo’s problem?</div>
             <div class="qopt" data-q="j2">A · He doesn’t know what topic to choose.</div>
             <div class="qopt" data-q="j2" data-ok="">B · He hasn’t found enough information about his topic.</div>
             <div class="qopt" data-q="j2">C · He can’t find the library.</div></div>
-          <div class="qitem" data-qn="3" id="rq43" data-loi="85" data-loi-may="1" data-cum="85:to the school library and" data-cum-t="33.87-38.45"><div class="qt"><span class="qno">23</span>What advice does Jin give Bo?</div>
+          <div class="qitem" data-qn="3" id="rq43" data-loi="85" data-loi-may="1" data-cum="85:to the school library and" data-cum-t="33.87-38.45"><div class="qt"><span class="qno">22</span>What advice does Jin give Bo?</div>
             <div class="qopt" data-q="j3" data-ok="">A · Go to the library and get help.</div>
             <div class="qopt" data-q="j3">B · Choose a different topic.</div>
             <div class="qopt" data-q="j3">C · Ask their teacher.</div></div>
@@ -224,8 +381,8 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
-<section class="phan" data-si="20" data-p="6">
-<div class="phead"><span class="pso">Phần 6/6 · EXTRA</span> · 🎧 Dictation · Round 2 · câu 24–28</div>
+<section class="phan" data-si="21" data-p="7">
+<div class="phead"><span class="pso">Phần 7/7 · EXTRA</span> · 🎧 Dictation · Round 2 · câu 23–27</div>
 
 <div class="cham"><div class="kick k-sky"><span class="dot"></span>🏠 At home · Dictation</div><div class="vgHang"></div>
   <h2>Listen twice and fill the gap 🎧</h2>
@@ -233,18 +390,18 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
   <div class="dictBar"><span class="dictSo">Next: 1/5</span><span class="dictDem"></span></div>
   <div class="dictGhi">⭐ Tự chọn ở nhà (5 câu · 1 từ) — Thử thách thêm để luyện nghe, không giới hạn thời gian.</div>
   <div class="grid">
-    <div class="crow dictRow" data-qn="125" data-dt-a="17.67" data-dt-b="22.16" data-tu="17.84:17.96,18.02:18.31,18.40:19.15,19.64:19.75,19.80:19.91,19.98:20.43,20.52:20.83,20.90:21.06,21.10:21.28,21.37:21.82"><span class="dictDau"><span class="qno">24</span></span>They grew <input class="gap" data-a="vegetables" placeholder="1 word">, and the mother sold them in town.</div>
-    <div class="crow dictRow" data-qn="126" data-dt-a="48.42" data-dt-b="55.71" data-tu="48.58:48.81,48.88:49.03,49.08:49.26,49.35:49.80,49.89:50.22,50.79:50.90,51.01:51.33,51.42:52.00,52.13:52.38,52.43:52.65,52.74:53.01,53.08:53.24,53.37:53.64,53.73:54.36,54.43:54.67,54.79:55.37"><span class="dictDau"><span class="qno">25</span></span>While she was walking home, an old man asked her why she looked <input class="gap" data-a="upset" placeholder="1 word"> and sad.</div>
-    <div class="crow dictRow" data-qn="127" data-dt-a="63.38" data-dt-b="68.34" data-tu="63.55:63.64,63.71:64.02,64.09:64.31,64.36:64.47,64.56:64.63,64.88:65.26,65.78:66.00,66.09:66.25,66.29:66.40,66.47:66.63,66.70:66.81,66.90:67.48,67.62:68.00"><span class="dictDau"><span class="qno">26</span></span>The man gave her a stick and said it was a <input class="gap" data-a="magic" placeholder="1 word"> stick.</div>
-    <div class="crow dictRow" data-qn="128" data-dt-a="113.16" data-dt-b="118.25" data-tu="113.33:113.44,113.53:113.84,113.93:114.04,114.11:114.40,114.94:115.03,115.10:115.42,115.48:115.71,115.75:115.89,115.96:116.02,116.18:116.74,116.83:117.12,117.21:117.39,117.46:117.91"><span class="dictDau"><span class="qno">27</span></span>To thank the boy, the woman gave him a large <input class="gap" data-a="piece" placeholder="1 word"> of bread.</div>
-    <div class="crow dictRow" data-qn="129" data-dt-a="166.37" data-dt-b="172.61" data-tu="166.54:166.63,166.70:167.10,167.19:167.78,167.84:168.04,168.13:168.38,168.47:168.74,168.85:169.33,169.39:169.53,169.57:169.69,169.75:170.56,170.65:170.81,170.88:171.21,171.28:171.39,171.46:171.73,171.80:172.27"><span class="dictDau"><span class="qno">28</span></span>The family said they had no horse for the bridegroom to ride to his <input class="gap" data-a="wedding" placeholder="1 word">.</div>
+    <div class="crow dictRow" data-qn="125" data-dt-a="17.67" data-dt-b="22.16" data-tu="17.84:17.96,18.02:18.31,18.40:19.15,19.64:19.75,19.80:19.91,19.98:20.43,20.52:20.83,20.90:21.06,21.10:21.28,21.37:21.82"><span class="dictDau"><span class="qno">23</span><audio controls preload="none" src="audio/assess-test3_cham.mp3#t=17.67,22.16"></audio></span>They grew <input class="gap" data-a="vegetables" placeholder="1 word">, and the mother sold them in town.</div>
+    <div class="crow dictRow" data-qn="126" data-dt-a="48.42" data-dt-b="55.71" data-tu="48.58:48.81,48.88:49.03,49.08:49.26,49.35:49.80,49.89:50.22,50.79:50.90,51.01:51.33,51.42:52.00,52.13:52.38,52.43:52.65,52.74:53.01,53.08:53.24,53.37:53.64,53.73:54.36,54.43:54.67,54.79:55.37"><span class="dictDau"><span class="qno">24</span><audio controls preload="none" src="audio/assess-test3_cham.mp3#t=48.42,55.71"></audio></span>While she was walking home, an old man asked her why she looked <input class="gap" data-a="upset" placeholder="1 word"> and sad.</div>
+    <div class="crow dictRow" data-qn="127" data-dt-a="63.38" data-dt-b="68.34" data-tu="63.55:63.64,63.71:64.02,64.09:64.31,64.36:64.47,64.56:64.63,64.88:65.26,65.78:66.00,66.09:66.25,66.29:66.40,66.47:66.63,66.70:66.81,66.90:67.48,67.62:68.00"><span class="dictDau"><span class="qno">25</span><audio controls preload="none" src="audio/assess-test3_cham.mp3#t=63.38,68.34"></audio></span>The man gave her a stick and said it was a <input class="gap" data-a="magic" placeholder="1 word"> stick.</div>
+    <div class="crow dictRow" data-qn="128" data-dt-a="113.16" data-dt-b="118.25" data-tu="113.33:113.44,113.53:113.84,113.93:114.04,114.11:114.40,114.94:115.03,115.10:115.42,115.48:115.71,115.75:115.89,115.96:116.02,116.18:116.74,116.83:117.12,117.21:117.39,117.46:117.91"><span class="dictDau"><span class="qno">26</span><audio controls preload="none" src="audio/assess-test3_cham.mp3#t=113.16,118.25"></audio></span>To thank the boy, the woman gave him a large <input class="gap" data-a="piece" placeholder="1 word"> of bread.</div>
+    <div class="crow dictRow" data-qn="129" data-dt-a="166.37" data-dt-b="172.61" data-tu="166.54:166.63,166.70:167.10,167.19:167.78,167.84:168.04,168.13:168.38,168.47:168.74,168.85:169.33,169.39:169.53,169.57:169.69,169.75:170.56,170.65:170.81,170.88:171.21,171.28:171.39,171.46:171.73,171.80:172.27"><span class="dictDau"><span class="qno">27</span><audio controls preload="none" src="audio/assess-test3_cham.mp3#t=166.37,172.61"></audio></span>The family said they had no horse for the bridegroom to ride to his <input class="gap" data-a="wedding" placeholder="1 word">.</div>
   </div></div>
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
 <section class="phan" id="btvn"><div class="phead">✍️ Bài về nhà</div><div class="kick k-amber"><span class="dot"></span>📚 Bài tập về nhà · Lesson 4</div>
   <h2>Bài tập về nhà 📚</h2>
-<div class="btvnDs"><div class="btvnTieu">📚 Bắt buộc · Required</div><div class="btvnTieu">Bắt buộc · Required</div><div class="btvnDong">🔁 Làm lại câu sai rồi nộp lại</div><div class="btvnDong">🎯 Bài riêng của em: 5 câu</div><div class="btvnDong">🎧 Dictation · Round 1 (5 câu)</div><div class="btvnTieu">Tự chọn · Optional</div><div class="btvnNut">🎧 Dictation · Round 2</div><div class="btvnDong">📒 Ghi vào vở: từ vựng (chép tay)</div><div class="btvnDong">📚 Ôn từ vựng bài vừa học (thẻ từ + game)</div><div class="btvnDong">🃏 Học từ vựng bài mới</div></div>
+<div class="btvnDs"><div class="btvnTieu">📚 Bắt buộc · Required</div><div class="btvnDong">🔁 Làm lại câu sai rồi nộp lại</div><div class="btvnDong">🎯 Bài riêng của em: 5 câu</div><div class="btvnDong">🎧 Dictation · Round 1 (5 câu)</div><div class="btvnDong">⭐ What did you learn? · more (2 câu)</div><div class="btvnTieu">Tự chọn · Optional</div><div class="btvnNut">🎧 Jin &amp; Bo (3 câu)</div><div class="btvnNut">🎧 Dictation · Round 2</div><div class="btvnDong">📒 Ghi vào vở: từ vựng (chép tay)</div><div class="btvnDong">📚 Ôn từ vựng bài vừa học (thẻ từ + game)</div><div class="btvnDong">🃏 Học từ vựng bài mới</div></div>
 </section>
 </main>
 <div id="tong">Chưa nộp phần nào</div>

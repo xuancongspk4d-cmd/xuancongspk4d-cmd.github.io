@@ -272,4 +272,29 @@ button.nop{font:inherit;font-weight:700;padding:12px 22px;border-radius:24px;bor
 
 <!-- VA-CHANTRANG-12-09 · chân trang bản quyền. Sửa câu chữ ở _Chung/ma nguon (deck Tong Quat)/chan_trang.py, ĐỪNG sửa tay từng trang: có 405 trang và 292 trang trong số đó do dây chuyền sinh lại. -->
 <div class="chan-bq" style="text-align:center;padding:18px 12px 22px;font-size:12px;line-height:1.5;opacity:.55">© 2026 Thầy Công · thaycong.com</div>
+<script>/* ==VA-DETHIDE2-07-12== nút «Đề 2 🔒 …» → «Đề 2 ✅ con được làm» khi máy chủ trả khoá cho mã / gói của em (nhãn cũ là chữ tĩnh). */
+(function () {
+  var mo = null, dang = false;
+  function ma() {
+    var m = (/[?&]ma=([A-Za-z0-9_-]{16,})/.exec(location.search) || [])[1] || '';
+    if (!m) { try { var e = JSON.parse(localStorage.getItem('ontruong.em') || 'null'); if (e && e.ma && String(e.ma).length >= 16) m = String(e.ma); } catch (_) {} }
+    return m;
+  }
+  function hoi() {
+    if (dang || mo !== null || !window.__SB) return;
+    var m = ma(), g = false; try { g = !!(window.__otGoi && window.__otGoi.mo && window.__otGoi.mo()); } catch (_) {}
+    if (!m && !g) { mo = false; return; }
+    dang = true; var SB = window.__SB;
+    (g ? window.__otGoi.tk() : Promise.resolve('')).then(function (tk) {
+      return fetch(SB[0] + '/rest/v1/rpc/de_thi_khoa', { method: 'POST', headers: { apikey: SB[1], Authorization: 'Bearer ' + (tk || SB[1]), 'Content-Type': 'application/json' },
+        body: JSON.stringify({ p_ma: m || null, p_lop: null }) });
+    }).then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (k) { mo = /^[0-9a-f]{64}$/.test(String(k || '')); dang = false; })['catch'](function () { dang = false; });
+  }
+  setInterval(function () {
+    hoi();
+    if (mo === true) [].forEach.call(document.querySelectorAll('a[href*="&de=2"]'), function (a) { if (/🔒/.test(a.textContent)) a.textContent = 'Đề 2 ✅ con được làm'; });
+  }, 1200);
+})();
+</script>
 </body></html>

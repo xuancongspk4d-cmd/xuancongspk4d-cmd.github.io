@@ -1,5 +1,150 @@
 <!DOCTYPE html>
 <html lang="en"><head><script>/* ==VA-DUPHONGGH-05-12== ban du phong GitHub: tieng -> kho tieng-1/tieng-2 */(function(){var T1="https://xuancongspk4d-cmd.github.io/tieng-1/",T2="https://xuancongspk4d-cmd.github.io/tieng-2/";function map(u){try{if(!u||typeof u!=="string")return u;var x=new URL(u,location.href),k=null;if(x.hostname==="audio.thaycong.com")k=x.pathname.slice(1);else if(x.origin===location.origin&&/^\/audio\//i.test(x.pathname))k=x.pathname.slice(7);if(k===null)return u;var d=decodeURIComponent(k);if(/^(USA1|USA2|USOC|assess)/i.test(d.split("/").pop()))return u;if(d.indexOf("/")<0)return T1+k+x.search;if(d.indexOf("luyen-noi/")===0)return "https://audio.thaycong.com/"+k;return T2+k+x.search;}catch(e){return u;}}window.__duPhongTieng=map;function boc(P){var d=Object.getOwnPropertyDescriptor(P,"src");if(d&&d.set)Object.defineProperty(P,"src",{get:d.get,set:function(v){d.set.call(this,map(v));},configurable:true});}boc(HTMLMediaElement.prototype);boc(HTMLSourceElement.prototype);var sa=Element.prototype.setAttribute;Element.prototype.setAttribute=function(n,v){if((this instanceof HTMLMediaElement||this instanceof HTMLSourceElement)&&String(n).toLowerCase()==="src")v=map(v);return sa.call(this,n,v);};var A=window.Audio;if(A){var N=function(s){return arguments.length?new A(map(s)):new A();};N.prototype=A.prototype;window.Audio=N;}var f=window.fetch;if(f)window.fetch=function(i,o){try{if(typeof i==="string")i=map(i);else if(i instanceof URL)i=map(String(i));else if(typeof Request!=="undefined"&&i instanceof Request){var m=map(i.url);if(m!==i.url)i=new Request(m,i);}}catch(_){}return f.call(this,i,o);};var xo=XMLHttpRequest.prototype.open;XMLHttpRequest.prototype.open=function(m,u){arguments[1]=map(u);return xo.apply(this,arguments);};function quet(){try{var e=document.querySelectorAll("audio[src],source[src],video[src]");for(var i=0;i<e.length;i++){var s=e[i].getAttribute("src"),m=map(s);if(m!==s)sa.call(e[i],"src",m);}}catch(_){}}var n=0,t=setInterval(function(){quet();if(++n>40)clearInterval(t);},500);document.addEventListener("DOMContentLoaded",quet);})();</script><meta name="robots" content="noindex,nofollow"><meta charset="utf-8"><!--VA-LAMNHE-25-09 · trang làm bài nhẹ — SINH TỪ trang học bằng sinh_lam_nhe.py, đừng sửa tay-->
+<script id="VA-HANGCHONOP-09-12">
+/* ==VA-HANGCHONOP-09-12== · HÀNG CHỜ NỘP BÀI KHI SUPABASE / MẠNG HỎNG (thầy 09/12: «làm thêm lớp đó cho khi supabase hỏng»).
+   Bọc window.fetch, CHỈ nhìn POST tới /rest/v1/submissions (bài làm). Gửi hỏng vì MẠNG (fetch ném lỗi) hoặc MÁY CHỦ 5xx / 408 / 429
+   → cất nguyên yêu cầu vào localStorage['hangChoNop'] + báo em «bài đã giữ trên máy, sẽ tự gửi lại».
+   KHÔNG đổi kết quả trả về: mã nộp vẫn nhận đúng lỗi như cũ (vẫn hiện nút nộp lại, sổ lỗi VA-SOLOI vẫn ghi).
+   Tự gửi lại: 4 giây sau khi mở trang · khi có mạng lại (online) · khi quay lại tab · mỗi 60 giây khi còn bài chờ.
+   2xx → xoá khỏi hàng · 4xx (409 trùng, 400 hồ sơ không còn…) → bỏ (gửi lại cũng vô ích) · mạng/5xx → giữ, thử sau. Quá 7 ngày → bỏ.
+   Chống trùng: cùng nội dung (body) chỉ giữ một bản; em bấm nộp lại mà lần ấy vào được → xoá bản đang chờ trùng nội dung.
+   Không giữ: BOARD-… (tín hiệu trên lớp), GAME-…, phiếu bình chọn (poll) — gửi muộn vô nghĩa.
+   Chèn ở VÙNG NGOÀI gói, ngay sau <head>, TRƯỚC mọi lớp bọc fetch khác → thấy body cuối cùng; gửi lại bằng fetch gốc. Nguồn: va_hangchonop.py */
+(function () {
+  var W = window;
+  if (W.__hangChoNop) return; W.__hangChoNop = 1;
+  var goc = W.fetch;
+  if (typeof goc !== 'function') return;
+  var KHOA = 'hangChoNop', TOI_DA = 40, HAN = 7 * 864e5, CO_BAN = 300000;
+  function doc() {
+    try { var a = JSON.parse(W.localStorage.getItem(KHOA) || '[]'); return Array.isArray(a) ? a : []; } catch (_) { return []; }
+  }
+  function luu(a) {
+    try {
+      if (!a.length) W.localStorage.removeItem(KHOA);
+      else W.localStorage.setItem(KHOA, JSON.stringify(a));
+      return true;
+    } catch (_) { return false; }
+  }
+  function laNop(u, o) {
+    try {
+      if (typeof u !== 'string' || !o || typeof o.body !== 'string') return false;
+      if (String(o.method || '').toUpperCase() !== 'POST') return false;
+      return /\/rest\/v1\/submissions(\?|$)/.test(u);
+    } catch (_) { return false; }
+  }
+  function nenGiu(body) {
+    try {
+      var g = JSON.parse(body); if (!g || typeof g !== 'object' || Array.isArray(g)) return false;
+      var ls = String(g.lesson || '');
+      if (/^(BOARD|GAME)-/.test(ls)) return false;
+      var it = g.items;
+      if (Array.isArray(it) && it[0] && (it[0].q === 'poll' || it[0].q === 'here')) return false;
+      return true;
+    } catch (_) { return false; }
+  }
+  function layDau(o) {
+    var h = {}, src = o.headers;
+    try {
+      if (src && typeof src.forEach === 'function' && !Array.isArray(src)) src.forEach(function (v, k) { h[k] = v; });
+      else if (Array.isArray(src)) src.forEach(function (p) { h[p[0]] = p[1]; });
+      else if (src) for (var k in src) if (Object.prototype.hasOwnProperty.call(src, k)) h[k] = src[k];
+    } catch (_) {}
+    return h;
+  }
+  function loiTam(st) { return st >= 500 || st === 408 || st === 429; }
+  var hop = null, hen = 0;
+  function bao(chu, mau) {
+    try {
+      var D = W.document; if (!D || !D.body) return;
+      if (!hop) {
+        hop = D.createElement('div'); hop.id = 'hangChoNopBao';
+        hop.style.cssText = 'position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:2147482000;max-width:92vw;'
+          + 'box-sizing:border-box;padding:12px 16px;border-radius:12px;font:600 15px/1.4 system-ui,sans-serif;'
+          + 'box-shadow:0 6px 24px rgba(0,0,0,.35);text-align:center;';
+        D.body.appendChild(hop);
+      }
+      hop.style.background = mau || '#7a4b00'; hop.style.color = '#fff'; hop.textContent = chu; hop.style.display = 'block';
+      clearTimeout(hen); hen = setTimeout(function () { if (hop) hop.style.display = 'none'; }, 9000);
+    } catch (_) {}
+  }
+  function giu(u, o) {
+    var a = doc(), b = o.body;
+    if (b.length > CO_BAN) return false;
+    for (var i = 0; i < a.length; i++) if (a[i].b === b) return true;
+    a.push({ luc: Date.now(), u: u, h: layDau(o), b: b, n: 0 });
+    while (a.length > TOI_DA) a.shift();
+    return luu(a);
+  }
+  function boTrung(b) {
+    var a = doc(), c = a.filter(function (x) { return x.b !== b; });
+    if (c.length !== a.length) luu(c);
+  }
+  var dangGui = false;
+  function guiLai() {
+    if (dangGui) return;
+    var a = doc(); if (!a.length) return;
+    var bay = Date.now();
+    a = a.filter(function (x) { return x && x.u && typeof x.b === 'string' && bay - (x.luc || 0) < HAN; });
+    luu(a);
+    var x = null;
+    for (var i = 0; i < a.length; i++) if (!a[i].dang || bay - a[i].dang > 30000) { x = a[i]; break; }
+    if (!x) return;
+    x.dang = bay; luu(a);
+    dangGui = true;
+    var xong = function (bo) {
+      dangGui = false;
+      var c = doc(), con = [];
+      for (var j = 0; j < c.length; j++) {
+        if (c[j].b === x.b) { if (!bo) { c[j].dang = 0; c[j].n = (c[j].n || 0) + 1; con.push(c[j]); } }
+        else con.push(c[j]);
+      }
+      luu(con);
+      if (bo === 'ok') {
+        if (!con.length) bao('✅ Đã gửi xong bài đang chờ lên máy chủ.', '#1f6b3a');
+        setTimeout(guiLai, 300);
+      }
+    };
+    try {
+      goc.call(W, x.u, { method: 'POST', headers: x.h, body: x.b }).then(function (r) {
+        var st = (r && r.status) || 0;
+        if (r && r.ok) xong('ok');
+        else if (st && !loiTam(st)) xong('bo');
+        else xong(false);
+      }, function () { xong(false); });
+    } catch (_) { xong(false); }
+  }
+  W.fetch = function (u, o) {
+    var nop = laNop(u, o);
+    var p = goc.apply(this, arguments);
+    if (!nop) return p;
+    var b = o.body;
+    return p.then(function (r) {
+      try {
+        if (r && r.ok) boTrung(b);
+        else if (r && loiTam(r.status) && nenGiu(b) && giu(u, o))
+          bao('📶 Máy chủ đang trục trặc — bài của em đã được GIỮ TRÊN MÁY và sẽ tự gửi lại. Đừng xoá dữ liệu trình duyệt nhé.');
+      } catch (_) {}
+      return r;
+    }, function (e) {
+      try {
+        if (nenGiu(b) && giu(u, o))
+          bao('📶 Mạng đang trục trặc — bài của em đã được GIỮ TRÊN MÁY và sẽ tự gửi lại khi có mạng.');
+      } catch (_) {}
+      throw e;
+    });
+  };
+  W.fetch.__daBocHangCho = 1;
+  W.__hangChoNopXem = function () { return doc(); };
+  W.__hangChoNopGui = guiLai;
+  try {
+    setTimeout(guiLai, 4000);
+    setInterval(function () { if (doc().length) guiLai(); }, 60000);
+    W.addEventListener('online', function () { setTimeout(guiLai, 1500); });
+    W.document.addEventListener('visibilitychange', function () { if (!W.document.hidden) setTimeout(guiLai, 1000); });
+  } catch (_) {}
+})();
+</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>B1-C5L2 · Explaining a process · làm bài</title>
 <style>
@@ -64,7 +209,7 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <div class="vi">Trang này dùng khi trang học trên máy không mở được. Số câu giống hệt trang học. Làm xong phần nào bấm «📤 Nộp phần này» — biết điểm ngay.</div>
 <div id="vao"></div>
 <section class="phan" data-si="5" data-p="1">
-<div class="phead"><span class="pso">Phần 1/4</span> · 🗣 Model · what does each sentence do? · câu 1–4</div>
+<div class="phead"><span class="pso">Phần 1/5</span> · 🗣 Model · what does each sentence do? · câu 1–4</div>
 <details class="hoc"><summary>📘 Học trước khi làm · Today&#x27;s plan</summary><div class="kick k-sky"><span class="dot"></span>Lesson 2 · Speaking</div>
   <h2>Today’s plan · 60 minutes</h2>
 <div class="vi">Các chặng của buổi hôm nay.</div>
@@ -125,22 +270,22 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
           <div class="qhead">Questions 1–4 · The model</div>
           <span class="qrule">(a) What does the sentence do? (b) Which linking word does An use? Choose <b>A</b>, <b>B</b> or <b>C</b>.</span>
           <div class="qvi-vi">👉 Nghe An và Mai. (a) Câu này làm nhiệm vụ gì? (b) An dùng từ nối nào ở chỗ trống? Chọn A, B hoặc C.</div>
-          <div class="qitem" data-qn="1" id="rq1" data-loi="1" data-loi-tay="1" data-cum="1:Let me explain the water cycle."><div class="qt"><span class="qno">1</span>(a) Sentence ① “Let me explain the water cycle.” What does this sentence do?</div>
+          <div class="qitem" data-qn="1" id="rq1" data-loi="1" data-loi-tay="1" data-cum="1:Let me explain the water cycle." data-cum-t="0.0-33.61"><div class="qt"><span class="qno">1</span>(a) Sentence ① “Let me explain the water cycle.” What does this sentence do?</div>
             <div class="qopt" data-q="q1">A · It asks a clarifying question.</div>
             <div class="qopt" data-q="q1" data-ok="">B · It opens the explanation.</div>
             <div class="qopt" data-q="q1">C · It ends the explanation.</div>
           </div>
-          <div class="qitem" data-qn="2" id="rq2" data-loi="2" data-loi-tay="1" data-cum="2:So where does the water go after it falls on land?"><div class="qt"><span class="qno">2</span>(a) Mai: “So where does the water go after it falls on land?” What does this sentence do?</div>
+          <div class="qitem" data-qn="2" id="rq2" data-loi="2" data-loi-tay="1" data-cum="2:So where does the water go after it falls on land?" data-cum-t="33.75-37.05"><div class="qt"><span class="qno">2</span>(a) Mai: “So where does the water go after it falls on land?” What does this sentence do?</div>
             <div class="qopt" data-q="q2">A · It gives one step.</div>
             <div class="qopt" data-q="q2">B · It opens the explanation.</div>
             <div class="qopt" data-q="q2" data-ok="">C · It asks a clarifying question.</div>
           </div>
-          <div class="qitem" data-qn="3" id="rq3" data-loi="1" data-loi-tay="1" data-cum="1:Once it reaches cold air, it cools and turns into tiny drops"><div class="qt"><span class="qno">3</span>(b) Sentence ④ “____ it reaches cold air, it cools and turns into tiny drops.” Which linking word does An use?</div>
+          <div class="qitem" data-qn="3" id="rq3" data-loi="1" data-loi-tay="1" data-cum="1:Once it reaches cold air, it cools and turns into tiny drops" data-cum-t="0.0-33.61"><div class="qt"><span class="qno">3</span>(b) Sentence ④ “____ it reaches cold air, it cools and turns into tiny drops.” Which linking word does An use?</div>
             <div class="qopt" data-q="q3" data-ok="">A · Once</div>
             <div class="qopt" data-q="q3">B · Finally</div>
             <div class="qopt" data-q="q3">C · While</div>
           </div>
-          <div class="qitem" data-qn="4" id="rq4" data-loi="1" data-loi-tay="1" data-cum="1:Eventually, they become heavy enough to fall as rain."><div class="qt"><span class="qno">4</span>(b) Sentence ⑥ “____, they become heavy enough to fall as rain.” Which linking word does An use?</div>
+          <div class="qitem" data-qn="4" id="rq4" data-loi="1" data-loi-tay="1" data-cum="1:Eventually, they become heavy enough to fall as rain." data-cum-t="0.0-33.61"><div class="qt"><span class="qno">4</span>(b) Sentence ⑥ “____, they become heavy enough to fall as rain.” Which linking word does An use?</div>
             <div class="qopt" data-q="q4">A · First</div>
             <div class="qopt" data-q="q4">B · Once</div>
             <div class="qopt" data-q="q4" data-ok="">C · Eventually</div>
@@ -153,7 +298,7 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
 <section class="phan" data-si="6" data-p="2">
-<div class="phead"><span class="pso">Phần 2/4</span> · ✍ Choose the linking word · câu 5–8</div>
+<div class="phead"><span class="pso">Phần 2/5</span> · ✍ Choose the linking word · câu 5–8</div>
 
 <div class="cham"><div class="kick k-sky"><span class="dot"></span>✍ Linking words · 4 questions</div>
   <h2>Choose the linking word ✍</h2>
@@ -170,7 +315,7 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
 <section class="phan" data-si="7" data-p="3">
-<div class="phead"><span class="pso">Phần 3/4</span> · ✍ From wheat to bread · put the steps in order · câu 9–12</div>
+<div class="phead"><span class="pso">Phần 3/5</span> · ✍ From wheat to bread · put the steps in order · câu 9–12</div>
 
 <div class="cham"><div class="kick k-sky"><span class="dot"></span>✍ Order · 4 questions</div>
   <h2>From wheat to bread 🍞</h2>
@@ -186,8 +331,8 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
-<section class="phan" data-si="16" data-p="4" id="extra">
-<div class="phead"><span class="pso">Phần 4/4 · EXTRA</span> · ✍ Verbs and linking words · câu 13–20</div>
+<section class="phan" data-si="12" data-p="4">
+<div class="phead"><span class="pso">Phần 4/5</span> · 🎧 Dictation · câu 13–17</div>
 <details class="hoc"><summary>📘 Học trước khi làm · 🗣 Speaking 1/4 · frame</summary><div class="grid">
     <div>1 · frame</div>
     <div>2 · prepare</div>
@@ -248,18 +393,36 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
     <div class="card"><div class="sub">❓ “What happens after …?” · “Why does the … ?”</div></div>
     <div class="card"><div class="sub">💬 “After that, … because …”</div></div>
   </div></details>
+<div class="cham"><div class="kick k-sky"><span class="dot"></span>🎮 Game cuối buổi · Dictation</div>
+  <h2>Listen twice and fill the gap 🎧</h2>
+<div class="vi">Nghe câu 2 lần, rồi điền 1 từ còn thiếu trước khi hết giờ ⏱. Không phân biệt chữ hoa, chữ thường.</div>
+  <div class="dictBar"><span class="dictSo">Câu tiếp: 1/5</span><span class="dictDem"></span></div>
+  <div class="dictGhi">📌 Bắt buộc ở nhà (5 câu · 1 từ) — Bấm ▶ ở từng câu để nghe lại thoải mái, không giới hạn thời gian.</div>
+  <div class="grid">
+    <div class="crow dictRow" data-qn="120" data-dt-a="0.00" data-dt-b="2.04"><span class="dictDau"><span class="qno">13</span><audio controls preload="none" src="audio/b1/b1-c5-ls2-mau.mp3#t=0.00,2.04"></audio></span>Let me <input class="gap" data-a="explain" placeholder="1 word"> the water cycle.</div>
+    <div class="crow dictRow" data-qn="121" data-dt-a="2.21" data-dt-b="6.70"><span class="dictDau"><span class="qno">14</span><audio controls preload="none" src="audio/b1/b1-c5-ls2-mau.mp3#t=2.21,6.70"></audio></span>First, the sun heats up the water in seas, <input class="gap" data-a="rivers" placeholder="1 word"> and lakes.</div>
+    <div class="crow dictRow" data-qn="122" data-dt-a="11.33" data-dt-b="17.90"><span class="dictDau"><span class="qno">15</span><audio controls preload="none" src="audio/b1/b1-c5-ls2-mau.mp3#t=11.33,17.90"></audio></span>Once it <input class="gap" data-a="reaches" placeholder="1 word"> cold air, it cools and turns into tiny drops, and these drops make clouds.</div>
+    <div class="crow dictRow" data-qn="123" data-dt-a="22.17" data-dt-b="25.60"><span class="dictDau"><span class="qno">16</span><audio controls preload="none" src="audio/b1/b1-c5-ls2-mau.mp3#t=22.17,25.60"></audio></span>Eventually, they <input class="gap" data-a="become" placeholder="1 word"> heavy enough to fall as rain.</div>
+    <div class="crow dictRow" data-qn="124" data-dt-a="25.89" data-dt-b="28.38"><span class="dictDau"><span class="qno">17</span><audio controls preload="none" src="audio/b1/b1-c5-ls2-mau.mp3#t=25.89,28.38"></audio></span>Snow <input class="gap" data-a="forms" placeholder="1 word"> when the air is cold enough.</div>
+  </div></div>
+<div class="ket"></div>
+<div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
+</section>
+<section class="phan" data-si="17" data-p="5" id="extra">
+<div class="phead"><span class="pso">Phần 5/5 · EXTRA</span> · ✍ Verbs and linking words · câu 18–25</div>
+
 <div class="cham"><div class="kick k-green"><span class="dot"></span>✍ Verbs &amp; linking words · 8 questions</div>
   <h2>Verbs and linking words ✍</h2>
 <div class="vi">Chọn đáp án đúng A, B hoặc C. 🔑 chấm điểm.</div>
   <div class="grid">
-    <div class="crow" data-qn="13"><span class="qno">13</span> In the morning the sun <b>____</b> the land.<span class="qopt inline" data-q="k13">A · heating up</span><span class="qopt inline" data-q="k13">B · heat up</span><span class="qopt inline" data-q="k13" data-ok="">C · heats up</span></div>
-    <div class="crow" data-qn="14"><span class="qno">14</span> Warm air <b>____</b> into the sky.<span class="qopt inline" data-q="k14">A · rise</span><span class="qopt inline" data-q="k14" data-ok="">B · rises</span><span class="qopt inline" data-q="k14">C · rising</span></div>
-    <div class="crow" data-qn="15"><span class="qno">15</span> At night the air <b>____</b> and dew forms on the grass.<span class="qopt inline" data-q="k15">A · cooling</span><span class="qopt inline" data-q="k15">B · cool</span><span class="qopt inline" data-q="k15" data-ok="">C · cools</span></div>
-    <div class="crow" data-qn="16"><span class="qno">16</span> Heavy drops <b>____</b> from the clouds.<span class="qopt inline" data-q="k16" data-ok="">A · fall</span><span class="qopt inline" data-q="k16">B · falls</span><span class="qopt inline" data-q="k16">C · falling</span></div>
-    <div class="crow" data-qn="17"><span class="qno">17</span> The river flows faster on the outside of the bend, <b>____</b> it slowly wears the bank away.<span class="qopt inline" data-q="k17">A · once</span><span class="qopt inline" data-q="k17" data-ok="">B · so</span><span class="qopt inline" data-q="k17">C · eventually</span></div>
-    <div class="crow" data-qn="18"><span class="qno">18</span> <b>____</b> the dough is ready, the baker puts it in the oven.<span class="qopt inline" data-q="k18">A · Eventually</span><span class="qopt inline" data-q="k18">B · While</span><span class="qopt inline" data-q="k18" data-ok="">C · Once</span></div>
-    <div class="crow" data-qn="19"><span class="qno">19</span> The river changed its path little by little. <b>____</b>, it was far from the old village.<span class="qopt inline" data-q="k19" data-ok="">A · Eventually</span><span class="qopt inline" data-q="k19">B · Once</span><span class="qopt inline" data-q="k19">C · While</span></div>
-    <div class="crow" data-qn="20"><span class="qno">20</span> Which sentence ends a process with its result?<span class="qopt inline" data-q="k20">A · First, farmers harvest the wheat.</span><span class="qopt inline" data-q="k20">B · Then machines grind it into flour.</span><span class="qopt inline" data-q="k20" data-ok="">C · Finally, bakers bake the bread, and it is ready to eat.</span></div>
+    <div class="crow" data-qn="13"><span class="qno">18</span> In the morning the sun <b>____</b> the land.<span class="qopt inline" data-q="k13">A · heating up</span><span class="qopt inline" data-q="k13">B · heat up</span><span class="qopt inline" data-q="k13" data-ok="">C · heats up</span></div>
+    <div class="crow" data-qn="14"><span class="qno">19</span> Warm air <b>____</b> into the sky.<span class="qopt inline" data-q="k14">A · rise</span><span class="qopt inline" data-q="k14" data-ok="">B · rises</span><span class="qopt inline" data-q="k14">C · rising</span></div>
+    <div class="crow" data-qn="15"><span class="qno">20</span> At night the air <b>____</b> and dew forms on the grass.<span class="qopt inline" data-q="k15">A · cooling</span><span class="qopt inline" data-q="k15">B · cool</span><span class="qopt inline" data-q="k15" data-ok="">C · cools</span></div>
+    <div class="crow" data-qn="16"><span class="qno">21</span> Heavy drops <b>____</b> from the clouds.<span class="qopt inline" data-q="k16" data-ok="">A · fall</span><span class="qopt inline" data-q="k16">B · falls</span><span class="qopt inline" data-q="k16">C · falling</span></div>
+    <div class="crow" data-qn="17"><span class="qno">22</span> The river flows faster on the outside of the bend, <b>____</b> it slowly wears the bank away.<span class="qopt inline" data-q="k17">A · once</span><span class="qopt inline" data-q="k17" data-ok="">B · so</span><span class="qopt inline" data-q="k17">C · eventually</span></div>
+    <div class="crow" data-qn="18"><span class="qno">23</span> <b>____</b> the dough is ready, the baker puts it in the oven.<span class="qopt inline" data-q="k18">A · Eventually</span><span class="qopt inline" data-q="k18">B · While</span><span class="qopt inline" data-q="k18" data-ok="">C · Once</span></div>
+    <div class="crow" data-qn="19"><span class="qno">24</span> The river changed its path little by little. <b>____</b>, it was far from the old village.<span class="qopt inline" data-q="k19" data-ok="">A · Eventually</span><span class="qopt inline" data-q="k19">B · Once</span><span class="qopt inline" data-q="k19">C · While</span></div>
+    <div class="crow" data-qn="20"><span class="qno">25</span> Which sentence ends a process with its result?<span class="qopt inline" data-q="k20">A · First, farmers harvest the wheat.</span><span class="qopt inline" data-q="k20">B · Then machines grind it into flour.</span><span class="qopt inline" data-q="k20" data-ok="">C · Finally, bakers bake the bread, and it is ready to eat.</span></div>
   </div></div>
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>

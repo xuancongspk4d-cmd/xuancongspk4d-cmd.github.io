@@ -3,7 +3,7 @@
 (function(W){
   var KHO = [{"so":1,"ten":"thêm -ing (hầu hết động từ)","luat":"Hầu hết động từ: thêm -ing: read → reading.","tu":[["read","reading",0],["play","playing",0],["eat","eating",0],["watch","watching",0],["cook","cooking",0],["sing","singing",0],["help","helping",0],["draw","drawing",0],["drink","drinking",0],["fly","flying",0],["listen","listening",0],["study","studying",0]]},{"so":2,"ten":"bỏ -e câm rồi thêm -ing","luat":"Tận cùng bằng -e câm: bỏ e rồi thêm -ing: write → writing.","tu":[["write","writing",0],["make","making",0],["dance","dancing",0],["ride","riding",0],["smile","smiling",0],["come","coming",0],["drive","driving",0]]},{"so":3,"ten":"gấp đôi phụ âm cuối","luat":"Động từ một âm tiết, tận cùng bằng một chữ nguyên âm + một chữ phụ âm (trừ w, x, y): gấp đôi phụ âm cuối: swim → swimming.","tu":[["run","running",0],["swim","swimming",0],["sit","sitting",0],["get","getting",0],["stop","stopping",0],["shop","shopping",0],["lie","lying",1],["die","dying",1]]}], TRONG_BAI = ["read", "play", "eat", "watch", "write", "make", "dance", "ride", "run", "swim", "sit", "get", "stop", "listen", "climb"];
   var TY = {1: 8, 2: 6, 3: 6}, TY12 = {1: 5, 2: 4, 3: 3};   /* VA-CHIANHANH03-23-11: nhóm 1 = bất quy tắc */   /* VA-GIASOI8: lượt trên lớp 12 từ (thầy chốt 19/11) */
-  var CHU = ['I am', 'she is', 'we are', 'Tom is', 'they are', 'my mum is'];
+  var CHU = ['I am', 'she is', 'we are', 'Tom is', 'they are', 'my mom is'];
   var CON_VAT = {};
   function tronMix(a, daRa){   /* ==VA-CHIAMIX-23-11== lượt 2–3: thẻ đã ra thay bằng từ chưa ra CÙNG nhóm, lập thẻ bằng chính rut() của file này */
     daRa = daRa || {}; var dung = {}; a.forEach(function(x){ dung[x.v] = 1; });

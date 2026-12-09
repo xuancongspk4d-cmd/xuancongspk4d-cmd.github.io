@@ -5,7 +5,7 @@
   var TY = {1: 12, 2: 8}, TY12 = {1: 7, 2: 5};   /* VA-CHIANHANH08-23-11: nhóm 1 = am / is / are · nhóm 2 = (not) */   /* VA-GIASOI8: lượt trên lớp 12 từ (thầy chốt 19/11) */
 
   /* ==VA-CHIANHANH08-23-11== thẻ bài 8: đáp án am / is / are (+ not) theo CHỦ NGỮ. x.c = «they ___ going to (not)», x.v = động từ. */
-  var CHU8 = [['I', 'am'], ['she', 'is'], ['he', 'is'], ['Tom', 'is'], ['my mum', 'is'], ['Lan', 'is'], ['my dad', 'is'], ['you', 'are'], ['we', 'are'], ['they', 'are'], ['my friends', 'are'], ['my parents', 'are']];
+  var CHU8 = [['I', 'am'], ['she', 'is'], ['he', 'is'], ['Tom', 'is'], ['my mom', 'is'], ['Lan', 'is'], ['my dad', 'is'], ['you', 'are'], ['we', 'are'], ['they', 'are'], ['my friends', 'are'], ['my parents', 'are']];
   function the(x, r){
     var c = CHU8[Math.floor(r() * CHU8.length)];
     if (x.so === 2){ x.c = c[0] + ' ___ going to (not)'; x.d = c[1] + ' not'; }

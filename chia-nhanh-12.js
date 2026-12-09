@@ -5,7 +5,7 @@
   var TY = {1: 10, 2: 10}, TY12 = {1: 6, 2: 6};   /* VA-CHIANHANH12-24-11: nhóm 1 be · nhóm 2 have */   /* VA-GIASOI8: lượt trên lớp 12 từ (thầy chốt 19/11) */
 
   /* ==VA-CHIANHANH12-24-11== thẻ bài 12: x.v = từ miêu tả (khoá thẻ) · x.c = chủ ngữ cố định của thẻ → màn «chủ ngữ / từ miêu tả → ___». */
-  var CHU12 = {"tall": "I", "funny": "Tom", "friendly": "they", "kind": "my mum", "quiet": "we", "clever": "you", "helpful": "I", "short": "my sisters", "long": "her hair", "brown": "his eyes", "very friendly": "our teacher", "white": "my grandpa's hair", "long hair": "she", "brown eyes": "my friends", "curly hair": "you", "a beard": "my dad", "short black hair": "I", "big eyes": "Lan", "straight hair": "they", "a round face": "my brother", "dark brown eyes": "we", "a nice smile": "my grandma", "black hair": "I", "short curly hair": "Tom"};
+  var CHU12 = {"tall": "I", "funny": "Tom", "friendly": "they", "kind": "my mom", "quiet": "we", "clever": "you", "helpful": "I", "short": "my sisters", "long": "her hair", "brown": "his eyes", "very friendly": "our teacher", "white": "my grandpa's hair", "long hair": "she", "brown eyes": "my friends", "curly hair": "you", "a beard": "my dad", "short black hair": "I", "big eyes": "Lan", "straight hair": "they", "a round face": "my brother", "dark brown eyes": "we", "a nice smile": "my grandma", "black hair": "I", "short curly hair": "Tom"};
   function the(x, r){ x.c = CHU12[x.v] || 'I'; return x; }
 
 

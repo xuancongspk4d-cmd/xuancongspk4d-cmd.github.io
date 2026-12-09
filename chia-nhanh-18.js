@@ -5,7 +5,7 @@
   var TY = {1: 10, 2: 10}, TY12 = {1: 6, 2: 6};   /* VA-CHIANHANH18-24-11: nhóm 1 do · nhóm 2 does */   /* VA-GIASOI8: lượt trên lớp 12 từ (thầy chốt 19/11) */
 
   /* ==VA-CHIANHANH18-24-11== thẻ bài 18: x.v = động từ (khoá thẻ) · x.c = «Wh- · chủ ngữ» cố định của thẻ → màn «Wh- · chủ ngữ / động từ → ___». */
-  var CHU18 = {"live": "Where · you", "swim": "When · they", "study": "Where · we", "eat": "What · your friends", "play": "When · the boys", "read": "What · you", "sleep": "Where · the cats", "watch": "What · they", "cook": "When · your parents", "walk": "Where · I", "like": "What · she", "get up": "When · your dad", "work": "Where · your mum", "drink": "What · Tom", "go to bed": "When · Lan", "draw": "What · your sister", "run": "Where · the dog", "teach": "What · Mr Nam", "start": "When · the film", "sing": "What · he"};
+  var CHU18 = {"live": "Where · you", "swim": "When · they", "study": "Where · we", "eat": "What · your friends", "play": "When · the boys", "read": "What · you", "sleep": "Where · the cats", "watch": "What · they", "cook": "When · your parents", "walk": "Where · I", "like": "What · she", "get up": "When · your dad", "work": "Where · your mom", "drink": "What · Tom", "go to bed": "When · Lan", "draw": "What · your sister", "run": "Where · the dog", "teach": "What · Mr. Nam", "start": "When · the movie", "sing": "What · he"};
   function the(x, r){ x.c = CHU18[x.v] || 'Where · you'; return x; }
 
 

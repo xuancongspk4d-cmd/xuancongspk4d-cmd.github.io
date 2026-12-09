@@ -1,5 +1,150 @@
 <!DOCTYPE html>
 <html lang="en"><head><script>/* ==VA-DUPHONGGH-05-12== ban du phong GitHub: tieng -> kho tieng-1/tieng-2 */(function(){var T1="https://xuancongspk4d-cmd.github.io/tieng-1/",T2="https://xuancongspk4d-cmd.github.io/tieng-2/";function map(u){try{if(!u||typeof u!=="string")return u;var x=new URL(u,location.href),k=null;if(x.hostname==="audio.thaycong.com")k=x.pathname.slice(1);else if(x.origin===location.origin&&/^\/audio\//i.test(x.pathname))k=x.pathname.slice(7);if(k===null)return u;var d=decodeURIComponent(k);if(/^(USA1|USA2|USOC|assess)/i.test(d.split("/").pop()))return u;if(d.indexOf("/")<0)return T1+k+x.search;if(d.indexOf("luyen-noi/")===0)return "https://audio.thaycong.com/"+k;return T2+k+x.search;}catch(e){return u;}}window.__duPhongTieng=map;function boc(P){var d=Object.getOwnPropertyDescriptor(P,"src");if(d&&d.set)Object.defineProperty(P,"src",{get:d.get,set:function(v){d.set.call(this,map(v));},configurable:true});}boc(HTMLMediaElement.prototype);boc(HTMLSourceElement.prototype);var sa=Element.prototype.setAttribute;Element.prototype.setAttribute=function(n,v){if((this instanceof HTMLMediaElement||this instanceof HTMLSourceElement)&&String(n).toLowerCase()==="src")v=map(v);return sa.call(this,n,v);};var A=window.Audio;if(A){var N=function(s){return arguments.length?new A(map(s)):new A();};N.prototype=A.prototype;window.Audio=N;}var f=window.fetch;if(f)window.fetch=function(i,o){try{if(typeof i==="string")i=map(i);else if(i instanceof URL)i=map(String(i));else if(typeof Request!=="undefined"&&i instanceof Request){var m=map(i.url);if(m!==i.url)i=new Request(m,i);}}catch(_){}return f.call(this,i,o);};var xo=XMLHttpRequest.prototype.open;XMLHttpRequest.prototype.open=function(m,u){arguments[1]=map(u);return xo.apply(this,arguments);};function quet(){try{var e=document.querySelectorAll("audio[src],source[src],video[src]");for(var i=0;i<e.length;i++){var s=e[i].getAttribute("src"),m=map(s);if(m!==s)sa.call(e[i],"src",m);}}catch(_){}}var n=0,t=setInterval(function(){quet();if(++n>40)clearInterval(t);},500);document.addEventListener("DOMContentLoaded",quet);})();</script><meta name="robots" content="noindex,nofollow"><meta charset="utf-8"><!--VA-LAMNHE-25-09 · trang làm bài nhẹ — SINH TỪ trang học bằng sinh_lam_nhe.py, đừng sửa tay-->
+<script id="VA-HANGCHONOP-09-12">
+/* ==VA-HANGCHONOP-09-12== · HÀNG CHỜ NỘP BÀI KHI SUPABASE / MẠNG HỎNG (thầy 09/12: «làm thêm lớp đó cho khi supabase hỏng»).
+   Bọc window.fetch, CHỈ nhìn POST tới /rest/v1/submissions (bài làm). Gửi hỏng vì MẠNG (fetch ném lỗi) hoặc MÁY CHỦ 5xx / 408 / 429
+   → cất nguyên yêu cầu vào localStorage['hangChoNop'] + báo em «bài đã giữ trên máy, sẽ tự gửi lại».
+   KHÔNG đổi kết quả trả về: mã nộp vẫn nhận đúng lỗi như cũ (vẫn hiện nút nộp lại, sổ lỗi VA-SOLOI vẫn ghi).
+   Tự gửi lại: 4 giây sau khi mở trang · khi có mạng lại (online) · khi quay lại tab · mỗi 60 giây khi còn bài chờ.
+   2xx → xoá khỏi hàng · 4xx (409 trùng, 400 hồ sơ không còn…) → bỏ (gửi lại cũng vô ích) · mạng/5xx → giữ, thử sau. Quá 7 ngày → bỏ.
+   Chống trùng: cùng nội dung (body) chỉ giữ một bản; em bấm nộp lại mà lần ấy vào được → xoá bản đang chờ trùng nội dung.
+   Không giữ: BOARD-… (tín hiệu trên lớp), GAME-…, phiếu bình chọn (poll) — gửi muộn vô nghĩa.
+   Chèn ở VÙNG NGOÀI gói, ngay sau <head>, TRƯỚC mọi lớp bọc fetch khác → thấy body cuối cùng; gửi lại bằng fetch gốc. Nguồn: va_hangchonop.py */
+(function () {
+  var W = window;
+  if (W.__hangChoNop) return; W.__hangChoNop = 1;
+  var goc = W.fetch;
+  if (typeof goc !== 'function') return;
+  var KHOA = 'hangChoNop', TOI_DA = 40, HAN = 7 * 864e5, CO_BAN = 300000;
+  function doc() {
+    try { var a = JSON.parse(W.localStorage.getItem(KHOA) || '[]'); return Array.isArray(a) ? a : []; } catch (_) { return []; }
+  }
+  function luu(a) {
+    try {
+      if (!a.length) W.localStorage.removeItem(KHOA);
+      else W.localStorage.setItem(KHOA, JSON.stringify(a));
+      return true;
+    } catch (_) { return false; }
+  }
+  function laNop(u, o) {
+    try {
+      if (typeof u !== 'string' || !o || typeof o.body !== 'string') return false;
+      if (String(o.method || '').toUpperCase() !== 'POST') return false;
+      return /\/rest\/v1\/submissions(\?|$)/.test(u);
+    } catch (_) { return false; }
+  }
+  function nenGiu(body) {
+    try {
+      var g = JSON.parse(body); if (!g || typeof g !== 'object' || Array.isArray(g)) return false;
+      var ls = String(g.lesson || '');
+      if (/^(BOARD|GAME)-/.test(ls)) return false;
+      var it = g.items;
+      if (Array.isArray(it) && it[0] && (it[0].q === 'poll' || it[0].q === 'here')) return false;
+      return true;
+    } catch (_) { return false; }
+  }
+  function layDau(o) {
+    var h = {}, src = o.headers;
+    try {
+      if (src && typeof src.forEach === 'function' && !Array.isArray(src)) src.forEach(function (v, k) { h[k] = v; });
+      else if (Array.isArray(src)) src.forEach(function (p) { h[p[0]] = p[1]; });
+      else if (src) for (var k in src) if (Object.prototype.hasOwnProperty.call(src, k)) h[k] = src[k];
+    } catch (_) {}
+    return h;
+  }
+  function loiTam(st) { return st >= 500 || st === 408 || st === 429; }
+  var hop = null, hen = 0;
+  function bao(chu, mau) {
+    try {
+      var D = W.document; if (!D || !D.body) return;
+      if (!hop) {
+        hop = D.createElement('div'); hop.id = 'hangChoNopBao';
+        hop.style.cssText = 'position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:2147482000;max-width:92vw;'
+          + 'box-sizing:border-box;padding:12px 16px;border-radius:12px;font:600 15px/1.4 system-ui,sans-serif;'
+          + 'box-shadow:0 6px 24px rgba(0,0,0,.35);text-align:center;';
+        D.body.appendChild(hop);
+      }
+      hop.style.background = mau || '#7a4b00'; hop.style.color = '#fff'; hop.textContent = chu; hop.style.display = 'block';
+      clearTimeout(hen); hen = setTimeout(function () { if (hop) hop.style.display = 'none'; }, 9000);
+    } catch (_) {}
+  }
+  function giu(u, o) {
+    var a = doc(), b = o.body;
+    if (b.length > CO_BAN) return false;
+    for (var i = 0; i < a.length; i++) if (a[i].b === b) return true;
+    a.push({ luc: Date.now(), u: u, h: layDau(o), b: b, n: 0 });
+    while (a.length > TOI_DA) a.shift();
+    return luu(a);
+  }
+  function boTrung(b) {
+    var a = doc(), c = a.filter(function (x) { return x.b !== b; });
+    if (c.length !== a.length) luu(c);
+  }
+  var dangGui = false;
+  function guiLai() {
+    if (dangGui) return;
+    var a = doc(); if (!a.length) return;
+    var bay = Date.now();
+    a = a.filter(function (x) { return x && x.u && typeof x.b === 'string' && bay - (x.luc || 0) < HAN; });
+    luu(a);
+    var x = null;
+    for (var i = 0; i < a.length; i++) if (!a[i].dang || bay - a[i].dang > 30000) { x = a[i]; break; }
+    if (!x) return;
+    x.dang = bay; luu(a);
+    dangGui = true;
+    var xong = function (bo) {
+      dangGui = false;
+      var c = doc(), con = [];
+      for (var j = 0; j < c.length; j++) {
+        if (c[j].b === x.b) { if (!bo) { c[j].dang = 0; c[j].n = (c[j].n || 0) + 1; con.push(c[j]); } }
+        else con.push(c[j]);
+      }
+      luu(con);
+      if (bo === 'ok') {
+        if (!con.length) bao('✅ Đã gửi xong bài đang chờ lên máy chủ.', '#1f6b3a');
+        setTimeout(guiLai, 300);
+      }
+    };
+    try {
+      goc.call(W, x.u, { method: 'POST', headers: x.h, body: x.b }).then(function (r) {
+        var st = (r && r.status) || 0;
+        if (r && r.ok) xong('ok');
+        else if (st && !loiTam(st)) xong('bo');
+        else xong(false);
+      }, function () { xong(false); });
+    } catch (_) { xong(false); }
+  }
+  W.fetch = function (u, o) {
+    var nop = laNop(u, o);
+    var p = goc.apply(this, arguments);
+    if (!nop) return p;
+    var b = o.body;
+    return p.then(function (r) {
+      try {
+        if (r && r.ok) boTrung(b);
+        else if (r && loiTam(r.status) && nenGiu(b) && giu(u, o))
+          bao('📶 Máy chủ đang trục trặc — bài của em đã được GIỮ TRÊN MÁY và sẽ tự gửi lại. Đừng xoá dữ liệu trình duyệt nhé.');
+      } catch (_) {}
+      return r;
+    }, function (e) {
+      try {
+        if (nenGiu(b) && giu(u, o))
+          bao('📶 Mạng đang trục trặc — bài của em đã được GIỮ TRÊN MÁY và sẽ tự gửi lại khi có mạng.');
+      } catch (_) {}
+      throw e;
+    });
+  };
+  W.fetch.__daBocHangCho = 1;
+  W.__hangChoNopXem = function () { return doc(); };
+  W.__hangChoNopGui = guiLai;
+  try {
+    setTimeout(guiLai, 4000);
+    setInterval(function () { if (doc().length) guiLai(); }, 60000);
+    W.addEventListener('online', function () { setTimeout(guiLai, 1500); });
+    W.document.addEventListener('visibilitychange', function () { if (!W.document.hidden) setTimeout(guiLai, 1000); });
+  } catch (_) {}
+})();
+</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>A2 RW Ch1 L2 · Likes, Dislikes &amp; Connectors · làm bài</title>
 <style>
@@ -64,7 +209,7 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <div class="vi">Trang này dùng khi trang học trên máy không mở được. Số câu giống hệt trang học. Làm xong phần nào bấm «📤 Nộp phần này» — biết điểm ngay.</div>
 <div id="vao"></div>
 <section class="phan" data-si="7" data-p="1">
-<div class="phead"><span class="pso">Phần 1/5</span> · Skill A · like, enjoy, hate + what? · câu 1–4</div>
+<div class="phead"><span class="pso">Phần 1/6</span> · Skill A · like, enjoy, hate + what? · câu 1–4</div>
 <details class="hoc"><summary>📘 Học trước khi làm · Skill · Likes &amp; dislikes</summary><div class="kick"><span class="dot"></span>Writing skill</div>
   <h2>Expressing likes and dislikes ❤️</h2>
 <div class="vi">Cách nói thích và không thích bằng tiếng Anh.</div>
@@ -79,16 +224,16 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <div class="vi">Thử kỹ năng vừa học trên vài ví dụ ngắn.</div>
   <div class="sub"><b>Choose the best answer.</b></div>
   <div class="grid">
-    <div class="crow"><span class="qno">1</span>I enjoy <span data-qn="1" class="qopt inline" data-q="k1">to use</span><span data-qn="2" class="qopt inline" data-q="k1" data-ok="">using</span> cash.</div>
-    <div class="crow"><span class="qno">2</span>Which sentence is correct? <span data-qn="215" class="qopt inline" data-q="k6">A · I prefer my phone because fast.</span><span data-qn="216" class="qopt inline" data-q="k6">B · I prefer my phone because is fast.</span><span data-qn="217" class="qopt inline" data-q="k6" data-ok="">C · I prefer my phone because it is fast.</span></div>
-    <div class="crow"><span class="qno">3</span>Which sentence gives a clear opinion? <span data-qn="191" class="qopt inline" data-q="s3">a · Many people pay with cash.</span><span data-qn="192" class="qopt inline" data-q="s3" data-ok="">b · I like cash because it is easy to use.</span><span data-qn="193" class="qopt inline" data-q="s3">c · Cash includes notes and coins.</span></div>
-    <div class="crow"><span class="qno">4</span>Opinion: <i>I don’t like phone payments.</i> Which reason fits? <span data-qn="196" class="qopt inline" data-q="s4" data-ok="">a · My phone battery often dies.</span><span data-qn="194" class="qopt inline" data-q="s4">b · Phone payments are very fast.</span><span data-qn="195" class="qopt inline" data-q="s4">c · I paid for lunch yesterday.</span></div>
+    <div class="crow" data-qn="1"><span class="qno">1</span>I enjoy <span class="qopt inline" data-q="k1">to pay</span><span class="qopt inline" data-q="k1" data-ok="">paying</span> by phone.</div>
+    <div class="crow" data-qn="215"><span class="qno">2</span>Which sentence is correct? <span class="qopt inline" data-q="k6">A · I prefer my phone because fast.</span><span class="qopt inline" data-q="k6">B · I prefer my phone because is fast.</span><span class="qopt inline" data-q="k6" data-ok="">C · I prefer my phone because it is fast.</span></div>
+    <div class="crow" data-qn="191"><span class="qno">3</span>Which sentence gives a clear opinion? <span class="qopt inline" data-q="s3">a · Many people pay with cash.</span><span class="qopt inline" data-q="s3" data-ok="">b · I like cash because it is easy to use.</span><span class="qopt inline" data-q="s3">c · Cash includes notes and coins.</span></div>
+    <div class="crow" data-qn="196"><span class="qno">4</span>Opinion: <i>I don’t like phone payments.</i> Which reason fits? <span class="qopt inline" data-q="s4" data-ok="">a · My phone battery often dies.</span><span class="qopt inline" data-q="s4">b · Phone payments are very fast.</span><span class="qopt inline" data-q="s4">c · I paid for lunch yesterday.</span></div>
   </div></div>
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
 <section class="phan" data-si="9" data-p="2">
-<div class="phead"><span class="pso">Phần 2/5</span> · Grammar A · Which connector? · câu 5–8</div>
+<div class="phead"><span class="pso">Phần 2/6</span> · Grammar A · Which connector? · câu 5–8</div>
 <details class="hoc"><summary>📘 Học trước khi làm · Grammar · connectors</summary><div class="kick k-lav"><span class="dot"></span>Grammar for writing</div>
   <h2>and · but · so · because 🔗</h2>
   <div class="sub"><b>Connectors 🔗</b></div>
@@ -102,106 +247,107 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <div class="vi">Chọn từ nối thể hiện đúng quan hệ giữa hai ý.</div>
   <div class="sub"><b>Choose the best linking word.</b></div>
   <div class="grid">
-    <div class="crow"><span class="qno">5</span>The shop only takes cash<span data-qn="29" class="qopt inline dc" data-q="a1">, but</span><span data-qn="28" class="qopt inline dc" data-q="a1" data-ok="">, so</span> I need to go to an ATM first.</div>
-    <div class="crow"><span class="qno">6</span>Phone payments are fast<span data-qn="31" class="qopt inline dc" data-q="a2" data-ok="">, but</span><span data-qn="30" class="qopt inline dc" data-q="a2">, so</span> I don’t like them.</div>
-    <div class="crow"><span class="qno">7</span>I never carry coins<span data-qn="197" class="qopt inline dc" data-q="a5">, so</span><span data-qn="198" class="qopt inline dc" data-q="a5" data-ok=""> because</span><span data-qn="199" class="qopt inline dc" data-q="a5">, but</span> they are heavy.</div>
-    <div class="crow"><span class="qno">8</span>My phone app is fast<span data-qn="200" class="qopt inline dc" data-q="a6">, but</span><span data-qn="201" class="qopt inline dc" data-q="a6"> because</span><span data-qn="202" class="qopt inline dc" data-q="a6" data-ok="">, and</span> it is also easy to use.</div>
+    <div class="crow" data-qn="29"><span class="qno">5</span>The shop only takes cash<span class="qopt inline dc" data-q="a1">, but</span><span class="qopt inline dc" data-q="a1" data-ok="">, so</span> I need to go to an ATM first.</div>
+    <div class="crow" data-qn="31"><span class="qno">6</span>Phone payments are fast<span class="qopt inline dc" data-q="a2" data-ok="">, but</span><span class="qopt inline dc" data-q="a2">, so</span> I still don’t like them.</div>
+    <div class="crow" data-qn="197"><span class="qno">7</span>I never carry coins<span class="qopt inline dc" data-q="a5">, so</span><span class="qopt inline dc" data-q="a5" data-ok=""> because</span><span class="qopt inline dc" data-q="a5">, but</span> they are heavy.</div>
+    <div class="crow" data-qn="200"><span class="qno">8</span>My phone app is fast<span class="qopt inline dc" data-q="a6">, but</span><span class="qopt inline dc" data-q="a6"> because</span><span class="qopt inline dc" data-q="a6" data-ok="">, and</span> it is also easy to use.</div>
   </div></div>
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
 <section class="phan" data-si="10" data-p="3">
-<div class="phead"><span class="pso">Phần 3/5</span> · 📄 Model paragraph · read first · câu 9–12</div>
+<div class="phead"><span class="pso">Phần 3/6</span> · 📄 Model paragraph · read first · câu 9–12</div>
 
 <div class="cham"><div class="kick k-amber"><span class="dot"></span>📖 Model · read, then answer</div>
   <h2>Minh’s paragraph 📖</h2>
-  <div class="spStep"><span class="st on"><b>1</b><i>model</i></span><span class="ar">→</span><span class="st"><b>2</b><i>plan + write</i></span><span class="ar">→</span><span class="st"><b>3</b><i>correct + rewrite</i></span></div><div class="spStepTen">model</div>
+  <div class="spStep"><span class="st on"><b>1</b><i>model</i></span><span class="ar">→</span><span class="st"><b>2</b><i>plan + write</i></span><span class="ar">→</span><span class="st"><b>3</b><i>read aloud</i></span></div><div class="spStepTen">model</div>
   <div class="vi">Đọc mẫu, trả lời câu hỏi.</div>
   <div class="sub"><b>Read the model. Answer the questions.</b></div>
   <div class="sub">Choose cash or phone payments. Explain your choice.</div>
-  <div class="grid twocol">
-    <div class="card"><div class="sub"><b class="spNum">1</b>I prefer phone payments because they are quick and easy.<br><b class="spNum">2</b>One reason is that I always carry my phone, so I can pay without carrying coins.<br><b class="spNum">3</b>For example, I can buy a drink after school with one scan.<br><b class="spNum">4</b>Cash can be useful, but coins are easy to lose.<br><b class="spNum">5</b>That is why I prefer my phone.</div></div>
+  <div class="grid">
+    <div class="card"><div data-nghecau="A2_RW_C1L2_mau_{n}_v4.mp3" class="sub"><span class="rs"><b class="spNum">1</b>I prefer phone payments because they are quick and easy.</span><br><span class="rs"><b class="spNum">2</b>One reason is that I always carry my phone, so I can pay without carrying coins.</span><br><span class="rs"><b class="spNum">3</b>For example, I can buy a drink after school with one scan.</span><br><span class="rs"><b class="spNum">4</b>Cash can be useful, but coins are easy to lose.</span><br><span class="rs"><b class="spNum">5</b>That is why I prefer my phone.</span></div></div>
     <div class="grid">
-    <div class="crow"><span class="qno">9</span>Which sentence gives Minh’s opinion? <span data-qn="203" class="qopt inline" data-q="mf1" data-ok="">1</span><span data-qn="204" class="qopt inline" data-q="mf1">2</span><span data-qn="205" class="qopt inline" data-q="mf1">3</span></div>
-    <div class="crow"><span class="qno">10</span>What reason does sentence 2 give? <span data-qn="207" class="qopt inline" data-q="mf2">a · I can buy a drink after school.</span><span data-qn="206" class="qopt inline" data-q="mf2" data-ok="">b · I always carry my phone.</span><span data-qn="208" class="qopt inline" data-q="mf2">c · Coins are easy to lose.</span></div>
-    <div class="crow"><span class="qno">11</span>Which sentence gives an example? <span data-qn="209" class="qopt inline" data-q="mf3">2</span><span data-qn="210" class="qopt inline" data-q="mf3" data-ok="">3</span><span data-qn="211" class="qopt inline" data-q="mf3">5</span></div>
-    <div class="crow"><span class="qno">12</span>Which word joins the two ideas in sentence 4? <span data-qn="212" class="qopt inline" data-q="mf4">and</span><span data-qn="213" class="qopt inline" data-q="mf4">so</span><span data-qn="214" class="qopt inline" data-q="mf4" data-ok="">but</span></div>
+    <div class="crow" data-qn="203"><span class="qno">9</span>Which sentence gives Minh’s <b>opinion</b>? <span class="qopt inline" data-q="mf1" data-ok="">1</span><span class="qopt inline" data-q="mf1">2</span><span class="qopt inline" data-q="mf1">3</span></div>
+    <div class="crow" data-qn="207"><span class="qno">10</span>What <b>reason</b> does sentence 2 give? <span class="qopt inline" data-q="mf2">a · I can buy a drink after school.</span><span class="qopt inline" data-q="mf2" data-ok="">b · I always carry my phone.</span><span class="qopt inline" data-q="mf2">c · Coins are easy to lose.</span></div>
+    <div class="crow" data-qn="209"><span class="qno">11</span>Which sentence gives an <b>example</b>? <span class="qopt inline" data-q="mf3">2</span><span class="qopt inline" data-q="mf3" data-ok="">3</span><span class="qopt inline" data-q="mf3">5</span></div>
+    <div class="crow" data-qn="212"><span class="qno">12</span>Which word <b>joins the two ideas</b> in sentence 4? <span class="qopt inline" data-q="mf4">and</span><span class="qopt inline" data-q="mf4">so</span><span class="qopt inline" data-q="mf4" data-ok="">but</span></div>
     </div>
   </div></div>
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
 <section class="phan" data-si="17" data-p="4" id="extra">
-<div class="phead"><span class="pso">Phần 4/5 · EXTRA</span> · 📖 Scan and Go · read to write · câu 13–17</div>
-<details class="hoc"><summary>📘 Học trước khi làm · 🗺 Plan + write</summary><div class="kick k-green"><span class="dot"></span>✍ Plan + write · 8 minutes</div>
+<div class="phead"><span class="pso">Phần 4/6 · EXTRA</span> · 🔎 Word Hunt · Round 1 · câu 13–17</div>
+<details class="hoc"><summary>📘 Học trước khi làm · 🗺 Plan + write</summary><div class="kick k-green"><span class="dot"></span>✍ Plan + write · 10 minutes</div>
   <h2>Cash or phone payments? 💵📱</h2>
-  <div class="spStep"><span class="st xong"><b>✓</b><i>model</i></span><span class="ar">→</span><span class="st on"><b>2</b><i>plan + write</i></span><span class="ar">→</span><span class="st"><b>3</b><i>correct + rewrite</i></span></div><div class="spStepTen">plan + write</div>
-  <div class="vi">Chọn MỘT cách trả tiền. Viết câu ý kiến và một câu lý do theo khung.</div>
-  <div class="sub"><b>Write two sentences: your opinion and one reason.</b></div>
-  <div class="grid twocol">
-    <div class="card"><div class="big">Cash 💵</div><div class="sub">I prefer cash.<br>One reason is that <span class="spO"></span>.</div></div>
-    <div class="card"><div class="big">Phone 📱</div><div class="sub">I prefer phone payments.<br>One reason is that <span class="spO"></span>.</div></div>
+  <div class="spStep"><span class="st xong"><b>✓</b><i>model</i></span><span class="ar">→</span><span class="st on"><b>2</b><i>plan + write</i></span><span class="ar">→</span><span class="st"><b>3</b><i>read aloud</i></span></div><div class="spStepTen">plan + write</div>
+  <div class="vi">Chọn MỘT cách trả tiền. Viết ba câu: ý kiến · lý do · ví dụ.</div>
+  <div class="sub"><b>Choose one. Write three sentences — use one idea for each.</b></div>
+  <div class="grid twocol"><div class="card kcCot"><div class="nlab">✍ Your paragraph · 3 sentences</div><div class="sub"><b>1 · Your opinion</b> &nbsp;I prefer <span class="spO"></span>.</div><div class="sub"><b>2 · One reason</b> &nbsp;One reason is that <span class="spO"></span>.</div><div class="sub"><b>3 · An example</b> &nbsp;For example, I can <span class="spO"></span>.</div></div><div class="card"><div class="nlab">💡 Ideas — or use your own</div><div data-kcchon="1" class="sub goiY"><div class="spIdea">💵 <b>Cash</b> <span class="spChips"><span data-kcvao="kcC1a1">cash</span><span data-kcvao="kcC1a2">I can see how much I spend</span><span data-kcvao="kcC1a3">buy snacks at the school gate</span></span></div><div class="spIdea">📱 <b>Phone payments</b> <span class="spChips"><span data-kcvao="kcC1a1">phone payments</span><span data-kcvao="kcC1a2">I do not need to carry coins</span><span data-kcvao="kcC1a3">pay for the bus with one scan</span></span></div><div class="vi">Chưa dùng điện thoại? Viết về tiền mặt, hoặc cách gia đình em trả tiền.</div></div></div></div></details><details class="hoc"><summary>📘 Học trước khi làm · ✍ Read – correct – rewrite</summary><div class="kick k-sky"><span class="dot"></span>🗣 Read aloud · 8 minutes</div>
+  <h2>Read your paragraph aloud 🗣</h2>
+  <div class="spStep"><span class="st xong"><b>✓</b><i>model</i></span><span class="ar">→</span><span class="st xong"><b>✓</b><i>plan + write</i></span><span class="ar">→</span><span class="st on"><b>3</b><i>read aloud</i></span></div><div class="spStepTen">read aloud</div>
+  <div class="vi">Đọc to ba câu em vừa viết · nghe thầy nhận xét.</div>
+  <div class="card"><div class="sub"><b class="spNum">1</b> Read your three sentences aloud.<br><b class="spNum">2</b> Listen to your teacher’s feedback.</div></div><div data-kcdoc="kcC1a1,kcC1a2,kcC1a3"></div></details>
+<div class="cham"><div class="kick k-sky"><span class="dot"></span>🎮 Game cuối buổi · Word Hunt · Round 1</div>
+  <h2>Find it fast 🔎</h2>
+<div class="vi">Mỗi lần một từ — chạm thật nhanh đúng từ ấy trong đoạn văn ⏱.</div>
+  <div class="dictBar"><span class="dictSo">Câu tiếp: 1/5</span><span class="dictDem"></span></div>
+  <div class="dictGhi">📌 Bắt buộc ở nhà (5 từ) — mỗi lần một từ: chạm đúng từ ấy trong đoạn văn. Xong cả 5 thì bấm 📤 Nộp bài.</div>
+  <div class="whCho"></div>
+  <div class="grid">
+    <div class="crow dictRow" data-qn="120" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">13</span></span>Find: <b class="whDich">Generation Zers</b> <input class="gap" data-a="Generation Zers" readonly></div>
+    <div class="crow dictRow" data-qn="121" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">14</span></span>Find: <b class="whDich">communication</b> <input class="gap" data-a="communication" readonly></div>
+    <div class="crow dictRow" data-qn="122" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">15</span></span>Find: <b class="whDich">governments</b> <input class="gap" data-a="governments" readonly></div>
+    <div class="crow dictRow" data-qn="123" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">16</span></span>Find: <b class="whDich">comfortable</b> <input class="gap" data-a="comfortable" readonly></div>
+    <div class="crow dictRow" data-qn="124" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">17</span></span>Find: <b class="whDich">millennials</b> <input class="gap" data-a="millennials" readonly></div>
   </div>
-  <div class="sub goiY">💡 <span class="spChips"><span>I can see how much I spend.</span><span>I do not need the internet.</span><span>I can pay quickly.</span><span>I do not need to carry coins.</span></span></div>
-  <div class="sub"><i>I prefer cash. One reason is that I can see how much I spend.</i></div><div class="sub">⭐ Challenge: after your two sentences, say it in one: <b>I prefer <span class="spO"></span> because <span class="spO"></span>.</b></div>
-  <div class="vi">Chưa dùng điện thoại? Viết về tiền mặt, hoặc cách gia đình em hay trả tiền.</div>
-  <div class="wcount"><span class="n">0</span><span class="tgt">/ 2 sentences</span></div></details><details class="hoc"><summary>📘 Học trước khi làm · ✍ Read – correct – rewrite</summary><div class="kick k-sky"><span class="dot"></span>✍ Read – correct – rewrite · 10 minutes</div>
-  <h2>Make your sentences better ✨</h2>
-  <div class="spStep"><span class="st xong"><b>✓</b><i>model</i></span><span class="ar">→</span><span class="st xong"><b>✓</b><i>plan + write</i></span><span class="ar">→</span><span class="st on"><b>3</b><i>correct + rewrite</i></span></div><div class="spStepTen">correct + rewrite</div>
-  <div class="vi">Đọc nhỏ, tự kiểm · đọc to một câu · sửa một lỗi rồi viết lại · đọc lại câu đã sửa.</div>
-  <div class="spHai2"><div class="card"><div class="sub"><b class="spNum">1</b> Read your sentences quietly. Check them.<br><b class="spNum">2</b> Read one sentence aloud.<br><b class="spNum">3</b> Correct one mistake. Rewrite the sentence.<br><b class="spNum">4</b> Read your new sentence aloud.</div></div><div class="card"><div class="nlab">✅ Checklist</div><div class="sub"><div class="ckR"><span class="spCk"></span><span>I chose cash or phone payments.</span></div><div class="ckR"><span class="spCk"></span><span>I gave a reason.</span></div><div class="ckR"><span class="spCk"></span><span>If I used <b>because / so / but</b>, it fits the meaning.</span></div><div class="ckR"><span class="spCk"></span><span>Capital letters and periods.</span></div></div></div></div></details>
-<div class="cham"><div class="rws-body">
-    <div class="rws-left">
-      <div class="rhead">Scan and Go: The Pros and Cons of Mobile Payments</div>
-      <div class="rtext">
-        <div class="rbanner"></div>
-        <p class="rp" data-p="1"><span class="pn">1</span><span><span class="rs">The next time you’re at a coffee shop, you may be surprised to see someone pay with a smartphone.</span> <span class="rs">More and more stores, banks, and governments are <b class="rw" data-nghia="showing that you are willing to give something to someone">offering</b> these mobile payment apps, which connect to a <b class="rw" data-nghia="a person who uses a product or service">user’s</b> bank account.</span> <span class="rs">On the other end, who is using these apps, why, and what are the risks?</span></span></p>
-        <p class="rp" data-p="2"><span class="pn">2</span><span><span class="rs"><sup>1</sup>Age tells the story of who likes <i>m-wallets</i>, as mobile phone apps are called.</span> <span class="rs"><sup>2</sup>Many millennials and Generation Zers own smartphones.</span> <span class="rs"><sup>3</sup>They have <b class="rw" data-nghia="changed from being a child to being a man or woman">grown up</b> with mobile technology; therefore, they are comfortable with it.</span> <span class="rs"><sup>4</sup>In addition, they enjoy the <b class="rw" data-nghia="things that help you or give you an advantage">benefits</b> these apps offer.</span> <span class="rs"><sup>5</sup>For instance, users of a coffee shop app can <b class="rw" data-nghia="get something because of your actions">earn</b> free food and drinks.</span> <span class="rs"><sup>6</sup>Finally, this generation is used to fast <b class="rw" data-nghia="the sharing of information">communication</b>, so it loves the speed of m-wallets.</span> <span class="rs"><sup>7</sup>Just scan your phone and go.</span></span></p>
-        <p class="rp" data-p="3"><span class="pn">3</span><span><span class="rs"><sup>1</sup>These benefits seem great; however, some people don’t agree.</span> <span class="rs"><sup>2</sup>They like their privacy and really dislike the idea of losing it.</span> <span class="rs"><sup>3</sup>They worry that the store might share their data, or the m-wallet provider could be <b class="rw" data-nghia="accessed secretly without permission">hacked</b>.</span> <span class="rs"><sup>4</sup>Others worry about theft.</span> <span class="rs"><sup>5</sup>People often misplace their phones, so the money could be stolen.</span> <span class="rs"><sup>6</sup>And some hate the idea of a dead <b class="rw" data-nghia="an object that gives electricity to a phone or car">battery</b>.</span> <span class="rs"><sup>7</sup>Money may be in the account, but a dead battery means they can’t get to it.</span> <span class="rs"><sup>8</sup>Mobile payment providers will have to work hard to get these people to change from cash to app.</span></span></p>
-      </div>
-    </div>
-    <div class="rws-right">
-      <div class="rhead">Questions 13–17</div>
-      <div class="rqs">
-      <div class="qgroup">
-        <div class="qhead">Question 13 · Multiple choice</div>
-        <span class="qrule">Choose the correct letter, <b>A</b>, <b>B</b> or <b>C</b></span>
-        <div class="qvi">Click the circle next to your answer. Choose <b>one</b> answer only.</div>
-        <div class="qvi-vi">👉 Bấm vào ô tròn trước câu trả lời. Chỉ chọn <b>một</b> đáp án.</div>
-        <div class="qitem" data-qn="69"><div class="qt"><span class="qno">13</span>What does <b>Paragraph 2</b> mainly explain?</div>
-          <div class="qopt" data-q="d2" data-ok="">A · Why young people like mobile payments</div>
-          <div class="qopt" data-q="d2">B · Why some people worry about mobile payments</div>
-          <div class="qopt" data-q="d2">C · How stores make mobile-payment apps</div>
-        </div>
-      </div>
-      <div class="qgroup">
-        <div class="qhead">Questions 14–17 · Complete the sentences</div>
-        <span class="qrule">Write <b>ONE WORD ONLY</b> from the passage for each answer</span>
-        <div class="qvi">Scan the text for the exact words. Copy them exactly.</div>
-        <div class="qvi-vi">👉 Đọc quét tìm đúng chữ trong bài rồi chép lại nguyên văn.</div>
-        <div class="qitem" data-qn="70"><div class="qline"><span class="qno">14</span>Many young users already own <input class="gap" data-a="smartphones" placeholder="noun">.</div></div>
-        <div class="qitem" data-qn="71"><div class="qline"><span class="qno">15</span>Users can earn free food and <input class="gap" data-a="drinks" placeholder="noun"> with a coffee shop app.</div></div>
-        <div class="qitem" data-qn="72"><div class="qline"><span class="qno">16</span>Young users like fast communication and enjoy the <input class="gap" data-a="speed" placeholder="noun"> of m-wallets.</div></div>
-        <div class="qitem" data-qn="73"><div class="qline"><span class="qno">17</span>People cannot use the money in their account when their phone has a dead <input class="gap" data-a="battery" placeholder="noun">.</div></div>
-      </div>
-      </div>
-    </div>
-  </div></div>
+  <div class="whBao"></div>
+    <div class="whDoan" data-qn="120"><p><span class="wh">The</span> <span class="wh">next</span> <span class="wh">time</span> <span class="wh">you’re</span> <span class="wh">at</span> <span class="wh">a</span> <span class="wh">coffee</span> <span class="wh">shop,</span> <span class="wh">you</span> <span class="wh">may</span> <span class="wh">be</span> <span class="wh">surprised</span> <span class="wh">to</span> <span class="wh">see</span> <span class="wh">someone</span> <span class="wh">pay</span> <span class="wh">with</span> <span class="wh">a</span> <span class="wh">smartphone.</span> <span class="wh">More</span> <span class="wh">and</span> <span class="wh">more</span> <span class="wh">stores,</span> <span class="wh">banks,</span> <span class="wh">and</span> <span class="wh">governments</span> <span class="wh">are</span> <span class="wh">offering</span> <span class="wh">these</span> <span class="wh">mobile</span> <span class="wh">payment</span> <span class="wh">apps,</span> <span class="wh">which</span> <span class="wh">connect</span> <span class="wh">to</span> <span class="wh">a</span> <span class="wh">user’s</span> <span class="wh">bank</span> <span class="wh">account.</span> <span class="wh">On</span> <span class="wh">the</span> <span class="wh">other</span> <span class="wh">end,</span> <span class="wh">who</span> <span class="wh">is</span> <span class="wh">using</span> <span class="wh">these</span> <span class="wh">apps,</span> <span class="wh">why,</span> <span class="wh">and</span> <span class="wh">what</span> <span class="wh">are</span> <span class="wh">the</span> <span class="wh">risks?</span> <span class="wh">1Age</span> <span class="wh">tells</span> <span class="wh">the</span> <span class="wh">story</span> <span class="wh">of</span> <span class="wh">who</span> <span class="wh">likes</span> <span class="wh">m-wallets,</span> <span class="wh">as</span> <span class="wh">mobile</span> <span class="wh">phone</span> <span class="wh">apps</span> <span class="wh">are</span> <span class="wh">called.</span> <span class="wh">2Many</span> <span class="wh">millennials</span> <span class="wh">and</span> <span class="wh">Generation Zers</span> <span class="wh">own</span> <span class="wh">smartphones.</span> <span class="wh">3They</span> <span class="wh">have</span> <span class="wh">grown</span> <span class="wh">up</span> <span class="wh">with</span> <span class="wh">mobile</span> <span class="wh">technology;</span> <span class="wh">therefore,</span> <span class="wh">they</span> <span class="wh">are</span> <span class="wh">comfortable</span> <span class="wh">with</span> <span class="wh">it.</span></p></div>
+    <div class="whDoan" data-qn="121"><p><span class="wh">1Age</span> <span class="wh">tells</span> <span class="wh">the</span> <span class="wh">story</span> <span class="wh">of</span> <span class="wh">who</span> <span class="wh">likes</span> <span class="wh">m-wallets,</span> <span class="wh">as</span> <span class="wh">mobile</span> <span class="wh">phone</span> <span class="wh">apps</span> <span class="wh">are</span> <span class="wh">called.</span> <span class="wh">2Many</span> <span class="wh">millennials</span> <span class="wh">and</span> <span class="wh">Generation</span> <span class="wh">Zers</span> <span class="wh">own</span> <span class="wh">smartphones.</span> <span class="wh">3They</span> <span class="wh">have</span> <span class="wh">grown</span> <span class="wh">up</span> <span class="wh">with</span> <span class="wh">mobile</span> <span class="wh">technology;</span> <span class="wh">therefore,</span> <span class="wh">they</span> <span class="wh">are</span> <span class="wh">comfortable</span> <span class="wh">with</span> <span class="wh">it.</span> <span class="wh">4In</span> <span class="wh">addition,</span> <span class="wh">they</span> <span class="wh">enjoy</span> <span class="wh">the</span> <span class="wh">benefits</span> <span class="wh">these</span> <span class="wh">apps</span> <span class="wh">offer.</span> <span class="wh">5For</span> <span class="wh">instance,</span> <span class="wh">users</span> <span class="wh">of</span> <span class="wh">a</span> <span class="wh">coffee</span> <span class="wh">shop</span> <span class="wh">app</span> <span class="wh">can</span> <span class="wh">earn</span> <span class="wh">free</span> <span class="wh">food</span> <span class="wh">and</span> <span class="wh">drinks.</span> <span class="wh">6Finally,</span> <span class="wh">this</span> <span class="wh">generation</span> <span class="wh">is</span> <span class="wh">used</span> <span class="wh">to</span> <span class="wh">fast</span> <span class="wh">communication,</span> <span class="wh">so</span> <span class="wh">it</span> <span class="wh">loves</span> <span class="wh">the</span> <span class="wh">speed</span> <span class="wh">of</span> <span class="wh">m-wallets.</span> <span class="wh">7Just</span> <span class="wh">scan</span> <span class="wh">your</span> <span class="wh">phone</span> <span class="wh">and</span> <span class="wh">go.</span> <span class="wh">1These</span> <span class="wh">benefits</span> <span class="wh">seem</span> <span class="wh">great;</span> <span class="wh">however,</span> <span class="wh">some</span> <span class="wh">people</span> <span class="wh">don’t</span> <span class="wh">agree.</span></p></div>
+    <div class="whDoan" data-qn="122"><p><span class="wh">The</span> <span class="wh">next</span> <span class="wh">time</span> <span class="wh">you’re</span> <span class="wh">at</span> <span class="wh">a</span> <span class="wh">coffee</span> <span class="wh">shop,</span> <span class="wh">you</span> <span class="wh">may</span> <span class="wh">be</span> <span class="wh">surprised</span> <span class="wh">to</span> <span class="wh">see</span> <span class="wh">someone</span> <span class="wh">pay</span> <span class="wh">with</span> <span class="wh">a</span> <span class="wh">smartphone.</span> <span class="wh">More</span> <span class="wh">and</span> <span class="wh">more</span> <span class="wh">stores,</span> <span class="wh">banks,</span> <span class="wh">and</span> <span class="wh">governments</span> <span class="wh">are</span> <span class="wh">offering</span> <span class="wh">these</span> <span class="wh">mobile</span> <span class="wh">payment</span> <span class="wh">apps,</span> <span class="wh">which</span> <span class="wh">connect</span> <span class="wh">to</span> <span class="wh">a</span> <span class="wh">user’s</span> <span class="wh">bank</span> <span class="wh">account.</span> <span class="wh">On</span> <span class="wh">the</span> <span class="wh">other</span> <span class="wh">end,</span> <span class="wh">who</span> <span class="wh">is</span> <span class="wh">using</span> <span class="wh">these</span> <span class="wh">apps,</span> <span class="wh">why,</span> <span class="wh">and</span> <span class="wh">what</span> <span class="wh">are</span> <span class="wh">the</span> <span class="wh">risks?</span> <span class="wh">1Age</span> <span class="wh">tells</span> <span class="wh">the</span> <span class="wh">story</span> <span class="wh">of</span> <span class="wh">who</span> <span class="wh">likes</span> <span class="wh">m-wallets,</span> <span class="wh">as</span> <span class="wh">mobile</span> <span class="wh">phone</span> <span class="wh">apps</span> <span class="wh">are</span> <span class="wh">called.</span> <span class="wh">2Many</span> <span class="wh">millennials</span> <span class="wh">and</span> <span class="wh">Generation</span> <span class="wh">Zers</span> <span class="wh">own</span> <span class="wh">smartphones.</span> <span class="wh">3They</span> <span class="wh">have</span> <span class="wh">grown</span> <span class="wh">up</span> <span class="wh">with</span> <span class="wh">mobile</span> <span class="wh">technology;</span> <span class="wh">therefore,</span> <span class="wh">they</span> <span class="wh">are</span> <span class="wh">comfortable</span> <span class="wh">with</span> <span class="wh">it.</span> <span class="wh">4In</span> <span class="wh">addition,</span> <span class="wh">they</span> <span class="wh">enjoy</span> <span class="wh">the</span> <span class="wh">benefits</span> <span class="wh">these</span> <span class="wh">apps</span> <span class="wh">offer.</span></p></div>
+    <div class="whDoan" data-qn="123"><p><span class="wh">More</span> <span class="wh">and</span> <span class="wh">more</span> <span class="wh">stores,</span> <span class="wh">banks,</span> <span class="wh">and</span> <span class="wh">governments</span> <span class="wh">are</span> <span class="wh">offering</span> <span class="wh">these</span> <span class="wh">mobile</span> <span class="wh">payment</span> <span class="wh">apps,</span> <span class="wh">which</span> <span class="wh">connect</span> <span class="wh">to</span> <span class="wh">a</span> <span class="wh">user’s</span> <span class="wh">bank</span> <span class="wh">account.</span> <span class="wh">On</span> <span class="wh">the</span> <span class="wh">other</span> <span class="wh">end,</span> <span class="wh">who</span> <span class="wh">is</span> <span class="wh">using</span> <span class="wh">these</span> <span class="wh">apps,</span> <span class="wh">why,</span> <span class="wh">and</span> <span class="wh">what</span> <span class="wh">are</span> <span class="wh">the</span> <span class="wh">risks?</span> <span class="wh">1Age</span> <span class="wh">tells</span> <span class="wh">the</span> <span class="wh">story</span> <span class="wh">of</span> <span class="wh">who</span> <span class="wh">likes</span> <span class="wh">m-wallets,</span> <span class="wh">as</span> <span class="wh">mobile</span> <span class="wh">phone</span> <span class="wh">apps</span> <span class="wh">are</span> <span class="wh">called.</span> <span class="wh">2Many</span> <span class="wh">millennials</span> <span class="wh">and</span> <span class="wh">Generation</span> <span class="wh">Zers</span> <span class="wh">own</span> <span class="wh">smartphones.</span> <span class="wh">3They</span> <span class="wh">have</span> <span class="wh">grown</span> <span class="wh">up</span> <span class="wh">with</span> <span class="wh">mobile</span> <span class="wh">technology;</span> <span class="wh">therefore,</span> <span class="wh">they</span> <span class="wh">are</span> <span class="wh">comfortable</span> <span class="wh">with</span> <span class="wh">it.</span> <span class="wh">4In</span> <span class="wh">addition,</span> <span class="wh">they</span> <span class="wh">enjoy</span> <span class="wh">the</span> <span class="wh">benefits</span> <span class="wh">these</span> <span class="wh">apps</span> <span class="wh">offer.</span> <span class="wh">5For</span> <span class="wh">instance,</span> <span class="wh">users</span> <span class="wh">of</span> <span class="wh">a</span> <span class="wh">coffee</span> <span class="wh">shop</span> <span class="wh">app</span> <span class="wh">can</span> <span class="wh">earn</span> <span class="wh">free</span> <span class="wh">food</span> <span class="wh">and</span> <span class="wh">drinks.</span></p></div>
+    <div class="whDoan" data-qn="124"><p><span class="wh">On</span> <span class="wh">the</span> <span class="wh">other</span> <span class="wh">end,</span> <span class="wh">who</span> <span class="wh">is</span> <span class="wh">using</span> <span class="wh">these</span> <span class="wh">apps,</span> <span class="wh">why,</span> <span class="wh">and</span> <span class="wh">what</span> <span class="wh">are</span> <span class="wh">the</span> <span class="wh">risks?</span> <span class="wh">1Age</span> <span class="wh">tells</span> <span class="wh">the</span> <span class="wh">story</span> <span class="wh">of</span> <span class="wh">who</span> <span class="wh">likes</span> <span class="wh">m-wallets,</span> <span class="wh">as</span> <span class="wh">mobile</span> <span class="wh">phone</span> <span class="wh">apps</span> <span class="wh">are</span> <span class="wh">called.</span> <span class="wh">2Many</span> <span class="wh">millennials</span> <span class="wh">and</span> <span class="wh">Generation</span> <span class="wh">Zers</span> <span class="wh">own</span> <span class="wh">smartphones.</span> <span class="wh">3They</span> <span class="wh">have</span> <span class="wh">grown</span> <span class="wh">up</span> <span class="wh">with</span> <span class="wh">mobile</span> <span class="wh">technology;</span> <span class="wh">therefore,</span> <span class="wh">they</span> <span class="wh">are</span> <span class="wh">comfortable</span> <span class="wh">with</span> <span class="wh">it.</span> <span class="wh">4In</span> <span class="wh">addition,</span> <span class="wh">they</span> <span class="wh">enjoy</span> <span class="wh">the</span> <span class="wh">benefits</span> <span class="wh">these</span> <span class="wh">apps</span> <span class="wh">offer.</span> <span class="wh">5For</span> <span class="wh">instance,</span> <span class="wh">users</span> <span class="wh">of</span> <span class="wh">a</span> <span class="wh">coffee</span> <span class="wh">shop</span> <span class="wh">app</span> <span class="wh">can</span> <span class="wh">earn</span> <span class="wh">free</span> <span class="wh">food</span> <span class="wh">and</span> <span class="wh">drinks.</span> <span class="wh">6Finally,</span> <span class="wh">this</span> <span class="wh">generation</span> <span class="wh">is</span> <span class="wh">used</span> <span class="wh">to</span> <span class="wh">fast</span> <span class="wh">communication,</span> <span class="wh">so</span> <span class="wh">it</span> <span class="wh">loves</span> <span class="wh">the</span> <span class="wh">speed</span> <span class="wh">of</span> <span class="wh">m-wallets.</span></p></div></div>
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
 <section class="phan" data-si="18" data-p="5">
-<div class="phead"><span class="pso">Phần 5/5 · EXTRA</span> · Grammar C · Punctuation hunt · câu 18–20</div>
+<div class="phead"><span class="pso">Phần 5/6 · EXTRA</span> · Grammar C · Punctuation hunt · câu 18–20</div>
 
 <div class="cham"><div class="kick k-amber"><span class="dot"></span>Game 2 · 🕵️ fix the punctuation</div>
   <h2>Check the punctuation 😅</h2>
 <div class="vi">Chọn dấu câu đúng cho mỗi câu.</div>
+  <div class="sub">💡 <b>and / but / so</b>: comma before · <b>however / therefore</b>: <b>;</b> before, comma after</div>
   <div class="sub">Choose the correct punctuation in each sentence.</div>
   <div class="grid">
-    <div class="crow"><span class="qno">18</span>Cash is easy to lose<span data-qn="58" class="qopt inline dc" data-q="f1" data-ok="">, but</span><span data-qn="59" class="qopt inline" data-q="f1">but,</span><span data-qn="190" class="qopt inline dc" data-q="f1">, but,</span> I still like using it.</div>
-    <div class="crow"><span class="qno">19</span>I really don’t like credit cards<span data-qn="60" class="qopt inline dc" data-q="f2" data-ok="">; however,</span><span data-qn="61" class="qopt inline dc" data-q="f2">, however</span> my sister loves them.</div>
-    <div class="crow"><span class="qno">20</span>She spent more than she had<span data-qn="62" class="qopt inline" data-q="f3">therefore</span><span data-qn="63" class="qopt inline dc" data-q="f3" data-ok="">; therefore,</span> she is in debt now.</div>
+    <div class="crow" data-qn="58"><span class="qno">18</span>Cash is easy to lose<span class="qopt inline dc" data-q="f1" data-ok="">, but</span><span class="qopt inline" data-q="f1">but,</span><span class="qopt inline dc" data-q="f1">, but,</span> I still like using it.</div>
+    <div class="crow" data-qn="60"><span class="qno">19</span>I really don’t like credit cards<span class="qopt inline dc" data-q="f2" data-ok="">; however,</span><span class="qopt inline dc" data-q="f2">, however</span> my sister loves them.</div>
+    <div class="crow" data-qn="62"><span class="qno">20</span>She spent more than she had<span class="qopt inline" data-q="f3">therefore</span><span class="qopt inline dc" data-q="f3" data-ok="">; therefore,</span> she is in debt now.</div>
   </div></div>
+<div class="ket"></div>
+<div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
+</section>
+<section class="phan" data-si="19" data-p="6">
+<div class="phead"><span class="pso">Phần 6/6 · EXTRA</span> · 🔎 Word Hunt · Round 2 · câu 21–25</div>
+
+<div class="cham"><div class="kick k-sky"><span class="dot"></span>🎮 Word Hunt · Round 2 · ở nhà</div>
+  <h2>Find it fast 🔎</h2>
+<div class="vi">Đọc nghĩa tiếng Anh — chạm thật nhanh từ đúng trong đoạn văn ⏱.</div>
+  <div class="dictBar"><span class="dictSo">Câu tiếp: 1/5</span><span class="dictDem"></span></div>
+  <div class="dictGhi">⭐ Tự chọn ở nhà (5 từ) — mỗi lần một nghĩa: chạm từ có nghĩa ấy trong đoạn văn. Xong cả 5 thì bấm 📤 Nộp bài. Chạm ĐÚNG DẠNG từ trong đoạn (có thể có -s, -ed…). Tap the word exactly as it appears in the passage.</div>
+  <div class="whCho"></div>
+  <div class="grid">
+    <div class="crow dictRow" data-qn="125" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">21</span></span>Find the word that means: <i class="whDich">to no longer have something</i> <input class="gap" data-a="losing" readonly></div>
+    <div class="crow dictRow" data-qn="126" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">22</span></span>Find the word that means: <i class="whDich">the place at a bank where your money is kept</i> <input class="gap" data-a="account" readonly></div>
+    <div class="crow dictRow" data-qn="127" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">23</span></span>Find the word that means: <i class="whDich">programs on a mobile device that each do one special job</i> <input class="gap" data-a="apps" readonly></div>
+    <div class="crow dictRow" data-qn="128" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">24</span></span>Find the word that means: <i class="whDich">the act of paying for something</i> <input class="gap" data-a="payment" readonly></div>
+    <div class="crow dictRow" data-qn="129" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">25</span></span>Find the word that means: <i class="whDich">many times</i> <input class="gap" data-a="often" readonly></div>
+  </div>
+  <div class="whBao"></div>
+    <div class="whDoan" data-qn="125"><p><span class="wh">5For</span> <span class="wh">instance,</span> <span class="wh">users</span> <span class="wh">of</span> <span class="wh">a</span> <span class="wh">coffee</span> <span class="wh">shop</span> <span class="wh">app</span> <span class="wh">can</span> <span class="wh">earn</span> <span class="wh">free</span> <span class="wh">food</span> <span class="wh">and</span> <span class="wh">drinks.</span> <span class="wh">6Finally,</span> <span class="wh">this</span> <span class="wh">generation</span> <span class="wh">is</span> <span class="wh">used</span> <span class="wh">to</span> <span class="wh">fast</span> <span class="wh">communication,</span> <span class="wh">so</span> <span class="wh">it</span> <span class="wh">loves</span> <span class="wh">the</span> <span class="wh">speed</span> <span class="wh">of</span> <span class="wh">m-wallets.</span> <span class="wh">7Just</span> <span class="wh">scan</span> <span class="wh">your</span> <span class="wh">phone</span> <span class="wh">and</span> <span class="wh">go.</span> <span class="wh">1These</span> <span class="wh">benefits</span> <span class="wh">seem</span> <span class="wh">great;</span> <span class="wh">however,</span> <span class="wh">some</span> <span class="wh">people</span> <span class="wh">don’t</span> <span class="wh">agree.</span> <span class="wh">2They</span> <span class="wh">like</span> <span class="wh">their</span> <span class="wh">privacy</span> <span class="wh">and</span> <span class="wh">really</span> <span class="wh">dislike</span> <span class="wh">the</span> <span class="wh">idea</span> <span class="wh">of</span> <span class="wh">losing</span> <span class="wh">it.</span> <span class="wh">3They</span> <span class="wh">worry</span> <span class="wh">that</span> <span class="wh">the</span> <span class="wh">store</span> <span class="wh">might</span> <span class="wh">share</span> <span class="wh">their</span> <span class="wh">data,</span> <span class="wh">or</span> <span class="wh">the</span> <span class="wh">m-wallet</span> <span class="wh">provider</span> <span class="wh">could</span> <span class="wh">be</span> <span class="wh">hacked.</span> <span class="wh">4Others</span> <span class="wh">worry</span> <span class="wh">about</span> <span class="wh">theft.</span> <span class="wh">5People</span> <span class="wh">often</span> <span class="wh">misplace</span> <span class="wh">their</span> <span class="wh">phones,</span> <span class="wh">so</span> <span class="wh">the</span> <span class="wh">money</span> <span class="wh">could</span> <span class="wh">be</span> <span class="wh">stolen.</span></p></div>
+    <div class="whDoan" data-qn="126"><p><span class="wh">The</span> <span class="wh">next</span> <span class="wh">time</span> <span class="wh">you’re</span> <span class="wh">at</span> <span class="wh">a</span> <span class="wh">coffee</span> <span class="wh">shop,</span> <span class="wh">you</span> <span class="wh">may</span> <span class="wh">be</span> <span class="wh">surprised</span> <span class="wh">to</span> <span class="wh">see</span> <span class="wh">someone</span> <span class="wh">pay</span> <span class="wh">with</span> <span class="wh">a</span> <span class="wh">smartphone.</span> <span class="wh">More</span> <span class="wh">and</span> <span class="wh">more</span> <span class="wh">stores,</span> <span class="wh">banks,</span> <span class="wh">and</span> <span class="wh">governments</span> <span class="wh">are</span> <span class="wh">offering</span> <span class="wh">these</span> <span class="wh">mobile</span> <span class="wh">payment</span> <span class="wh">apps,</span> <span class="wh">which</span> <span class="wh">connect</span> <span class="wh">to</span> <span class="wh">a</span> <span class="wh">user’s</span> <span class="wh">bank</span> <span class="wh">account.</span> <span class="wh">On</span> <span class="wh">the</span> <span class="wh">other</span> <span class="wh">end,</span> <span class="wh">who</span> <span class="wh">is</span> <span class="wh">using</span> <span class="wh">these</span> <span class="wh">apps,</span> <span class="wh">why,</span> <span class="wh">and</span> <span class="wh">what</span> <span class="wh">are</span> <span class="wh">the</span> <span class="wh">risks?</span> <span class="wh">1Age</span> <span class="wh">tells</span> <span class="wh">the</span> <span class="wh">story</span> <span class="wh">of</span> <span class="wh">who</span> <span class="wh">likes</span> <span class="wh">m-wallets,</span> <span class="wh">as</span> <span class="wh">mobile</span> <span class="wh">phone</span> <span class="wh">apps</span> <span class="wh">are</span> <span class="wh">called.</span> <span class="wh">2Many</span> <span class="wh">millennials</span> <span class="wh">and</span> <span class="wh">Generation</span> <span class="wh">Zers</span> <span class="wh">own</span> <span class="wh">smartphones.</span> <span class="wh">3They</span> <span class="wh">have</span> <span class="wh">grown</span> <span class="wh">up</span> <span class="wh">with</span> <span class="wh">mobile</span> <span class="wh">technology;</span> <span class="wh">therefore,</span> <span class="wh">they</span> <span class="wh">are</span> <span class="wh">comfortable</span> <span class="wh">with</span> <span class="wh">it.</span></p></div>
+    <div class="whDoan" data-qn="127"><p><span class="wh">2Many</span> <span class="wh">millennials</span> <span class="wh">and</span> <span class="wh">Generation</span> <span class="wh">Zers</span> <span class="wh">own</span> <span class="wh">smartphones.</span> <span class="wh">3They</span> <span class="wh">have</span> <span class="wh">grown</span> <span class="wh">up</span> <span class="wh">with</span> <span class="wh">mobile</span> <span class="wh">technology;</span> <span class="wh">therefore,</span> <span class="wh">they</span> <span class="wh">are</span> <span class="wh">comfortable</span> <span class="wh">with</span> <span class="wh">it.</span> <span class="wh">4In</span> <span class="wh">addition,</span> <span class="wh">they</span> <span class="wh">enjoy</span> <span class="wh">the</span> <span class="wh">benefits</span> <span class="wh">these</span> <span class="wh">apps</span> <span class="wh">offer.</span> <span class="wh">5For</span> <span class="wh">instance,</span> <span class="wh">users</span> <span class="wh">of</span> <span class="wh">a</span> <span class="wh">coffee</span> <span class="wh">shop</span> <span class="wh">app</span> <span class="wh">can</span> <span class="wh">earn</span> <span class="wh">free</span> <span class="wh">food</span> <span class="wh">and</span> <span class="wh">drinks.</span> <span class="wh">6Finally,</span> <span class="wh">this</span> <span class="wh">generation</span> <span class="wh">is</span> <span class="wh">used</span> <span class="wh">to</span> <span class="wh">fast</span> <span class="wh">communication,</span> <span class="wh">so</span> <span class="wh">it</span> <span class="wh">loves</span> <span class="wh">the</span> <span class="wh">speed</span> <span class="wh">of</span> <span class="wh">m-wallets.</span></p></div>
+    <div class="whDoan" data-qn="128"><p><span class="wh">4Others</span> <span class="wh">worry</span> <span class="wh">about</span> <span class="wh">theft.</span> <span class="wh">5People</span> <span class="wh">often</span> <span class="wh">misplace</span> <span class="wh">their</span> <span class="wh">phones,</span> <span class="wh">so</span> <span class="wh">the</span> <span class="wh">money</span> <span class="wh">could</span> <span class="wh">be</span> <span class="wh">stolen.</span> <span class="wh">6And</span> <span class="wh">some</span> <span class="wh">hate</span> <span class="wh">the</span> <span class="wh">idea</span> <span class="wh">of</span> <span class="wh">a</span> <span class="wh">dead</span> <span class="wh">battery.</span> <span class="wh">7Money</span> <span class="wh">may</span> <span class="wh">be</span> <span class="wh">in</span> <span class="wh">the</span> <span class="wh">account,</span> <span class="wh">but</span> <span class="wh">a</span> <span class="wh">dead</span> <span class="wh">battery</span> <span class="wh">means</span> <span class="wh">they</span> <span class="wh">can’t</span> <span class="wh">get</span> <span class="wh">to</span> <span class="wh">it.</span> <span class="wh">8Mobile</span> <span class="wh">payment</span> <span class="wh">providers</span> <span class="wh">will</span> <span class="wh">have</span> <span class="wh">to</span> <span class="wh">work</span> <span class="wh">hard</span> <span class="wh">to</span> <span class="wh">get</span> <span class="wh">these</span> <span class="wh">people</span> <span class="wh">to</span> <span class="wh">change</span> <span class="wh">from</span> <span class="wh">cash</span> <span class="wh">to</span> <span class="wh">app.</span></p></div>
+    <div class="whDoan" data-qn="129"><p><span class="wh">2They</span> <span class="wh">like</span> <span class="wh">their</span> <span class="wh">privacy</span> <span class="wh">and</span> <span class="wh">really</span> <span class="wh">dislike</span> <span class="wh">the</span> <span class="wh">idea</span> <span class="wh">of</span> <span class="wh">losing</span> <span class="wh">it.</span> <span class="wh">3They</span> <span class="wh">worry</span> <span class="wh">that</span> <span class="wh">the</span> <span class="wh">store</span> <span class="wh">might</span> <span class="wh">share</span> <span class="wh">their</span> <span class="wh">data,</span> <span class="wh">or</span> <span class="wh">the</span> <span class="wh">m-wallet</span> <span class="wh">provider</span> <span class="wh">could</span> <span class="wh">be</span> <span class="wh">hacked.</span> <span class="wh">4Others</span> <span class="wh">worry</span> <span class="wh">about</span> <span class="wh">theft.</span> <span class="wh">5People</span> <span class="wh">often</span> <span class="wh">misplace</span> <span class="wh">their</span> <span class="wh">phones,</span> <span class="wh">so</span> <span class="wh">the</span> <span class="wh">money</span> <span class="wh">could</span> <span class="wh">be</span> <span class="wh">stolen.</span> <span class="wh">6And</span> <span class="wh">some</span> <span class="wh">hate</span> <span class="wh">the</span> <span class="wh">idea</span> <span class="wh">of</span> <span class="wh">a</span> <span class="wh">dead</span> <span class="wh">battery.</span> <span class="wh">7Money</span> <span class="wh">may</span> <span class="wh">be</span> <span class="wh">in</span> <span class="wh">the</span> <span class="wh">account,</span> <span class="wh">but</span> <span class="wh">a</span> <span class="wh">dead</span> <span class="wh">battery</span> <span class="wh">means</span> <span class="wh">they</span> <span class="wh">can’t</span> <span class="wh">get</span> <span class="wh">to</span> <span class="wh">it.</span> <span class="wh">8Mobile</span> <span class="wh">payment</span> <span class="wh">providers</span> <span class="wh">will</span> <span class="wh">have</span> <span class="wh">to</span> <span class="wh">work</span> <span class="wh">hard</span> <span class="wh">to</span> <span class="wh">get</span> <span class="wh">these</span> <span class="wh">people</span> <span class="wh">to</span> <span class="wh">change</span> <span class="wh">from</span> <span class="wh">cash</span> <span class="wh">to</span> <span class="wh">app.</span></p></div></div>
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
@@ -210,7 +356,7 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
   <div class="btvnDs"><div class="btvnTieu">✍ Bài viết (bắt buộc) · First draft: about 20 minutes. Rewrite after feedback.</div><div class="btvnNut">Đoạn 5–6 câu (50–60 từ): Choose cash or phone payments. Explain your choice.<br>I prefer ___. · One reason is that ___. · For example, ___. · ___, but ___. · That is why I prefer ___.</div><div class="btvnTieu">📚 Bắt buộc · Required</div><div class="btvnDong">🔁 Làm lại các câu em làm sai</div><div class="btvnDong">⭐ Làm phần Extra</div><div class="btvnDong">✍️ Viết bài về nhà rồi bấm nộp</div><div class="btvnDong">🎯 Bài riêng của em: 5 câu</div><div class="btvnTieu">Tự chọn · Optional</div><div class="btvnDong">📒 Ghi vào vở: từ vựng + ngữ pháp (chép tay)</div><div class="btvnDong">🃏 Học từ vựng bài mới</div></div>
   <div class="grid btvnViet"><div class="card">
       <div class="big">✍️ Bài viết về nhà · bắt buộc ⭐</div>
-      <div class="sub">✍️ Write <b>5–6 sentences (50–60 words)</b>. <b>Choose cash or phone payments. Explain your choice.</b> Give your opinion, one reason, one example and an ending.</div><div class="vi">✍️ Khung: I prefer ___. · One reason is that ___. · For example, ___. · ___, but ___. · That is why I prefer ___. Chưa dùng điện thoại thì viết về tiền mặt hoặc cách gia đình em trả tiền. Không bắt dùng đủ bốn từ nối. ⭐ Thử thách: dòng 1 viết I prefer ___ because ___. Nộp → đọc phản hồi (one main mistake + one thing to make clearer: 1 lỗi ưu tiên + 1 chỗ cần làm rõ) → viết lại một lần.</div><details><summary>📄 Đoạn mẫu</summary><div>I prefer phone payments because they are quick and easy. One reason is that I always carry my phone, so I can pay without carrying coins. For example, I can buy a drink after school with one scan. Cash can be useful, but coins are easy to lose. That is why I prefer my phone.<br><i>1: opinion + because · 2: one reason · 3: an example · 4: the other side with but · 5: ending.<br>Câu 1: ý kiến · câu 2: lý do · câu 3: ví dụ · câu 4: ý trái lại · câu 5: kết.</i></div></details><div class="sub dvCheck">✅ <b>Before you submit:</b> I answered the question · a reason and an example · because / so / but fit the meaning · capital letters and full stops.</div>
+      <div class="sub">✍️ Write <b>5–6 sentences (50–60 words)</b>. <b>Choose cash or phone payments. Explain your choice.</b> Give your opinion, one reason, one example, the other side with <i>but</i>, and an ending.</div><div class="vi">✍️ Khung: I prefer ___. · One reason is that ___. · For example, ___. · ___, but ___. · That is why I prefer ___. Chưa dùng điện thoại thì viết về tiền mặt hoặc cách gia đình em trả tiền. Không bắt dùng đủ bốn từ nối. ⭐ Thử thách: dòng 1 viết I prefer ___ because ___. Nộp → đọc phản hồi (one main mistake + one thing to make clearer: 1 lỗi ưu tiên + 1 chỗ cần làm rõ) → viết lại một lần.</div><details><summary>📄 Đoạn mẫu</summary><div>I prefer phone payments because they are quick and easy. One reason is that I always carry my phone, so I can pay without carrying coins. For example, I can buy a drink after school with one scan. Cash can be useful, but coins are easy to lose. That is why I prefer my phone.<br><i>1: opinion + because · 2: one reason · 3: an example · 4: the other side with but · 5: ending.<br>Câu 1: ý kiến · câu 2: lý do · câu 3: ví dụ · câu 4: ý trái lại · câu 5: kết.</i></div></details><div class="sub dvCheck">✅ <b>Before you submit:</b> I answered the question · a reason and an example · because / so / but fit the meaning · capital letters and full stops.</div>
     </div></div>
   <div class="sub">👋 Hẹn gặp em ở <span class="glow">Bài 3 — Your Phone Is Your Wallet</span>! ✍️</div>
 <div class="vnNha"><div class="big">Viết đoạn văn của em ở đây rồi bấm nộp</div><textarea id="vnDoan" placeholder="I like paying with … because …"></textarea>

@@ -1,5 +1,150 @@
 <!DOCTYPE html>
 <html lang="en"><head><script>/* ==VA-DUPHONGGH-05-12== ban du phong GitHub: tieng -> kho tieng-1/tieng-2 */(function(){var T1="https://xuancongspk4d-cmd.github.io/tieng-1/",T2="https://xuancongspk4d-cmd.github.io/tieng-2/";function map(u){try{if(!u||typeof u!=="string")return u;var x=new URL(u,location.href),k=null;if(x.hostname==="audio.thaycong.com")k=x.pathname.slice(1);else if(x.origin===location.origin&&/^\/audio\//i.test(x.pathname))k=x.pathname.slice(7);if(k===null)return u;var d=decodeURIComponent(k);if(/^(USA1|USA2|USOC|assess)/i.test(d.split("/").pop()))return u;if(d.indexOf("/")<0)return T1+k+x.search;if(d.indexOf("luyen-noi/")===0)return "https://audio.thaycong.com/"+k;return T2+k+x.search;}catch(e){return u;}}window.__duPhongTieng=map;function boc(P){var d=Object.getOwnPropertyDescriptor(P,"src");if(d&&d.set)Object.defineProperty(P,"src",{get:d.get,set:function(v){d.set.call(this,map(v));},configurable:true});}boc(HTMLMediaElement.prototype);boc(HTMLSourceElement.prototype);var sa=Element.prototype.setAttribute;Element.prototype.setAttribute=function(n,v){if((this instanceof HTMLMediaElement||this instanceof HTMLSourceElement)&&String(n).toLowerCase()==="src")v=map(v);return sa.call(this,n,v);};var A=window.Audio;if(A){var N=function(s){return arguments.length?new A(map(s)):new A();};N.prototype=A.prototype;window.Audio=N;}var f=window.fetch;if(f)window.fetch=function(i,o){try{if(typeof i==="string")i=map(i);else if(i instanceof URL)i=map(String(i));else if(typeof Request!=="undefined"&&i instanceof Request){var m=map(i.url);if(m!==i.url)i=new Request(m,i);}}catch(_){}return f.call(this,i,o);};var xo=XMLHttpRequest.prototype.open;XMLHttpRequest.prototype.open=function(m,u){arguments[1]=map(u);return xo.apply(this,arguments);};function quet(){try{var e=document.querySelectorAll("audio[src],source[src],video[src]");for(var i=0;i<e.length;i++){var s=e[i].getAttribute("src"),m=map(s);if(m!==s)sa.call(e[i],"src",m);}}catch(_){}}var n=0,t=setInterval(function(){quet();if(++n>40)clearInterval(t);},500);document.addEventListener("DOMContentLoaded",quet);})();</script><meta name="robots" content="noindex,nofollow"><meta charset="utf-8"><!--VA-LAMNHE-25-09 · trang làm bài nhẹ — SINH TỪ trang học bằng sinh_lam_nhe.py, đừng sửa tay-->
+<script id="VA-HANGCHONOP-09-12">
+/* ==VA-HANGCHONOP-09-12== · HÀNG CHỜ NỘP BÀI KHI SUPABASE / MẠNG HỎNG (thầy 09/12: «làm thêm lớp đó cho khi supabase hỏng»).
+   Bọc window.fetch, CHỈ nhìn POST tới /rest/v1/submissions (bài làm). Gửi hỏng vì MẠNG (fetch ném lỗi) hoặc MÁY CHỦ 5xx / 408 / 429
+   → cất nguyên yêu cầu vào localStorage['hangChoNop'] + báo em «bài đã giữ trên máy, sẽ tự gửi lại».
+   KHÔNG đổi kết quả trả về: mã nộp vẫn nhận đúng lỗi như cũ (vẫn hiện nút nộp lại, sổ lỗi VA-SOLOI vẫn ghi).
+   Tự gửi lại: 4 giây sau khi mở trang · khi có mạng lại (online) · khi quay lại tab · mỗi 60 giây khi còn bài chờ.
+   2xx → xoá khỏi hàng · 4xx (409 trùng, 400 hồ sơ không còn…) → bỏ (gửi lại cũng vô ích) · mạng/5xx → giữ, thử sau. Quá 7 ngày → bỏ.
+   Chống trùng: cùng nội dung (body) chỉ giữ một bản; em bấm nộp lại mà lần ấy vào được → xoá bản đang chờ trùng nội dung.
+   Không giữ: BOARD-… (tín hiệu trên lớp), GAME-…, phiếu bình chọn (poll) — gửi muộn vô nghĩa.
+   Chèn ở VÙNG NGOÀI gói, ngay sau <head>, TRƯỚC mọi lớp bọc fetch khác → thấy body cuối cùng; gửi lại bằng fetch gốc. Nguồn: va_hangchonop.py */
+(function () {
+  var W = window;
+  if (W.__hangChoNop) return; W.__hangChoNop = 1;
+  var goc = W.fetch;
+  if (typeof goc !== 'function') return;
+  var KHOA = 'hangChoNop', TOI_DA = 40, HAN = 7 * 864e5, CO_BAN = 300000;
+  function doc() {
+    try { var a = JSON.parse(W.localStorage.getItem(KHOA) || '[]'); return Array.isArray(a) ? a : []; } catch (_) { return []; }
+  }
+  function luu(a) {
+    try {
+      if (!a.length) W.localStorage.removeItem(KHOA);
+      else W.localStorage.setItem(KHOA, JSON.stringify(a));
+      return true;
+    } catch (_) { return false; }
+  }
+  function laNop(u, o) {
+    try {
+      if (typeof u !== 'string' || !o || typeof o.body !== 'string') return false;
+      if (String(o.method || '').toUpperCase() !== 'POST') return false;
+      return /\/rest\/v1\/submissions(\?|$)/.test(u);
+    } catch (_) { return false; }
+  }
+  function nenGiu(body) {
+    try {
+      var g = JSON.parse(body); if (!g || typeof g !== 'object' || Array.isArray(g)) return false;
+      var ls = String(g.lesson || '');
+      if (/^(BOARD|GAME)-/.test(ls)) return false;
+      var it = g.items;
+      if (Array.isArray(it) && it[0] && (it[0].q === 'poll' || it[0].q === 'here')) return false;
+      return true;
+    } catch (_) { return false; }
+  }
+  function layDau(o) {
+    var h = {}, src = o.headers;
+    try {
+      if (src && typeof src.forEach === 'function' && !Array.isArray(src)) src.forEach(function (v, k) { h[k] = v; });
+      else if (Array.isArray(src)) src.forEach(function (p) { h[p[0]] = p[1]; });
+      else if (src) for (var k in src) if (Object.prototype.hasOwnProperty.call(src, k)) h[k] = src[k];
+    } catch (_) {}
+    return h;
+  }
+  function loiTam(st) { return st >= 500 || st === 408 || st === 429; }
+  var hop = null, hen = 0;
+  function bao(chu, mau) {
+    try {
+      var D = W.document; if (!D || !D.body) return;
+      if (!hop) {
+        hop = D.createElement('div'); hop.id = 'hangChoNopBao';
+        hop.style.cssText = 'position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:2147482000;max-width:92vw;'
+          + 'box-sizing:border-box;padding:12px 16px;border-radius:12px;font:600 15px/1.4 system-ui,sans-serif;'
+          + 'box-shadow:0 6px 24px rgba(0,0,0,.35);text-align:center;';
+        D.body.appendChild(hop);
+      }
+      hop.style.background = mau || '#7a4b00'; hop.style.color = '#fff'; hop.textContent = chu; hop.style.display = 'block';
+      clearTimeout(hen); hen = setTimeout(function () { if (hop) hop.style.display = 'none'; }, 9000);
+    } catch (_) {}
+  }
+  function giu(u, o) {
+    var a = doc(), b = o.body;
+    if (b.length > CO_BAN) return false;
+    for (var i = 0; i < a.length; i++) if (a[i].b === b) return true;
+    a.push({ luc: Date.now(), u: u, h: layDau(o), b: b, n: 0 });
+    while (a.length > TOI_DA) a.shift();
+    return luu(a);
+  }
+  function boTrung(b) {
+    var a = doc(), c = a.filter(function (x) { return x.b !== b; });
+    if (c.length !== a.length) luu(c);
+  }
+  var dangGui = false;
+  function guiLai() {
+    if (dangGui) return;
+    var a = doc(); if (!a.length) return;
+    var bay = Date.now();
+    a = a.filter(function (x) { return x && x.u && typeof x.b === 'string' && bay - (x.luc || 0) < HAN; });
+    luu(a);
+    var x = null;
+    for (var i = 0; i < a.length; i++) if (!a[i].dang || bay - a[i].dang > 30000) { x = a[i]; break; }
+    if (!x) return;
+    x.dang = bay; luu(a);
+    dangGui = true;
+    var xong = function (bo) {
+      dangGui = false;
+      var c = doc(), con = [];
+      for (var j = 0; j < c.length; j++) {
+        if (c[j].b === x.b) { if (!bo) { c[j].dang = 0; c[j].n = (c[j].n || 0) + 1; con.push(c[j]); } }
+        else con.push(c[j]);
+      }
+      luu(con);
+      if (bo === 'ok') {
+        if (!con.length) bao('✅ Đã gửi xong bài đang chờ lên máy chủ.', '#1f6b3a');
+        setTimeout(guiLai, 300);
+      }
+    };
+    try {
+      goc.call(W, x.u, { method: 'POST', headers: x.h, body: x.b }).then(function (r) {
+        var st = (r && r.status) || 0;
+        if (r && r.ok) xong('ok');
+        else if (st && !loiTam(st)) xong('bo');
+        else xong(false);
+      }, function () { xong(false); });
+    } catch (_) { xong(false); }
+  }
+  W.fetch = function (u, o) {
+    var nop = laNop(u, o);
+    var p = goc.apply(this, arguments);
+    if (!nop) return p;
+    var b = o.body;
+    return p.then(function (r) {
+      try {
+        if (r && r.ok) boTrung(b);
+        else if (r && loiTam(r.status) && nenGiu(b) && giu(u, o))
+          bao('📶 Máy chủ đang trục trặc — bài của em đã được GIỮ TRÊN MÁY và sẽ tự gửi lại. Đừng xoá dữ liệu trình duyệt nhé.');
+      } catch (_) {}
+      return r;
+    }, function (e) {
+      try {
+        if (nenGiu(b) && giu(u, o))
+          bao('📶 Mạng đang trục trặc — bài của em đã được GIỮ TRÊN MÁY và sẽ tự gửi lại khi có mạng.');
+      } catch (_) {}
+      throw e;
+    });
+  };
+  W.fetch.__daBocHangCho = 1;
+  W.__hangChoNopXem = function () { return doc(); };
+  W.__hangChoNopGui = guiLai;
+  try {
+    setTimeout(guiLai, 4000);
+    setInterval(function () { if (doc().length) guiLai(); }, 60000);
+    W.addEventListener('online', function () { setTimeout(guiLai, 1500); });
+    W.document.addEventListener('visibilitychange', function () { if (!W.document.hidden) setTimeout(guiLai, 1000); });
+  } catch (_) {}
+})();
+</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>B1-FINAL · Final Review · làm bài</title>
 <style>
@@ -105,27 +250,27 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
           <div class="qhead">Questions 1–5 · Multiple choice</div>
           <span class="qrule">Choose the correct letter, <b>A</b>, <b>B</b> or <b>C</b>.</span>
           <div class="qvi-vi">👉 Nghe rồi chọn A, B hoặc C.</div>
-          <div class="qitem" data-qn="1" id="rq1" data-loi="1" data-loi-tay="1" data-cum-t="0.00-20.00" data-cum="1:Today I'd like to tell you about a new project for our school: the Big School Bird Count. I'll explain what it is, how it works, and why your help really matters."><div class="qt"><span class="qno">1</span>What is the main purpose of Ms Hòa's talk?</div>
+          <div class="qitem" data-qn="1" id="rq1" data-loi="1" data-loi-tay="1" data-cum="1:Today I'd like to tell you about a new project for our school: the Big School Bird Count. I'll explain what it is, how it works, and why your help really matters." data-cum-t="0.0-19.5"><div class="qt"><span class="qno">1</span>What is the main purpose of Ms Hòa's talk?</div>
             <div class="qopt" data-q="q1">A · to teach the names of local birds</div>
             <div class="qopt" data-q="q1" data-ok="">B · to explain a bird-counting project and ask students to take part</div>
             <div class="qopt" data-q="q1">C · to sell a picture guide to birds</div>
           </div>
-          <div class="qitem" data-qn="2" id="rq2" data-loi="2" data-loi-tay="1" data-cum-t="19.85-43.56" data-cum="2:students will spend exactly one hour watching birds in one place."><div class="qt"><span class="qno">2</span>How long will each student watch birds during the count?</div>
+          <div class="qitem" data-qn="2" id="rq2" data-loi="2" data-loi-tay="1" data-cum="2:students will spend exactly one hour watching birds in one place." data-cum-t="19.87-43.24"><div class="qt"><span class="qno">2</span>How long will each student watch birds during the count?</div>
             <div class="qopt" data-q="q2" data-ok="">A · one hour</div>
             <div class="qopt" data-q="q2">B · one whole weekend</div>
             <div class="qopt" data-q="q2">C · one month</div>
           </div>
-          <div class="qitem" data-qn="3" id="rq3" data-loi="3" data-loi-tay="1" data-cum-t="43.41-61.33" data-cum="3:imagine three sparrows fly away and then come back. If you add them again, you'll count the same birds twice. For each type of bird, record the largest number you see together at any one time."><div class="qt"><span class="qno">3</span>Why should students write down only the highest count for every kind of bird at a single moment?</div>
+          <div class="qitem" data-qn="3" id="rq3" data-loi="3" data-loi-tay="1" data-cum="3:imagine three sparrows fly away and then come back. If you add them again, you'll count the same birds twice. For each type of bird, record the largest number you see together at any one time." data-cum-t="43.49-61.02"><div class="qt"><span class="qno">3</span>Why should students write down only the highest count for every kind of bird at a single moment?</div>
             <div class="qopt" data-q="q3">A · Big birds are easier to see.</div>
             <div class="qopt" data-q="q3">B · The online form has very little space.</div>
             <div class="qopt" data-q="q3" data-ok="">C · It helps avoid counting the same birds again when they return.</div>
           </div>
-          <div class="qitem" data-qn="4" id="rq4" data-loi="4" data-loi-tay="1" data-cum-t="61.18-82.84" data-cum="4:if you aren't sure about a bird, you can choose &quot;not sure&quot;. Honest answers are much more useful than guesses."><div class="qt"><span class="qno">4</span>What should students do when they cannot identify a bird?</div>
+          <div class="qitem" data-qn="4" id="rq4" data-loi="4" data-loi-tay="1" data-cum="4:if you aren't sure about a bird, you can choose &quot;not sure&quot;. Honest answers are much more useful than guesses." data-cum-t="61.33-82.42"><div class="qt"><span class="qno">4</span>What should students do when they cannot identify a bird?</div>
             <div class="qopt" data-q="q4">A · Pick the bird that looks closest.</div>
             <div class="qopt" data-q="q4" data-ok="">B · Choose the "not sure" option.</div>
             <div class="qopt" data-q="q4">C · Leave the whole list empty.</div>
           </div>
-          <div class="qitem" data-qn="5" id="rq5" data-loi="9" data-loi-tay="1" data-cum-t="147.32-157.16" data-cum="9:Heavy rain can make birds harder to see. If that happens, we'll move the count to the following weekend and message everyone."><div class="qt"><span class="qno">5</span>What will happen if there is heavy rain on the count weekend?</div>
+          <div class="qitem" data-qn="5" id="rq5" data-loi="9" data-loi-tay="1" data-cum="9:Heavy rain can make birds harder to see. If that happens, we'll move the count to the following weekend and message everyone." data-cum-t="147.75-157.6"><div class="qt"><span class="qno">5</span>What will happen if there is heavy rain on the count weekend?</div>
             <div class="qopt" data-q="q5" data-ok="">A · The count will take place on the following weekend.</div>
             <div class="qopt" data-q="q5">B · Students will count birds from their windows.</div>
             <div class="qopt" data-q="q5">C · The project will be cancelled.</div>
@@ -161,11 +306,11 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
           <div class="qhead">Questions 6–10 · Complete the notes</div>
           <span class="qrule">Write <b>NO MORE THAN TWO WORDS AND/OR A NUMBER</b> from the recording for each answer.</span>
           <div class="qvi-vi">👉 Viết KHÔNG QUÁ HAI TỪ VÀ/HOẶC MỘT SỐ lấy từ bài nghe. Số viết bằng chữ hay bằng số đều được.</div>
-          <div class="qitem" data-qn="6" id="rq6" data-loi="2" data-loi-tay="1" data-cum="2:On one weekend in March" data-cum-t="19.85-43.56"><div class="qt"><span class="qno">6</span>The count happens during a single weekend in <input class="gap" data-a="March" placeholder="WORDS / NUMBER"> .</div></div>
-          <div class="qitem" data-qn="7" id="rq7" data-loi="4" data-loi-tay="1" data-cum="4:the twenty most common birds in our area" data-cum-t="61.18-82.84"><div class="qt"><span class="qno">7</span>The picture guide shows the <input class="gap" data-a="20|twenty" placeholder="WORDS / NUMBER"> birds seen most often in the area.</div></div>
-          <div class="qitem" data-qn="8" id="rq8" data-loi="4" data-loi-tay="1" data-cum="4:you enter your list on the club website" data-cum-t="61.18-82.84"><div class="qt"><span class="qno">8</span>Students enter their lists on the club <input class="gap" data-a="website" placeholder="WORDS / NUMBER"> .</div></div>
-          <div class="qitem" data-qn="9" id="rq9" data-loi="5" data-loi-tay="1" data-cum="5:Scientists call this citizen science" data-cum-t="82.69-117.16"><div class="qt"><span class="qno">9</span>When ordinary people collect data for experts, it is called <input class="gap" data-a="citizen" placeholder="WORDS / NUMBER"> science.</div></div>
-          <div class="qitem" data-qn="10" id="rq10" data-loi="6" data-loi-tay="1" data-cum="6:go with an adult or a friend" data-cum-t="117.01-133.87"><div class="qt"><span class="qno">10</span>In a park, students should not count alone: they should take an adult or a <input class="gap" data-a="friend" placeholder="WORDS / NUMBER"> with them.</div></div>
+          <div class="qitem" data-qn="6" id="rq6" data-loi="2" data-loi-tay="1" data-cum="2:On one weekend in March" data-cum-t="19.87-43.24"><div class="qt"><span class="qno">6</span>The count happens during a single weekend in <input class="gap" data-a="March" placeholder="WORDS / NUMBER"> .</div></div>
+          <div class="qitem" data-qn="7" id="rq7" data-loi="4" data-loi-tay="1" data-cum="4:the twenty most common birds in our area" data-cum-t="61.33-82.42"><div class="qt"><span class="qno">7</span>The picture guide shows the <input class="gap" data-a="20|twenty" placeholder="WORDS / NUMBER"> birds seen most often in the area.</div></div>
+          <div class="qitem" data-qn="8" id="rq8" data-loi="4" data-loi-tay="1" data-cum="4:you enter your list on the club website" data-cum-t="61.33-82.42"><div class="qt"><span class="qno">8</span>Students enter their lists on the club <input class="gap" data-a="website" placeholder="WORDS / NUMBER"> .</div></div>
+          <div class="qitem" data-qn="9" id="rq9" data-loi="5" data-loi-tay="1" data-cum="5:Scientists call this citizen science" data-cum-t="82.73-116.88"><div class="qt"><span class="qno">9</span>When ordinary people collect data for experts, it is called <input class="gap" data-a="citizen" placeholder="WORDS / NUMBER"> science.</div></div>
+          <div class="qitem" data-qn="10" id="rq10" data-loi="6" data-loi-tay="1" data-cum="6:go with an adult or a friend" data-cum-t="117.09-133.76"><div class="qt"><span class="qno">10</span>In a park, students should not count alone: they should take an adult or a <input class="gap" data-a="friend" placeholder="WORDS / NUMBER"> with them.</div></div>
           <div class="card xemTruoc"><div>👀 Questions 1–5 are on the previous slide (same recording)</div><div class="qvi-vi">👉 Câu 1–5 ở slide trước — cùng bài nghe.</div><div><div>1 · main purpose of the talk</div><div>2 · how long each student watches</div><div>3 · why only the highest count for every kind of bird</div><div>4 · a bird you cannot identify</div><div>5 · heavy rain on the count weekend</div></div></div>
         </div>
       </div>
@@ -197,27 +342,27 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
           <div class="qhead">Questions 11–15 · Multiple choice</div>
           <span class="qrule">Choose the correct letter, <b>A</b>, <b>B</b> or <b>C</b>.</span>
           <div class="qvi-vi">👉 Nghe rồi chọn A, B hoặc C.</div>
-          <div class="qitem" data-qn="11" id="rq11" data-loi="12" data-loi-tay="1" data-cum-t="14.91-27.11" data-cum="12:I'd go for the volcano museum. It has a room where the floor shakes like a real earthquake."><div class="qt"><span class="qno">11</span>Why does Nam prefer the volcano museum at first?</div>
+          <div class="qitem" data-qn="11" id="rq11" data-loi="12" data-loi-tay="1" data-cum="12:I'd go for the volcano museum. It has a room where the floor shakes like a real earthquake." data-cum-t="15.05-26.97"><div class="qt"><span class="qno">11</span>Why does Nam prefer the volcano museum at first?</div>
             <div class="qopt" data-q="q11">A · It is cheaper than the forest.</div>
             <div class="qopt" data-q="q11">B · His teacher recommends it.</div>
             <div class="qopt" data-q="q11" data-ok="">C · It has a room with a floor that shakes like an earthquake.</div>
           </div>
-          <div class="qitem" data-qn="12" id="rq12" data-loi="13" data-loi-tay="1" data-cum-t="26.96-44.61" data-cum="13:The leaflet says the forest protects the coast from big waves during storms."><div class="qt"><span class="qno">12</span>According to the leaflet, how does the mangrove forest help the coast?</div>
+          <div class="qitem" data-qn="12" id="rq12" data-loi="13" data-loi-tay="1" data-cum="13:The leaflet says the forest protects the coast from big waves during storms." data-cum-t="27.05-44.46"><div class="qt"><span class="qno">12</span>According to the leaflet, how does the mangrove forest help the coast?</div>
             <div class="qopt" data-q="q12" data-ok="">A · It protects it from big waves in storms.</div>
             <div class="qopt" data-q="q12">B · It brings tourists to the area.</div>
             <div class="qopt" data-q="q12">C · It keeps the sea water warm.</div>
           </div>
-          <div class="qitem" data-qn="13" id="rq13" data-loi="18,24" data-loi-tay="1" data-cum-t="80.88-147.48" data-cum="18:I'd still rather go somewhere closer|24:If most people want the forest, I'll go to the forest."><div class="qt"><span class="qno">13</span>How does Nam's attitude change during the conversation?</div>
+          <div class="qitem" data-qn="13" id="rq13" data-loi="18,24" data-loi-tay="1" data-cum="18:I'd still rather go somewhere closer|24:If most people want the forest, I'll go to the forest." data-cum-t="80.55-147.4"><div class="qt"><span class="qno">13</span>How does Nam's attitude change during the conversation?</div>
             <div class="qopt" data-q="q13">A · He becomes certain that the forest is the best choice.</div>
             <div class="qopt" data-q="q13" data-ok="">B · He becomes willing to accept a trip he does not prefer.</div>
             <div class="qopt" data-q="q13">C · He agrees to go to the forest only if the weather is sunny.</div>
           </div>
-          <div class="qitem" data-qn="14" id="rq14" data-loi="21" data-loi-tay="1" data-cum-t="105.54-119.86" data-cum="21:At the forest, students can help plant young mangrove trees. I love that idea."><div class="qt"><span class="qno">14</span>What extra activity does Thảo like about the forest trip?</div>
+          <div class="qitem" data-qn="14" id="rq14" data-loi="21" data-loi-tay="1" data-cum="21:At the forest, students can help plant young mangrove trees. I love that idea." data-cum-t="104.95-119.15"><div class="qt"><span class="qno">14</span>What extra activity does Thảo like about the forest trip?</div>
             <div class="qopt" data-q="q14">A · swimming with young fish</div>
             <div class="qopt" data-q="q14">B · climbing to a viewpoint</div>
             <div class="qopt" data-q="q14" data-ok="">C · helping to plant young trees</div>
           </div>
-          <div class="qitem" data-qn="15" id="rq15" data-loi="24,25" data-loi-tay="1" data-cum-t="136.88-152.50" data-cum="24:let's ask the class to vote|25:I'll make a short survey tonight"><div class="qt"><span class="qno">15</span>How will the class make the final decision?</div>
+          <div class="qitem" data-qn="15" id="rq15" data-loi="24,25" data-loi-tay="1" data-cum="24:let's ask the class to vote|25:I'll make a short survey tonight" data-cum-t="136.91-152.56"><div class="qt"><span class="qno">15</span>How will the class make the final decision?</div>
             <div class="qopt" data-q="q15">A · Ms Vân will choose for them.</div>
             <div class="qopt" data-q="q15" data-ok="">B · They will vote using a survey.</div>
             <div class="qopt" data-q="q15">C · Nam will decide alone.</div>
@@ -253,11 +398,11 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
           <div class="qhead">Questions 16–20 · Complete the notes</div>
           <span class="qrule">Write <b>NO MORE THAN TWO WORDS AND/OR A NUMBER</b> from the recording for each answer.</span>
           <div class="qvi-vi">👉 Viết KHÔNG QUÁ HAI TỪ VÀ/HOẶC MỘT SỐ lấy từ bài nghe. Số viết bằng chữ hay bằng số đều được.</div>
-          <div class="qitem" data-qn="16" id="rq16" data-loi="10" data-loi-tay="1" data-cum="10:Ms Vân wants our answer by Friday." data-cum-t="0.00-7.25"><div class="qt"><span class="qno">16</span>Ms Vân needs the students' answer by <input class="gap" data-a="Friday" placeholder="WORDS / NUMBER"> .</div></div>
-          <div class="qitem" data-qn="17" id="rq17" data-loi="15" data-loi-tay="1" data-cum="15:About two hours by bus." data-cum-t="48.41-53.84"><div class="qt"><span class="qno">17</span>The bus journey to the forest takes about <input class="gap" data-a="2|two" placeholder="WORDS / NUMBER"> hours.</div></div>
-          <div class="qitem" data-qn="18" id="rq18" data-loi="19,20" data-loi-tay="1" data-cum="19:The museum is a hundred and twenty thousand, but students get twenty percent off.|20:So the museum would cost ninety-six thousand for us." data-cum-t="87.66-105.69"><div class="qt"><span class="qno">18</span>With the student discount, the museum costs <input class="gap" data-a="96000|96,000|96 000|96.000|ninety-six thousand|ninety six thousand" placeholder="WORDS / NUMBER"> đồng.</div></div>
-          <div class="qitem" data-qn="19" id="rq19" data-loi="19" data-loi-tay="1" data-cum="19:The forest visit costs eighty thousand đồng, including a guide." data-cum-t="87.66-98.35"><div class="qt"><span class="qno">19</span>The forest ticket includes a <input class="gap" data-a="guide" placeholder="WORDS / NUMBER"> .</div></div>
-          <div class="qitem" data-qn="20" id="rq20" data-loi="24" data-loi-tay="1" data-cum="24:But I'm bringing a raincoat!" data-cum-t="136.88-147.48"><div class="qt"><span class="qno">20</span>Nam will bring a <input class="gap" data-a="raincoat" placeholder="WORDS / NUMBER"> if the class chooses the forest.</div></div>
+          <div class="qitem" data-qn="16" id="rq16" data-loi="10" data-loi-tay="1" data-cum="10:Ms Vân wants our answer by Friday." data-cum-t="0.0-7.06"><div class="qt"><span class="qno">16</span>Ms Vân needs the students' answer by <input class="gap" data-a="Friday" placeholder="WORDS / NUMBER"> .</div></div>
+          <div class="qitem" data-qn="17" id="rq17" data-loi="15" data-loi-tay="1" data-cum="15:About two hours by bus." data-cum-t="48.45-53.62"><div class="qt"><span class="qno">17</span>The bus journey to the forest takes about <input class="gap" data-a="2|two" placeholder="WORDS / NUMBER"> hours.</div></div>
+          <div class="qitem" data-qn="18" id="rq18" data-loi="19,20" data-loi-tay="1" data-cum="19:The museum is a hundred and twenty thousand, but students get twenty percent off.|20:So the museum would cost ninety-six thousand for us." data-cum-t="87.65-104.86"><div class="qt"><span class="qno">18</span>With the student discount, the museum costs <input class="gap" data-a="96000|96,000|96 000|96.000|ninety-six thousand|ninety six thousand" placeholder="WORDS / NUMBER"> đồng.</div></div>
+          <div class="qitem" data-qn="19" id="rq19" data-loi="19" data-loi-tay="1" data-cum="19:The forest visit costs eighty thousand đồng, including a guide." data-cum-t="87.65-98.14"><div class="qt"><span class="qno">19</span>The forest ticket includes a <input class="gap" data-a="guide" placeholder="WORDS / NUMBER"> .</div></div>
+          <div class="qitem" data-qn="20" id="rq20" data-loi="24" data-loi-tay="1" data-cum="24:But I'm bringing a raincoat!" data-cum-t="136.91-147.4"><div class="qt"><span class="qno">20</span>Nam will bring a <input class="gap" data-a="raincoat" placeholder="WORDS / NUMBER"> if the class chooses the forest.</div></div>
           <div class="card xemTruoc"><div>👀 Questions 11–15 are on the previous slide (same recording)</div><div class="qvi-vi">👉 Câu 11–15 ở slide trước — cùng bài nghe.</div><div><div>11 · why Nam prefers the museum at first</div><div>12 · how the forest helps the coast</div><div>13 · how Nam's attitude changes</div><div>14 · the extra activity Thảo likes</div><div>15 · how the class decides</div></div></div>
         </div>
       </div>

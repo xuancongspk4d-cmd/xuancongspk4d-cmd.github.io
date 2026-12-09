@@ -1,5 +1,150 @@
 <!DOCTYPE html>
 <html lang="en"><head><script>/* ==VA-DUPHONGGH-05-12== ban du phong GitHub: tieng -> kho tieng-1/tieng-2 */(function(){var T1="https://xuancongspk4d-cmd.github.io/tieng-1/",T2="https://xuancongspk4d-cmd.github.io/tieng-2/";function map(u){try{if(!u||typeof u!=="string")return u;var x=new URL(u,location.href),k=null;if(x.hostname==="audio.thaycong.com")k=x.pathname.slice(1);else if(x.origin===location.origin&&/^\/audio\//i.test(x.pathname))k=x.pathname.slice(7);if(k===null)return u;var d=decodeURIComponent(k);if(/^(USA1|USA2|USOC|assess)/i.test(d.split("/").pop()))return u;if(d.indexOf("/")<0)return T1+k+x.search;if(d.indexOf("luyen-noi/")===0)return "https://audio.thaycong.com/"+k;return T2+k+x.search;}catch(e){return u;}}window.__duPhongTieng=map;function boc(P){var d=Object.getOwnPropertyDescriptor(P,"src");if(d&&d.set)Object.defineProperty(P,"src",{get:d.get,set:function(v){d.set.call(this,map(v));},configurable:true});}boc(HTMLMediaElement.prototype);boc(HTMLSourceElement.prototype);var sa=Element.prototype.setAttribute;Element.prototype.setAttribute=function(n,v){if((this instanceof HTMLMediaElement||this instanceof HTMLSourceElement)&&String(n).toLowerCase()==="src")v=map(v);return sa.call(this,n,v);};var A=window.Audio;if(A){var N=function(s){return arguments.length?new A(map(s)):new A();};N.prototype=A.prototype;window.Audio=N;}var f=window.fetch;if(f)window.fetch=function(i,o){try{if(typeof i==="string")i=map(i);else if(i instanceof URL)i=map(String(i));else if(typeof Request!=="undefined"&&i instanceof Request){var m=map(i.url);if(m!==i.url)i=new Request(m,i);}}catch(_){}return f.call(this,i,o);};var xo=XMLHttpRequest.prototype.open;XMLHttpRequest.prototype.open=function(m,u){arguments[1]=map(u);return xo.apply(this,arguments);};function quet(){try{var e=document.querySelectorAll("audio[src],source[src],video[src]");for(var i=0;i<e.length;i++){var s=e[i].getAttribute("src"),m=map(s);if(m!==s)sa.call(e[i],"src",m);}}catch(_){}}var n=0,t=setInterval(function(){quet();if(++n>40)clearInterval(t);},500);document.addEventListener("DOMContentLoaded",quet);})();</script><meta name="robots" content="noindex,nofollow"><meta charset="utf-8"><!--VA-LAMNHE-25-09 · trang làm bài nhẹ — SINH TỪ trang học bằng sinh_lam_nhe.py, đừng sửa tay-->
+<script id="VA-HANGCHONOP-09-12">
+/* ==VA-HANGCHONOP-09-12== · HÀNG CHỜ NỘP BÀI KHI SUPABASE / MẠNG HỎNG (thầy 09/12: «làm thêm lớp đó cho khi supabase hỏng»).
+   Bọc window.fetch, CHỈ nhìn POST tới /rest/v1/submissions (bài làm). Gửi hỏng vì MẠNG (fetch ném lỗi) hoặc MÁY CHỦ 5xx / 408 / 429
+   → cất nguyên yêu cầu vào localStorage['hangChoNop'] + báo em «bài đã giữ trên máy, sẽ tự gửi lại».
+   KHÔNG đổi kết quả trả về: mã nộp vẫn nhận đúng lỗi như cũ (vẫn hiện nút nộp lại, sổ lỗi VA-SOLOI vẫn ghi).
+   Tự gửi lại: 4 giây sau khi mở trang · khi có mạng lại (online) · khi quay lại tab · mỗi 60 giây khi còn bài chờ.
+   2xx → xoá khỏi hàng · 4xx (409 trùng, 400 hồ sơ không còn…) → bỏ (gửi lại cũng vô ích) · mạng/5xx → giữ, thử sau. Quá 7 ngày → bỏ.
+   Chống trùng: cùng nội dung (body) chỉ giữ một bản; em bấm nộp lại mà lần ấy vào được → xoá bản đang chờ trùng nội dung.
+   Không giữ: BOARD-… (tín hiệu trên lớp), GAME-…, phiếu bình chọn (poll) — gửi muộn vô nghĩa.
+   Chèn ở VÙNG NGOÀI gói, ngay sau <head>, TRƯỚC mọi lớp bọc fetch khác → thấy body cuối cùng; gửi lại bằng fetch gốc. Nguồn: va_hangchonop.py */
+(function () {
+  var W = window;
+  if (W.__hangChoNop) return; W.__hangChoNop = 1;
+  var goc = W.fetch;
+  if (typeof goc !== 'function') return;
+  var KHOA = 'hangChoNop', TOI_DA = 40, HAN = 7 * 864e5, CO_BAN = 300000;
+  function doc() {
+    try { var a = JSON.parse(W.localStorage.getItem(KHOA) || '[]'); return Array.isArray(a) ? a : []; } catch (_) { return []; }
+  }
+  function luu(a) {
+    try {
+      if (!a.length) W.localStorage.removeItem(KHOA);
+      else W.localStorage.setItem(KHOA, JSON.stringify(a));
+      return true;
+    } catch (_) { return false; }
+  }
+  function laNop(u, o) {
+    try {
+      if (typeof u !== 'string' || !o || typeof o.body !== 'string') return false;
+      if (String(o.method || '').toUpperCase() !== 'POST') return false;
+      return /\/rest\/v1\/submissions(\?|$)/.test(u);
+    } catch (_) { return false; }
+  }
+  function nenGiu(body) {
+    try {
+      var g = JSON.parse(body); if (!g || typeof g !== 'object' || Array.isArray(g)) return false;
+      var ls = String(g.lesson || '');
+      if (/^(BOARD|GAME)-/.test(ls)) return false;
+      var it = g.items;
+      if (Array.isArray(it) && it[0] && (it[0].q === 'poll' || it[0].q === 'here')) return false;
+      return true;
+    } catch (_) { return false; }
+  }
+  function layDau(o) {
+    var h = {}, src = o.headers;
+    try {
+      if (src && typeof src.forEach === 'function' && !Array.isArray(src)) src.forEach(function (v, k) { h[k] = v; });
+      else if (Array.isArray(src)) src.forEach(function (p) { h[p[0]] = p[1]; });
+      else if (src) for (var k in src) if (Object.prototype.hasOwnProperty.call(src, k)) h[k] = src[k];
+    } catch (_) {}
+    return h;
+  }
+  function loiTam(st) { return st >= 500 || st === 408 || st === 429; }
+  var hop = null, hen = 0;
+  function bao(chu, mau) {
+    try {
+      var D = W.document; if (!D || !D.body) return;
+      if (!hop) {
+        hop = D.createElement('div'); hop.id = 'hangChoNopBao';
+        hop.style.cssText = 'position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:2147482000;max-width:92vw;'
+          + 'box-sizing:border-box;padding:12px 16px;border-radius:12px;font:600 15px/1.4 system-ui,sans-serif;'
+          + 'box-shadow:0 6px 24px rgba(0,0,0,.35);text-align:center;';
+        D.body.appendChild(hop);
+      }
+      hop.style.background = mau || '#7a4b00'; hop.style.color = '#fff'; hop.textContent = chu; hop.style.display = 'block';
+      clearTimeout(hen); hen = setTimeout(function () { if (hop) hop.style.display = 'none'; }, 9000);
+    } catch (_) {}
+  }
+  function giu(u, o) {
+    var a = doc(), b = o.body;
+    if (b.length > CO_BAN) return false;
+    for (var i = 0; i < a.length; i++) if (a[i].b === b) return true;
+    a.push({ luc: Date.now(), u: u, h: layDau(o), b: b, n: 0 });
+    while (a.length > TOI_DA) a.shift();
+    return luu(a);
+  }
+  function boTrung(b) {
+    var a = doc(), c = a.filter(function (x) { return x.b !== b; });
+    if (c.length !== a.length) luu(c);
+  }
+  var dangGui = false;
+  function guiLai() {
+    if (dangGui) return;
+    var a = doc(); if (!a.length) return;
+    var bay = Date.now();
+    a = a.filter(function (x) { return x && x.u && typeof x.b === 'string' && bay - (x.luc || 0) < HAN; });
+    luu(a);
+    var x = null;
+    for (var i = 0; i < a.length; i++) if (!a[i].dang || bay - a[i].dang > 30000) { x = a[i]; break; }
+    if (!x) return;
+    x.dang = bay; luu(a);
+    dangGui = true;
+    var xong = function (bo) {
+      dangGui = false;
+      var c = doc(), con = [];
+      for (var j = 0; j < c.length; j++) {
+        if (c[j].b === x.b) { if (!bo) { c[j].dang = 0; c[j].n = (c[j].n || 0) + 1; con.push(c[j]); } }
+        else con.push(c[j]);
+      }
+      luu(con);
+      if (bo === 'ok') {
+        if (!con.length) bao('✅ Đã gửi xong bài đang chờ lên máy chủ.', '#1f6b3a');
+        setTimeout(guiLai, 300);
+      }
+    };
+    try {
+      goc.call(W, x.u, { method: 'POST', headers: x.h, body: x.b }).then(function (r) {
+        var st = (r && r.status) || 0;
+        if (r && r.ok) xong('ok');
+        else if (st && !loiTam(st)) xong('bo');
+        else xong(false);
+      }, function () { xong(false); });
+    } catch (_) { xong(false); }
+  }
+  W.fetch = function (u, o) {
+    var nop = laNop(u, o);
+    var p = goc.apply(this, arguments);
+    if (!nop) return p;
+    var b = o.body;
+    return p.then(function (r) {
+      try {
+        if (r && r.ok) boTrung(b);
+        else if (r && loiTam(r.status) && nenGiu(b) && giu(u, o))
+          bao('📶 Máy chủ đang trục trặc — bài của em đã được GIỮ TRÊN MÁY và sẽ tự gửi lại. Đừng xoá dữ liệu trình duyệt nhé.');
+      } catch (_) {}
+      return r;
+    }, function (e) {
+      try {
+        if (nenGiu(b) && giu(u, o))
+          bao('📶 Mạng đang trục trặc — bài của em đã được GIỮ TRÊN MÁY và sẽ tự gửi lại khi có mạng.');
+      } catch (_) {}
+      throw e;
+    });
+  };
+  W.fetch.__daBocHangCho = 1;
+  W.__hangChoNopXem = function () { return doc(); };
+  W.__hangChoNopGui = guiLai;
+  try {
+    setTimeout(guiLai, 4000);
+    setInterval(function () { if (doc().length) guiLai(); }, 60000);
+    W.addEventListener('online', function () { setTimeout(guiLai, 1500); });
+    W.document.addEventListener('visibilitychange', function () { if (!W.document.hidden) setTimeout(guiLai, 1000); });
+  } catch (_) {}
+})();
+</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>A1-RW-C1L2 · Describe a Room 🛏 · làm bài</title>
 <style>
@@ -63,57 +208,32 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <h1>A1-RW-C1L2 · Describe a Room 🛏</h1>
 <div class="vi">Trang này dùng khi trang học trên máy không mở được. Số câu giống hệt trang học. Làm xong phần nào bấm «📤 Nộp phần này» — biết điểm ngay.</div>
 <div id="vao"></div>
-<section class="phan" data-si="11" data-p="1">
-<div class="phead"><span class="pso">Phần 1/5</span> · Game 1 · Circle the correct words · câu 1–6</div>
+<section class="phan" data-si="7" data-p="1">
+<div class="phead"><span class="pso">Phần 1/5</span> · ✍ Skill check · prepositions · câu 1–3</div>
 <details class="hoc"><summary>📘 Học trước khi làm · Skill · Describing a room</summary><div class="kick"><span class="dot"></span>Writing skill</div>
   <h2>Describing a room 📝</h2>
-  <div class="vi">Tả phòng thì dễ: bắt đầu từ thứ to nhất và <b>vị trí</b> của nó.</div>
-  <div class="card">
-      <div class="big">✅ 3 steps</div>
-      <div class="sub">1 · Think about the things in the room. What do you see <b>first</b>? Usually it is the <b>biggest</b> thing.<br>2 · Describe its <b>location</b> (where it is) first: in the middle? on the left? on the right?<br>3 · Then describe something that is <b>close to it</b>.</div>
-    </div></details><details class="hoc"><summary>📘 Học trước khi làm · Skill · Model · a dorm room</summary><div class="kick"><span class="dot"></span>Writing skill · model</div>
-  <h2>A model: a college dorm room 🛏</h2>
-  <div class="vi">Đọc bài mẫu — để ý mỗi câu nói <b>một</b> thứ và vị trí của nó.</div>
-  <div class="card">
-      <div class="big">🛏 Model · a college dorm room</div>
-      <div>
-        <div class="sub">This is a college dorm room.<br>There are two beds in it.<br>One bed is in front of the window.<br>There is a small table next to each bed.<br>There are lamps on each table.<br>There is a rug on the floor.</div>
-      </div>
-    </div></details><details class="hoc"><summary>📘 Học trước khi làm · Grammar · there is / there are</summary><div class="kick k-lav"><span class="dot"></span>Grammar for writing</div>
-  <h2>Using <i>there is</i> / <i>there are</i> 🧩</h2>
-  <div class="vi">Dùng để giới thiệu người hoặc vật lần đầu, và nói vị trí.</div>
-  <div class="gt">
-    <div class="gc">✔ <b>There is / There’s</b> (one thing / noncount) — <i>There is a family in the kitchen. · There’s food on the table.</i></div>
-    <div class="gc">✔ <b>There are</b> (two or more) — <i>There are three people in the room.</i></div>
-    <div class="gc">✔ Negative — <i>There isn’t a TV in the photo. · There aren’t any windows.</i></div>
-  </div>
-  <details class="gmGoi" data-gm="A1RWCH1L2-NP"><summary class="gmNut">📖 More: pattern · no = zero</summary><div class="gt"><div class="gc"><b>Pattern</b>: There + be + noun + place<br>There are eggs in the white bowl.<br>There isn’t any bread on the table.</div><div class="gc"><b>no = zero</b><br>There are <b>no</b> books on the table.<br>= There <b>aren’t any</b> books on the table.</div></div></details></details><details class="hoc"><summary>📘 Học trước khi làm · Grammar · it is / they are</summary><div class="kick k-lav"><span class="dot"></span>Grammar for writing · step 2</div>
-  <h2>From <i>there is</i> to <i>it is</i> / <i>they are</i> 🔁</h2>
-  <div class="vi">Giới thiệu xong rồi thì chuyển sang <b>it is</b> / <b>they are</b>.</div>
+  <div class="sub"><b>To describe a room:</b> 1 · Start with the biggest thing. 2 · Say where it is. 3 · Then describe one thing near it.</div>
+  <div class="vi">Tả phòng: bắt đầu từ thứ to nhất, nói nó ở đâu, rồi tả một thứ ở gần nó.</div>
+  <div class="card"><div class="big">🛏 Model · a college dorm room</div><div class="sub">This is a college dorm room. There are two beds in it. One bed is in front of the window. There is a small table next to each bed. There are lamps on each table. There is a rug on the floor.</div></div></details>
+<div class="cham"><div class="kick k-coral"><span class="dot"></span>✍ Skill check · prepositions</div>
+  <h2>Where is everything? 🛋</h2>
+  <div class="vi">Bấm chip rồi bấm chỗ trống. Một giới từ <b>thừa</b> — <i>One option is extra.</i> 🔑 chấm điểm.</div>
   <div>
-      <div class="card">
-        <div class="big">🔁 there is → it is / they are</div>
-        <div class="sub"><b>Introduce</b> with <i>there + be</i>, then use <i>it / they + be</i>.<br><b>There are</b> two windows in my bedroom. <b>They are</b> very big.<br><b>There is</b> a table between the windows. <b>It is</b> small.</div>
-      </div>
-      <div class="card">
-        <div class="sub">There <b>is</b> a family in the kitchen. <b>They are</b> happy.</div>
-      </div>
-    </div></details>
-<div class="cham"><div class="kick k-green"><span class="dot"></span>Game 1 · circle the correct words</div>
-  <h2><i>there</i> or <i>it / they</i>? 🤔</h2>
-  <div class="vi">Choose the correct words. Bấm chọn từ đúng — hai dòng đầu mỗi dòng có <b>hai</b> chỗ chọn (câu sau nói tiếp câu trước). 🔑 hiện đáp án.</div>
-  <div class="grid">
-    <div class="crow" data-qn="4"><span class="qno">1</span> <span class="qopt inline" data-q="g1" data-ok="">There is</span><span class="qopt inline" data-q="g1">It is</span> a desk in my room. <span class="qno">2</span><span class="qopt inline" data-q="g1b">There is</span><span class="qopt inline" data-q="g1b" data-ok="">It is</span> next to a window.</div>
-    <div class="crow" data-qn="7"><span class="qno">3</span> <span class="qopt inline" data-q="g4" data-ok="">There are</span><span class="qopt inline" data-q="g4">They are</span> two windows in my room. <span class="qno">4</span><span class="qopt inline" data-q="g4b">There are</span><span class="qopt inline" data-q="g4b" data-ok="">They are</span> big.</div>
-    <div class="crow" data-qn="6"><span class="qno">5</span> There <span class="qopt inline" data-q="g3">isn’t</span><span class="qopt inline" data-q="g3" data-ok="">aren’t</span> any tables in the room.</div>
-    <div class="crow" data-qn="10"><span class="qno">6</span> There <span class="qopt inline" data-q="g7" data-ok="">isn’t</span><span class="qopt inline" data-q="g7">aren’t</span> a shirt on the bed.</div>
+    <span class="tuchip">above</span><span class="tuchip">to the right of</span><span class="tuchip">to the left of</span><span class="tuchip">on top of</span>
   </div>
-  <div class="sub">💡 <b>there + be</b> introduces something new · <b>it / they + be</b> says more about it.</div><div class="vi">💡 <b>there + be</b> giới thiệu lần đầu · <b>it / they + be</b> nói tiếp về thứ vừa nhắc.</div></div>
+  <div class="grid twocol">
+    <div class="grid">
+      <div class="crow" data-qn="33"><span class="qno">1</span> There is a window <select class="blank" data-w="to the left of"><option value="">— chọn —</option><option>above</option><option>to the right of</option><option>to the left of</option><option>on top of</option></select> the sofa.</div>
+      <div class="crow" data-qn="34"><span class="qno">2</span> There are lights <select class="blank" data-w="above"><option value="">— chọn —</option><option>above</option><option>to the right of</option><option>to the left of</option><option>on top of</option></select> the sofa.</div>
+      <div class="crow" data-qn="37"><span class="qno">3</span> There are flowers <select class="blank" data-w="on top of"><option value="">— chọn —</option><option>above</option><option>to the right of</option><option>to the left of</option><option>on top of</option></select> the chest of drawers.</div>
+    </div>
+    <div class="card"></div>
+  </div></div>
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
-<section class="phan" data-si="12" data-p="2">
-<div class="phead"><span class="pso">Phần 2/5</span> · 📖 Read to write · Dorm Rooms · câu 7–12</div>
+<section class="phan" data-si="8" data-p="2">
+<div class="phead"><span class="pso">Phần 2/5</span> · 📖 Read to write · Dorm Rooms · câu 4–6</div>
 
 <div class="cham"><div class="rws-body">
     <div class="rws-left">
@@ -127,25 +247,22 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
       </div>
     </div>
     <div class="rws-right">
-      <div class="rhead">Questions 7–12</div>
+      <div class="rhead">Questions 4–6</div>
       <div class="rqs">
       <div class="qgroup">
-        <div class="qhead">Question 7 · Paragraph 2</div>
-        <span class="qrule">Write <b>ONE WORD ONLY</b> from the text</span>
+        <div class="qhead">Question 4 · Paragraph 2</div>
+        <span class="qrule">Write <b>ONE WORD</b></span>
         <div class="qvi-vi">👉 Điền <b>một từ</b> lấy trong bài.</div>
-        <div class="qitem" data-qn="23"><div class="qline"><span class="qno">7</span>Above the bed on the left, there are clothes on the
+        <div class="qitem" data-qn="23"><div class="qline"><span class="qno">4</span>Above the bed on the left, there are clothes on the
           <input class="gap" data-a="hooks|hook" placeholder="ONE WORD">.</div></div>
       </div>
       <div class="qgroup">
-        <div class="qhead">Questions 8–12 · TRUE / FALSE</div>
+        <div class="qhead">Questions 5–6 · TRUE / FALSE</div>
         <span class="qrule">Choose <b>TRUE</b> or <b>FALSE</b></span>
           <div class="qvi">TRUE = the text agrees · FALSE = the text says the opposite. Answer on your own first.</div>
           <div class="qvi-vi">👉 TRUE = bài nói đúng như vậy · FALSE = bài nói ngược lại.</div>
-        <div class="qitem" data-qn="21"><div class="tfrow tfcheck" data-qn="21"><div class="qt"><span class="qno">8</span>All college students live on campus.</div><div class="tfwrap"><div class="qopt" data-q="tf21">True</div><div class="qopt" data-q="tf21" data-ok="">False</div></div><span class="fix">✓ Some students live <b>at home</b> or in apartments — many (not all) live on campus.</span></div></div>
-        <div class="qitem" data-qn="22"><div class="tfrow tfcheck" data-qn="22"><div class="qt"><span class="qno">9</span>Dorm rooms usually have a lot of space.</div><div class="tfwrap"><div class="qopt" data-q="tf22">True</div><div class="qopt" data-q="tf22" data-ok="">False</div></div><span class="fix">✓ Dorm rooms are usually <b>very small</b>.</span></div></div>
-        <div class="qitem" data-qn="24"><div class="tfrow tfcheck" data-qn="24"><div class="qt"><span class="qno">10</span>There is a desk under one of the beds.</div><div class="tfwrap"><div class="qopt" data-q="tf24" data-ok="">True</div><div class="qopt" data-q="tf24">False</div></div><span class="fix">✓ To the right, there is a bed, and there is a desk <b>under it</b>.</span></div></div>
-        <div class="qitem" data-qn="65"><div class="tfrow tfcheck" data-qn="65"><div class="qt"><span class="qno">11</span>The bookcase on the desk is very big.</div><div class="tfwrap"><div class="qopt" data-q="tf65">True</div><div class="qopt" data-q="tf65" data-ok="">False</div></div><span class="fix">✓ There is a <b>small</b> bookcase with books on the shelves.</span></div></div>
-        <div class="qitem" data-qn="66"><div class="tfrow tfcheck" data-qn="66"><div class="qt"><span class="qno">12</span>There are four drawers in the storage cart.</div><div class="tfwrap"><div class="qopt" data-q="tf66" data-ok="">True</div><div class="qopt" data-q="tf66">False</div></div><span class="fix">✓ Under the desk, there is a storage cart. It has <b>four drawers</b>.</span></div></div>
+        <div class="qitem" data-qn="24"><div class="tfrow tfcheck" data-qn="24"><div class="qt"><span class="qno">5</span>There is a desk under one of the beds.</div><div class="tfwrap"><div class="qopt" data-q="tf24" data-ok="">True</div><div class="qopt" data-q="tf24">False</div></div><span class="fix">✓ To the right, there is a bed, and there is a desk <b>under it</b>.</span></div></div>
+        <div class="qitem" data-qn="65"><div class="tfrow tfcheck" data-qn="65"><div class="qt"><span class="qno">6</span>The bookcase on the desk is very big.</div><div class="tfwrap"><div class="qopt" data-q="tf65">True</div><div class="qopt" data-q="tf65" data-ok="">False</div></div><span class="fix">✓ There is a <b>small</b> bookcase with books on the shelves.</span></div></div>
       </div>
       <div class="qgroup">
         <div class="qhead">🌏 Culture note</div>
@@ -157,49 +274,42 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
-<section class="phan" data-si="15" data-p="3">
-<div class="phead"><span class="pso">Phần 3/5</span> · 🧩 Prepositions · complete the sentences · câu 13–16</div>
-<details class="hoc"><summary>📘 Học trước khi làm · 🗂 Prepare to write · this room</summary><div class="kick k-sky"><span class="dot"></span>🗂 Step 2 · Prepare to write</div>
-  <h2>Look at the picture — fill out the chart</h2>
-  <div class="grid twocol">
-    <div class="card">
-      <div class="sub">1 · What is the first thing that you see?<br>2 · What other objects are in the room?</div>
-    </div>
-    <div class="card">
-      <table>
-        <tbody><tr><th></th><th>Object</th><th>Location</th></tr>
-        <tr><td>The first thing you see:</td><td></td><td></td></tr>
-        <tr><td>Other objects:</td><td></td><td></td></tr>
-        <tr><td></td><td></td><td></td></tr>
-        <tr><td></td><td></td><td></td></tr>
-        <tr><td></td><td></td><td></td></tr>
-      </tbody></table>
-    </div>
-  </div></details>
-<div class="cham"><div class="kick k-coral"><span class="dot"></span>🧩 Look again · complete with prepositions</div>
-  <h2>Where is everything? 🛋</h2>
-  <div class="vi">Bấm chip rồi bấm chỗ trống. Mỗi giới từ dùng <b>đúng một lần</b>. 🔑 chấm điểm.</div>
-  <div>
-    <span class="tuchip">above</span><span class="tuchip">to the right of</span><span class="tuchip">to the left of</span><span class="tuchip">on top of</span>
+<section class="phan" data-si="10" data-p="3">
+<div class="phead"><span class="pso">Phần 3/5</span> · Game 1 · Circle the correct words · câu 7–12</div>
+<details class="hoc"><summary>📘 Học trước khi làm · ✍ Grammar · there is / it is</summary><div class="kick k-lav"><span class="dot"></span>Grammar for writing</div>
+  <h2>There is / There are · It is / They are 🧩</h2>
+  <div class="vi">Giới thiệu lần đầu bằng there + be; nói tiếp về thứ ấy bằng it / they + be.</div>
+  <div class="grid twocol"><div class="card"><div class="big">1 · Introduce</div><div class="sub"><b>There is</b> + one thing<br><b>There are</b> + two or more<br>Negative: <b>There isn’t / There aren’t any</b></div></div><div class="card"><div class="big">2 · Say more</div><div class="sub"><b>It is</b> (one thing)<br><b>They are</b> (two or more)</div></div></div>
+  <div class="sub"><b>Example:</b> <span>There are three chairs in the kitchen.</span> <span>They are blue.</span></div></details>
+<div class="cham"><div class="kick k-green"><span class="dot"></span>Game 1 · circle the correct words</div>
+  <h2><i>there</i> or <i>it / they</i>? 🤔</h2>
+  <div class="vi">Choose the correct words. Bấm chọn từ đúng — câu 8 nói tiếp câu 7, câu 10 nói tiếp câu 9. 🔑 hiện đáp án.</div>
+  <div class="grid">
+    <div class="crow" data-qn="4"><span class="qno">7</span> <span class="qopt inline" data-q="g1" data-ok="">There is</span><span class="qopt inline" data-q="g1">It is</span> a desk in my room.</div>
+    <div class="crow" data-qn="141"><span class="qno">8</span><span class="qopt inline" data-q="g1b">There is</span><span class="qopt inline" data-q="g1b" data-ok="">It is</span> next to a window.</div>
+    <div class="crow" data-qn="7"><span class="qno">9</span> <span class="qopt inline" data-q="g4" data-ok="">There are</span><span class="qopt inline" data-q="g4">They are</span> two windows in my room.</div>
+    <div class="crow" data-qn="142"><span class="qno">10</span><span class="qopt inline" data-q="g4b">There are</span><span class="qopt inline" data-q="g4b" data-ok="">They are</span> big.</div>
+    <div class="crow" data-qn="6"><span class="qno">11</span> There <span class="qopt inline" data-q="g3">isn’t</span><span class="qopt inline" data-q="g3" data-ok="">aren’t</span> any tables in the room.</div>
+    <div class="crow" data-qn="10"><span class="qno">12</span> There <span class="qopt inline" data-q="g7" data-ok="">isn’t</span><span class="qopt inline" data-q="g7">aren’t</span> a shirt on the bed.</div>
   </div>
-  <div class="grid twocol">
-    <div class="grid">
-      <div class="crow" data-qn="33"><span class="qno">13</span> There is a window <select class="blank" data-w="to the left of"><option value="">— chọn —</option><option>above</option><option>to the right of</option><option>to the left of</option><option>on top of</option></select> the sofa.</div>
-      <div class="crow" data-qn="34"><span class="qno">14</span> There are lights <select class="blank" data-w="above"><option value="">— chọn —</option><option>above</option><option>to the right of</option><option>to the left of</option><option>on top of</option></select> the sofa.</div>
-      <div class="crow" data-qn="35"><span class="qno">15</span> There is a clock <select class="blank" data-w="to the right of"><option value="">— chọn —</option><option>above</option><option>to the right of</option><option>to the left of</option><option>on top of</option></select> the window.</div>
-      <div class="crow" data-qn="37"><span class="qno">16</span> There are flowers <select class="blank" data-w="on top of"><option value="">— chọn —</option><option>above</option><option>to the right of</option><option>to the left of</option><option>on top of</option></select> the chest of drawers.</div>
-    </div>
-    <div class="card"></div>
-  </div></div>
+  <div class="sub">💡 <b>there + be</b> introduces something new · <b>it / they + be</b> says more about it.</div><div class="vi">💡 <b>there + be</b> giới thiệu lần đầu · <b>it / they + be</b> nói tiếp về thứ vừa nhắc.</div></div>
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
-<section class="phan" data-si="20" data-p="4" id="extra">
-<div class="phead"><span class="pso">Phần 4/5 · EXTRA</span> · Game 2 · The classroom · câu 17–22</div>
-<details class="hoc"><summary>📘 Học trước khi làm · ㉚ Bài tập về nhà</summary><div class="kick k-amber"><span class="dot"></span>📚 Bài tập về nhà · Lesson 2</div>
+<section class="phan" data-si="17" data-p="4" id="extra">
+<div class="phead"><span class="pso">Phần 4/5 · EXTRA</span> · Game 2 · The classroom · câu 13–18</div>
+<details class="hoc"><summary>📘 Học trước khi làm · 🗺 Plan + write · two sentences</summary><div class="kick k-green"><span class="dot"></span>🗺 Plan + write · two sentences now, more at home</div>
+  <h2>Describe a room in your home. 🏠</h2>
+  <div class="vi">Viết HAI câu: câu 1 There is / There are + thứ to nhất + vị trí · câu 2 It is / They are + tả thêm.</div>
+  <div class="note"><div class="big">1 · There is / There are ___ + where it is.</div><div class="big">2 · It is / They are ___.</div><div class="sub"><b>Example:</b> <i>There is a bed near the door. It is white.</i></div></div>
+  <div class="sub">☐ there is / there are &nbsp;☐ a location word &nbsp;☐ capital letter + full stop</div>
+  <div class="sub goiY">💡 bed · desk · window · wardrobe — next to · in front of · under · on the left / right</div></details><details class="hoc"><summary>📘 Học trước khi làm · ✍ Read – correct – rewrite</summary><div class="kick k-amber"><span class="dot"></span>✍ Read – correct – rewrite</div>
+  <h2>Check your two sentences. ✅</h2>
+  <div class="vi">Đọc thầm · soát · sửa MỘT chỗ · đọc lại.</div>
+  <div class="spRow"><b>1 ·</b> Read quietly.</div>  <div class="spRow"><b>2 ·</b> Check: ☐ there is / there are right &nbsp;☐ it is / they are right &nbsp;☐ a location word &nbsp;☐ capital letter + full stop</div>  <div class="spRow"><b>3 ·</b> Fix one thing.</div>  <div class="spRow"><b>4 ·</b> Read it again.</div></details><details class="hoc"><summary>📘 Học trước khi làm · ㉚ Bài tập về nhà</summary><div class="kick k-amber"><span class="dot"></span>📚 Bài tập về nhà · Lesson 2</div>
   <h2>Bài tập về nhà 📚</h2>
   <div class="vi">Trước buổi sau: làm lại các câu sai, hoàn thành Extra, viết bài về nhà. Em có thể xem trước từ vựng bài mới ở phần Tùy chọn. Việc hoàn thành sau hạn ⏰ chỉ được tính một nửa số điểm tương ứng; nếu thầy đã duyệt gia hạn, em làm theo hạn mới.</div>
-  <div class="btvnDs"><div class="btvnTieu">📚 Bắt buộc · Required</div><a class="btvnNut" data-btvn="lai" href="#">🔁 Làm lại các câu em làm sai →</a><a class="btvnNut" data-btvn="extra" href="#">⭐ Làm phần Extra →</a><a class="btvnNut" data-btvn="viet" href="#">✍️ Viết bài về nhà →</a><a class="btvnNut" data-va="VA-KDA1-24-11" href="https://xuancongspk4d-cmd.github.io/khoi-dong-a1.html?nha=1&bai=A1RWC1L2" target="_blank" rel="noopener">🎯 Bài riêng của em: 5 câu →</a><div class="btvnBao" aria-live="polite"></div><div class="btvnTieu">Tự chọn · Optional</div><a class="btvnNut" href="https://xuancongspk4d-cmd.github.io/ghi-vo-a1.html?bai=A1RWC1L2" target="_blank" rel="noopener">📒 Ghi vào vở: từ vựng + ngữ pháp (chép tay) →</a><a class="btvnNut" data-btvn="tu" href="https://xuancongspk4d-cmd.github.io/hoc-a1-rw-c1l3.html?nha=1#6" target="_blank" rel="noopener">🃏 Xem trước từ vựng bài mới →</a></div>
+  <div class="btvnDs"><div class="btvnTieu">📚 Bắt buộc · Required</div><div class="btvnDong">✍ Write 6–8 sentences (at least 40 words) about a room in your home.</div><a class="btvnNut" data-btvn="lai" href="#">🔁 Làm lại các câu em làm sai →</a><a class="btvnNut" data-btvn="extra" href="#">⭐ Làm phần Extra →</a><a class="btvnNut" data-btvn="viet" href="#">✍️ Viết bài về nhà →</a><a class="btvnNut" data-va="VA-KDA1-24-11" href="https://xuancongspk4d-cmd.github.io/khoi-dong-a1.html?nha=1&bai=A1RWC1L2" target="_blank" rel="noopener">🎯 Bài riêng của em: 5 câu →</a><div class="btvnBao" aria-live="polite"></div><div class="btvnTieu">Tự chọn · Optional</div><a class="btvnNut" href="https://xuancongspk4d-cmd.github.io/ghi-vo-a1.html?bai=A1RWC1L2" target="_blank" rel="noopener">📒 Ghi vào vở: từ vựng + ngữ pháp (chép tay) →</a><a class="btvnNut" data-btvn="tu" href="https://xuancongspk4d-cmd.github.io/hoc-a1-rw-c1l3.html?nha=1#6" target="_blank" rel="noopener">🃏 Xem trước từ vựng bài mới →</a></div>
   <div class="grid btvnViet"><div class="card"><div class="big">✍️ Bài viết về nhà · bắt buộc ⭐</div><div class="sub">✍️ Write <b>6–8 sentences</b> (at least <b>40 words</b>) about <b>a room in your home</b>. Use <b>there is / there are</b>, colours, things and where they are (next to, on, under…).</div><div class="vi">Viết 6–8 câu (tối thiểu 40 từ) tả một căn phòng trong nhà em: dùng there is / there are, màu sắc, đồ vật và vị trí.</div></div></div>
   <div class="sub">👋 Next: <span class="glow">Lesson 3 · Apply Your Skills (Mars… on Earth)</span></div></details>
 <div class="cham"><div class="kick k-sky"><span class="dot"></span>⭐ Extra · look at the photo and complete</div>
@@ -207,32 +317,29 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
   <div class="vi">Gõ <b>there is (not)</b> hoặc <b>there are (not)</b>. 🔑 chấm điểm.</div>
   <div class="grid twocol">
     <div class="grid">
-      <div class="crow" data-qn="12"><span class="qno">17</span> <input class="gap" data-a="there are" placeholder="1–2 WORDS"> tables in the room.</div>
-      <div class="crow" data-qn="14"><span class="qno">18</span> <input class="gap" data-a="there isn’t|there is not|there isnt" placeholder="1–3 WORDS"> a teacher in the room.</div>
-      <div class="crow" data-qn="15"><span class="qno">19</span> <input class="gap" data-a="there aren’t|there are not|there arent" placeholder="1–3 WORDS"> any students in the room.</div>
-      <div class="crow" data-qn="16"><span class="qno">20</span> <input class="gap" data-a="there are" placeholder="1–2 WORDS"> two windows on the right.</div>
-      <div class="crow" data-qn="17"><span class="qno">21</span> <input class="gap" data-a="there is|there’s|theres" placeholder="1–2 WORDS"> a desk for the teacher near the windows.</div>
-      <div class="crow" data-qn="18"><span class="qno">22</span> <input class="gap" data-a="there are" placeholder="1–2 WORDS"> two screens at the front of the room.</div>
+      <div class="crow" data-qn="12"><span class="qno">13</span> <input class="gap" data-a="there are" placeholder="1–2 WORDS"> tables in the room.</div>
+      <div class="crow" data-qn="14"><span class="qno">14</span> <input class="gap" data-a="there isn’t|there is not|there isnt" placeholder="1–3 WORDS"> a teacher in the room.</div>
+      <div class="crow" data-qn="15"><span class="qno">15</span> <input class="gap" data-a="there aren’t|there are not|there arent" placeholder="1–3 WORDS"> any students in the room.</div>
+      <div class="crow" data-qn="16"><span class="qno">16</span> <input class="gap" data-a="there are" placeholder="1–2 WORDS"> two windows on the right.</div>
+      <div class="crow" data-qn="17"><span class="qno">17</span> <input class="gap" data-a="there is|there’s|theres" placeholder="1–2 WORDS"> a desk for the teacher near the windows.</div>
+      <div class="crow" data-qn="18"><span class="qno">18</span> <input class="gap" data-a="there are" placeholder="1–2 WORDS"> two screens at the front of the room.</div>
     </div>
     <div class="card"></div>
   </div></div>
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
-<section class="phan" data-si="21" data-p="5">
-<div class="phead"><span class="pso">Phần 5/5 · EXTRA</span> · ✔ True or False · the living room · câu 23–28</div>
+<section class="phan" data-si="18" data-p="5">
+<div class="phead"><span class="pso">Phần 5/5 · EXTRA</span> · ✔ True or False · the living room · câu 19–21</div>
 
 <div class="cham"><div class="kick k-green"><span class="dot"></span>⭐ Extra · look at the living room · true or false</div>
-  <h2>Six statements 🛋</h2>
+  <h2>Three statements 🛋</h2>
   <div class="vi">Bấm T hoặc F. Nếu sai, sửa lại câu cho đúng. 🔑 hiện đáp án.</div>
   <div class="grid twocol">
     <div class="grid">
-      <div class="tfrow tfcheck" data-qn="27"><div class="qt"><span class="qno">23</span>There is a sofa to the right of the window.</div><div class="tfwrap"><div class="qopt" data-q="tf27" data-ok="">True</div><div class="qopt" data-q="tf27">False</div></div><span class="fix"></span></div>
-      <div class="tfrow tfcheck" data-qn="28"><div class="qt"><span class="qno">24</span>There is a clock below the sofa.</div><div class="tfwrap"><div class="qopt" data-q="tf28">True</div><div class="qopt" data-q="tf28" data-ok="">False</div></div><span class="fix">✓ The clock is on the wall, to the right of the window.</span></div>
-      <div class="tfrow tfcheck" data-qn="29"><div class="qt"><span class="qno">25</span>There is a small chest of drawers to the left of the sofa.</div><div class="tfwrap"><div class="qopt" data-q="tf29">True</div><div class="qopt" data-q="tf29" data-ok="">False</div></div><span class="fix">✓ It is to the right of the sofa.</span></div>
-      <div class="tfrow tfcheck" data-qn="30"><div class="qt"><span class="qno">26</span>There are flowers beside the chest of drawers.</div><div class="tfwrap"><div class="qopt" data-q="tf30">True</div><div class="qopt" data-q="tf30" data-ok="">False</div></div><span class="fix">✓ The flowers are on top of the chest of drawers.</span></div>
-      <div class="tfrow tfcheck" data-qn="31"><div class="qt"><span class="qno">27</span>There are pictures on the wall above the chest of drawers.</div><div class="tfwrap"><div class="qopt" data-q="tf31" data-ok="">True</div><div class="qopt" data-q="tf31">False</div></div><span class="fix"></span></div>
-      <div class="tfrow tfcheck" data-qn="32"><div class="qt"><span class="qno">28</span>The lights are on top of the sofa.</div><div class="tfwrap"><div class="qopt" data-q="tf32">True</div><div class="qopt" data-q="tf32" data-ok="">False</div></div><span class="fix">✓ The lights are above the sofa.</span></div>
+      <div class="tfrow tfcheck" data-qn="28"><div class="qt"><span class="qno">19</span>There is a clock below the sofa.</div><div class="tfwrap"><div class="qopt" data-q="tf28">True</div><div class="qopt" data-q="tf28" data-ok="">False</div></div><span class="fix">✓ The clock is on the wall, to the right of the window.</span></div>
+      <div class="tfrow tfcheck" data-qn="29"><div class="qt"><span class="qno">20</span>There is a small chest of drawers to the left of the sofa.</div><div class="tfwrap"><div class="qopt" data-q="tf29">True</div><div class="qopt" data-q="tf29" data-ok="">False</div></div><span class="fix">✓ It is to the right of the sofa.</span></div>
+      <div class="tfrow tfcheck" data-qn="31"><div class="qt"><span class="qno">21</span>There are pictures on the wall above the chest of drawers.</div><div class="tfwrap"><div class="qopt" data-q="tf31" data-ok="">True</div><div class="qopt" data-q="tf31">False</div></div><span class="fix"></span></div>
     </div>
     <div class="card"></div>
   </div></div>

@@ -1,5 +1,150 @@
 <!DOCTYPE html>
 <html lang="en"><head><script>/* ==VA-DUPHONGGH-05-12== ban du phong GitHub: tieng -> kho tieng-1/tieng-2 */(function(){var T1="https://xuancongspk4d-cmd.github.io/tieng-1/",T2="https://xuancongspk4d-cmd.github.io/tieng-2/";function map(u){try{if(!u||typeof u!=="string")return u;var x=new URL(u,location.href),k=null;if(x.hostname==="audio.thaycong.com")k=x.pathname.slice(1);else if(x.origin===location.origin&&/^\/audio\//i.test(x.pathname))k=x.pathname.slice(7);if(k===null)return u;var d=decodeURIComponent(k);if(/^(USA1|USA2|USOC|assess)/i.test(d.split("/").pop()))return u;if(d.indexOf("/")<0)return T1+k+x.search;if(d.indexOf("luyen-noi/")===0)return "https://audio.thaycong.com/"+k;return T2+k+x.search;}catch(e){return u;}}window.__duPhongTieng=map;function boc(P){var d=Object.getOwnPropertyDescriptor(P,"src");if(d&&d.set)Object.defineProperty(P,"src",{get:d.get,set:function(v){d.set.call(this,map(v));},configurable:true});}boc(HTMLMediaElement.prototype);boc(HTMLSourceElement.prototype);var sa=Element.prototype.setAttribute;Element.prototype.setAttribute=function(n,v){if((this instanceof HTMLMediaElement||this instanceof HTMLSourceElement)&&String(n).toLowerCase()==="src")v=map(v);return sa.call(this,n,v);};var A=window.Audio;if(A){var N=function(s){return arguments.length?new A(map(s)):new A();};N.prototype=A.prototype;window.Audio=N;}var f=window.fetch;if(f)window.fetch=function(i,o){try{if(typeof i==="string")i=map(i);else if(i instanceof URL)i=map(String(i));else if(typeof Request!=="undefined"&&i instanceof Request){var m=map(i.url);if(m!==i.url)i=new Request(m,i);}}catch(_){}return f.call(this,i,o);};var xo=XMLHttpRequest.prototype.open;XMLHttpRequest.prototype.open=function(m,u){arguments[1]=map(u);return xo.apply(this,arguments);};function quet(){try{var e=document.querySelectorAll("audio[src],source[src],video[src]");for(var i=0;i<e.length;i++){var s=e[i].getAttribute("src"),m=map(s);if(m!==s)sa.call(e[i],"src",m);}}catch(_){}}var n=0,t=setInterval(function(){quet();if(++n>40)clearInterval(t);},500);document.addEventListener("DOMContentLoaded",quet);})();</script><meta name="robots" content="noindex,nofollow"><meta charset="utf-8"><!--VA-LAMNHE-25-09 · trang làm bài nhẹ — SINH TỪ trang học bằng sinh_lam_nhe.py, đừng sửa tay-->
+<script id="VA-HANGCHONOP-09-12">
+/* ==VA-HANGCHONOP-09-12== · HÀNG CHỜ NỘP BÀI KHI SUPABASE / MẠNG HỎNG (thầy 09/12: «làm thêm lớp đó cho khi supabase hỏng»).
+   Bọc window.fetch, CHỈ nhìn POST tới /rest/v1/submissions (bài làm). Gửi hỏng vì MẠNG (fetch ném lỗi) hoặc MÁY CHỦ 5xx / 408 / 429
+   → cất nguyên yêu cầu vào localStorage['hangChoNop'] + báo em «bài đã giữ trên máy, sẽ tự gửi lại».
+   KHÔNG đổi kết quả trả về: mã nộp vẫn nhận đúng lỗi như cũ (vẫn hiện nút nộp lại, sổ lỗi VA-SOLOI vẫn ghi).
+   Tự gửi lại: 4 giây sau khi mở trang · khi có mạng lại (online) · khi quay lại tab · mỗi 60 giây khi còn bài chờ.
+   2xx → xoá khỏi hàng · 4xx (409 trùng, 400 hồ sơ không còn…) → bỏ (gửi lại cũng vô ích) · mạng/5xx → giữ, thử sau. Quá 7 ngày → bỏ.
+   Chống trùng: cùng nội dung (body) chỉ giữ một bản; em bấm nộp lại mà lần ấy vào được → xoá bản đang chờ trùng nội dung.
+   Không giữ: BOARD-… (tín hiệu trên lớp), GAME-…, phiếu bình chọn (poll) — gửi muộn vô nghĩa.
+   Chèn ở VÙNG NGOÀI gói, ngay sau <head>, TRƯỚC mọi lớp bọc fetch khác → thấy body cuối cùng; gửi lại bằng fetch gốc. Nguồn: va_hangchonop.py */
+(function () {
+  var W = window;
+  if (W.__hangChoNop) return; W.__hangChoNop = 1;
+  var goc = W.fetch;
+  if (typeof goc !== 'function') return;
+  var KHOA = 'hangChoNop', TOI_DA = 40, HAN = 7 * 864e5, CO_BAN = 300000;
+  function doc() {
+    try { var a = JSON.parse(W.localStorage.getItem(KHOA) || '[]'); return Array.isArray(a) ? a : []; } catch (_) { return []; }
+  }
+  function luu(a) {
+    try {
+      if (!a.length) W.localStorage.removeItem(KHOA);
+      else W.localStorage.setItem(KHOA, JSON.stringify(a));
+      return true;
+    } catch (_) { return false; }
+  }
+  function laNop(u, o) {
+    try {
+      if (typeof u !== 'string' || !o || typeof o.body !== 'string') return false;
+      if (String(o.method || '').toUpperCase() !== 'POST') return false;
+      return /\/rest\/v1\/submissions(\?|$)/.test(u);
+    } catch (_) { return false; }
+  }
+  function nenGiu(body) {
+    try {
+      var g = JSON.parse(body); if (!g || typeof g !== 'object' || Array.isArray(g)) return false;
+      var ls = String(g.lesson || '');
+      if (/^(BOARD|GAME)-/.test(ls)) return false;
+      var it = g.items;
+      if (Array.isArray(it) && it[0] && (it[0].q === 'poll' || it[0].q === 'here')) return false;
+      return true;
+    } catch (_) { return false; }
+  }
+  function layDau(o) {
+    var h = {}, src = o.headers;
+    try {
+      if (src && typeof src.forEach === 'function' && !Array.isArray(src)) src.forEach(function (v, k) { h[k] = v; });
+      else if (Array.isArray(src)) src.forEach(function (p) { h[p[0]] = p[1]; });
+      else if (src) for (var k in src) if (Object.prototype.hasOwnProperty.call(src, k)) h[k] = src[k];
+    } catch (_) {}
+    return h;
+  }
+  function loiTam(st) { return st >= 500 || st === 408 || st === 429; }
+  var hop = null, hen = 0;
+  function bao(chu, mau) {
+    try {
+      var D = W.document; if (!D || !D.body) return;
+      if (!hop) {
+        hop = D.createElement('div'); hop.id = 'hangChoNopBao';
+        hop.style.cssText = 'position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:2147482000;max-width:92vw;'
+          + 'box-sizing:border-box;padding:12px 16px;border-radius:12px;font:600 15px/1.4 system-ui,sans-serif;'
+          + 'box-shadow:0 6px 24px rgba(0,0,0,.35);text-align:center;';
+        D.body.appendChild(hop);
+      }
+      hop.style.background = mau || '#7a4b00'; hop.style.color = '#fff'; hop.textContent = chu; hop.style.display = 'block';
+      clearTimeout(hen); hen = setTimeout(function () { if (hop) hop.style.display = 'none'; }, 9000);
+    } catch (_) {}
+  }
+  function giu(u, o) {
+    var a = doc(), b = o.body;
+    if (b.length > CO_BAN) return false;
+    for (var i = 0; i < a.length; i++) if (a[i].b === b) return true;
+    a.push({ luc: Date.now(), u: u, h: layDau(o), b: b, n: 0 });
+    while (a.length > TOI_DA) a.shift();
+    return luu(a);
+  }
+  function boTrung(b) {
+    var a = doc(), c = a.filter(function (x) { return x.b !== b; });
+    if (c.length !== a.length) luu(c);
+  }
+  var dangGui = false;
+  function guiLai() {
+    if (dangGui) return;
+    var a = doc(); if (!a.length) return;
+    var bay = Date.now();
+    a = a.filter(function (x) { return x && x.u && typeof x.b === 'string' && bay - (x.luc || 0) < HAN; });
+    luu(a);
+    var x = null;
+    for (var i = 0; i < a.length; i++) if (!a[i].dang || bay - a[i].dang > 30000) { x = a[i]; break; }
+    if (!x) return;
+    x.dang = bay; luu(a);
+    dangGui = true;
+    var xong = function (bo) {
+      dangGui = false;
+      var c = doc(), con = [];
+      for (var j = 0; j < c.length; j++) {
+        if (c[j].b === x.b) { if (!bo) { c[j].dang = 0; c[j].n = (c[j].n || 0) + 1; con.push(c[j]); } }
+        else con.push(c[j]);
+      }
+      luu(con);
+      if (bo === 'ok') {
+        if (!con.length) bao('✅ Đã gửi xong bài đang chờ lên máy chủ.', '#1f6b3a');
+        setTimeout(guiLai, 300);
+      }
+    };
+    try {
+      goc.call(W, x.u, { method: 'POST', headers: x.h, body: x.b }).then(function (r) {
+        var st = (r && r.status) || 0;
+        if (r && r.ok) xong('ok');
+        else if (st && !loiTam(st)) xong('bo');
+        else xong(false);
+      }, function () { xong(false); });
+    } catch (_) { xong(false); }
+  }
+  W.fetch = function (u, o) {
+    var nop = laNop(u, o);
+    var p = goc.apply(this, arguments);
+    if (!nop) return p;
+    var b = o.body;
+    return p.then(function (r) {
+      try {
+        if (r && r.ok) boTrung(b);
+        else if (r && loiTam(r.status) && nenGiu(b) && giu(u, o))
+          bao('📶 Máy chủ đang trục trặc — bài của em đã được GIỮ TRÊN MÁY và sẽ tự gửi lại. Đừng xoá dữ liệu trình duyệt nhé.');
+      } catch (_) {}
+      return r;
+    }, function (e) {
+      try {
+        if (nenGiu(b) && giu(u, o))
+          bao('📶 Mạng đang trục trặc — bài của em đã được GIỮ TRÊN MÁY và sẽ tự gửi lại khi có mạng.');
+      } catch (_) {}
+      throw e;
+    });
+  };
+  W.fetch.__daBocHangCho = 1;
+  W.__hangChoNopXem = function () { return doc(); };
+  W.__hangChoNopGui = guiLai;
+  try {
+    setTimeout(guiLai, 4000);
+    setInterval(function () { if (doc().length) guiLai(); }, 60000);
+    W.addEventListener('online', function () { setTimeout(guiLai, 1500); });
+    W.document.addEventListener('visibilitychange', function () { if (!W.document.hidden) setTimeout(guiLai, 1000); });
+  } catch (_) {}
+})();
+</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>B1-C6L1 · Animal Minds: can elephants hear with their feet? · làm bài</title>
 <style>
@@ -64,7 +209,7 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <div class="vi">Trang này dùng khi trang học trên máy không mở được. Số câu giống hệt trang học. Làm xong phần nào bấm «📤 Nộp phần này» — biết điểm ngay.</div>
 <div id="vao"></div>
 <section class="phan" data-si="7" data-p="1">
-<div class="phead"><span class="pso">Phần 1/5</span> · ✍ Skill check · which detail supports the claim? · câu 1–3</div>
+<div class="phead"><span class="pso">Phần 1/6</span> · ✍ Skill check · which detail supports the claim? · câu 1–3</div>
 <details class="hoc"><summary>📘 Học trước khi làm · Today&#x27;s plan</summary><div class="kick k-sky"><span class="dot"></span>Lesson 1 · Listening</div>
   <h2>Today’s plan · 60 minutes</h2>
 <div class="vi">Các chặng của buổi hôm nay.</div>
@@ -121,7 +266,7 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
 <section class="phan" data-si="8" data-p="2">
-<div class="phead"><span class="pso">Phần 2/5</span> · 🎧 Listen 1 · the podcast · câu 4–8</div>
+<div class="phead"><span class="pso">Phần 2/6</span> · 🎧 Listen 1 · the podcast · câu 4–8</div>
 
 <div class="cham"><div class="rws-body">
     <div class="rws-left">
@@ -143,27 +288,27 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
           <div class="qhead">Questions 4–8 · Multiple choice</div>
           <span class="qrule">Choose the correct answer, <b>A</b>, <b>B</b> or <b>C</b></span>
           <div class="qvi-vi">👉 Nghe toàn bộ podcast. Chọn đáp án đúng A, B hoặc C.</div>
-          <div class="qitem" data-qn="4" id="rq4" data-loi="1,2,4" data-loi-tay="1" data-cum="1:you say that elephants can hear with their feet. Is that really true?|2:Elephants can communicate with each other over long distances, and they don't only use their ears to do it.|4:it also travels through the ground as a vibration"><div class="qt"><span class="qno">4</span>What is the programme mainly about?</div>
+          <div class="qitem" data-qn="4" id="rq4" data-loi="1,2,4" data-loi-tay="1" data-cum="1:you say that elephants can hear with their feet. Is that really true?|2:Elephants can communicate with each other over long distances, and they don't only use their ears to do it.|4:it also travels through the ground as a vibration" data-cum-t="0.0-46.14"><div class="qt"><span class="qno">4</span>What is the programme mainly about?</div>
             <div class="qopt" data-q="q4">A · why elephants have very large ears</div>
             <div class="qopt" data-q="q4">B · how to keep elephants away from farms</div>
             <div class="qopt" data-q="q4" data-ok="">C · how elephants sense messages through the ground</div>
           </div>
-          <div class="qitem" data-qn="5" id="rq5" data-loi="4" data-loi-tay="1" data-cum="4:They make very deep sounds called rumbles."><div class="qt"><span class="qno">5</span>What are rumbles?</div>
+          <div class="qitem" data-qn="5" id="rq5" data-loi="4" data-loi-tay="1" data-cum="4:They make very deep sounds called rumbles." data-cum-t="29.73-46.14"><div class="qt"><span class="qno">5</span>What are rumbles?</div>
             <div class="qopt" data-q="q5" data-ok="">A · very deep sounds elephants make</div>
             <div class="qopt" data-q="q5">B · warning signs on the ground</div>
             <div class="qopt" data-q="q5">C · small earthquakes in Africa</div>
           </div>
-          <div class="qitem" data-qn="6" id="rq6" data-loi="6" data-loi-tay="1" data-cum="6:Their feet and the end of their trunk have special nerve endings"><div class="qt"><span class="qno">6</span>Where are the special nerve endings?</div>
+          <div class="qitem" data-qn="6" id="rq6" data-loi="6" data-loi-tay="1" data-cum="6:Their feet and the end of their trunk have special nerve endings" data-cum-t="48.87-73.07"><div class="qt"><span class="qno">6</span>Where are the special nerve endings?</div>
             <div class="qopt" data-q="q6">A · in the ears and the eyes</div>
             <div class="qopt" data-q="q6" data-ok="">B · in the feet and at the tip of the trunk</div>
             <div class="qopt" data-q="q6">C · in the back and the tail</div>
           </div>
-          <div class="qitem" data-qn="7" id="rq7" data-loi="6" data-loi-tay="1" data-cum="6:It leans forward, puts more weight on its front feet"><div class="qt"><span class="qno">7</span>What does an elephant often do to listen carefully?</div>
+          <div class="qitem" data-qn="7" id="rq7" data-loi="6" data-loi-tay="1" data-cum="6:It leans forward, puts more weight on its front feet" data-cum-t="48.87-73.07"><div class="qt"><span class="qno">7</span>What does an elephant often do to listen carefully?</div>
             <div class="qopt" data-q="q7" data-ok="">A · It leans forward, with more weight at the front.</div>
             <div class="qopt" data-q="q7">B · It lies down on its side.</div>
             <div class="qopt" data-q="q7">C · It flaps its ears quickly.</div>
           </div>
-          <div class="qitem" data-qn="8" id="rq8" data-loi="12" data-loi-tay="1" data-cum="12:they also help elephants stay cool. Flapping them helps the body lose heat on hot days."><div class="qt"><span class="qno">8</span>Besides hearing, how do the big ears help elephants?</div>
+          <div class="qitem" data-qn="8" id="rq8" data-loi="12" data-loi-tay="1" data-cum="12:they also help elephants stay cool. Flapping them helps the body lose heat on hot days." data-cum-t="127.03-135.73"><div class="qt"><span class="qno">8</span>Besides hearing, how do the big ears help elephants?</div>
             <div class="qopt" data-q="q8">A · They help elephants find water.</div>
             <div class="qopt" data-q="q8" data-ok="">B · They help elephants stay cool.</div>
             <div class="qopt" data-q="q8">C · They help elephants swim.</div>
@@ -176,7 +321,7 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
 <section class="phan" data-si="9" data-p="3">
-<div class="phead"><span class="pso">Phần 3/5</span> · 🎧 Listen 2 · evidence · câu 9–14</div>
+<div class="phead"><span class="pso">Phần 3/6</span> · 🎧 Listen 2 · evidence · câu 9–14</div>
 
 <div class="cham"><div class="rws-body">
     <div class="rws-left">
@@ -196,27 +341,27 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
       <div class="rqs">
         <div class="qgroup">
           <div class="qhead">Questions 9–14 · Evidence · Notes</div>
-          <span class="qrule">Questions 9–11: choose <b>A</b>, <b>B</b> or <b>C</b>. Questions 12–14: complete the notes.</span>
+          <span class="qrule">Questions 9–14: choose <b>A</b>, <b>B</b> or <b>C</b>. Questions 9–14: complete the notes.</span>
           <div class="qvi-vi">👉 Nghe lại. Câu 9–11: chọn chi tiết hỗ trợ / không hỗ trợ nhận định. Câu 12–14: điền MỘT TỪ VÀ/HOẶC MỘT SỐ lấy từ bài nghe.</div>
-          <div class="qitem" data-qn="9" id="rq9" data-loi="8" data-loi-tay="1" data-cum="8:The equipment sent vibrations into the ground. The elephants still reacted"><div class="qt"><span class="qno">9</span>Which result from the experiment supports the claim?</div>
+          <div class="qitem" data-qn="9" id="rq9" data-loi="8" data-loi-tay="1" data-cum="8:The equipment sent vibrations into the ground. The elephants still reacted" data-cum-t="75.93-104.51"><div class="qt"><span class="qno">9</span>Which result from the experiment supports the claim?</div>
             <div class="qopt" data-q="q9">A · The team recorded rumbles for many years.</div>
             <div class="qopt" data-q="q9">B · Elephants have nerve endings in their feet.</div>
             <div class="qopt" data-q="q9" data-ok="">C · The elephants reacted to vibrations sent into the ground.</div>
           </div>
-          <div class="qitem" data-qn="10" id="rq10" data-loi="6" data-loi-tay="1" data-cum="6:these can sense tiny movements in the ground"><div class="qt"><span class="qno">10</span>Which body detail best supports the idea that elephants feel the ground?</div>
+          <div class="qitem" data-qn="10" id="rq10" data-loi="6" data-loi-tay="1" data-cum="6:these can sense tiny movements in the ground" data-cum-t="48.87-73.07"><div class="qt"><span class="qno">10</span>Which body detail best supports the idea that elephants feel the ground?</div>
             <div class="qopt" data-q="q10">A · Their ears help them lose heat.</div>
             <div class="qopt" data-q="q10" data-ok="">B · Their feet can sense tiny movements.</div>
             <div class="qopt" data-q="q10">C · They live in family groups.</div>
           </div>
-          <div class="qitem" data-qn="11" id="rq11" data-loi="12" data-loi-tay="1" data-cum="12:they also help elephants stay cool. Flapping them helps the body lose heat on hot days."><div class="qt"><span class="qno">11</span>Which detail is <b>NOT</b> evidence of sensing messages through the ground?</div>
+          <div class="qitem" data-qn="11" id="rq11" data-loi="12" data-loi-tay="1" data-cum="12:they also help elephants stay cool. Flapping them helps the body lose heat on hot days." data-cum-t="127.03-135.73"><div class="qt"><span class="qno">11</span>Which detail is <b>NOT</b> evidence of sensing messages through the ground?</div>
             <div class="qopt" data-q="q11">A · Some elephants put their trunk down on the earth.</div>
             <div class="qopt" data-q="q11">B · Rumbles travel through the ground.</div>
             <div class="qopt" data-q="q11" data-ok="">C · Elephants flap their ears on hot days.</div>
           </div>
-          <div class="qt">Questions 12–14 · Complete the notes using ONE WORD AND/OR A NUMBER from the recording.</div>
-          <div class="qitem" data-qn="12" id="rq12" data-loi="4" data-loi-tay="1" data-cum="4:it also travels through the ground as a vibration"><div class="qt"><span class="qno">12</span>Under the ground, rumbles move as a <input class="gap" data-a="vibration" placeholder="ONE WORD"> .</div></div>
-          <div class="qitem" data-qn="13" id="rq13" data-loi="6" data-loi-tay="1" data-cum="6:sometimes lifts one foot off the ground"><div class="qt"><span class="qno">13</span>Sometimes an elephant lifts one <input class="gap" data-a="foot" placeholder="ONE WORD"> off the ground.</div></div>
-          <div class="qitem" data-qn="14" id="rq14" data-loi="8" data-loi-tay="1" data-cum="8:moved closer together"><div class="qt"><span class="qno">14</span>After the vibrations, the elephants moved <input class="gap" data-a="closer" placeholder="ONE WORD"> together.</div></div>
+          <div class="qt">Questions 9–14 · Complete the notes using ONE WORD AND/OR A NUMBER from the recording.</div>
+          <div class="qitem" data-qn="12" id="rq12" data-loi="4" data-loi-tay="1" data-cum="4:it also travels through the ground as a vibration" data-cum-t="29.73-46.14"><div class="qt"><span class="qno">12</span>Under the ground, rumbles move as a <input class="gap" data-a="vibration" placeholder="ONE WORD"> .</div></div>
+          <div class="qitem" data-qn="13" id="rq13" data-loi="6" data-loi-tay="1" data-cum="6:sometimes lifts one foot off the ground" data-cum-t="48.87-73.07"><div class="qt"><span class="qno">13</span>Sometimes an elephant lifts one <input class="gap" data-a="foot" placeholder="ONE WORD"> off the ground.</div></div>
+          <div class="qitem" data-qn="14" id="rq14" data-loi="8" data-loi-tay="1" data-cum="8:moved closer together" data-cum-t="75.93-104.51"><div class="qt"><span class="qno">14</span>After the vibrations, the elephants moved <input class="gap" data-a="closer" placeholder="ONE WORD"> together.</div></div>
         </div>
       </div>
     </div>
@@ -224,8 +369,8 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
-<section class="phan" data-si="17" data-p="4" id="extra">
-<div class="phead"><span class="pso">Phần 4/5 · EXTRA</span> · ✍ Vocabulary · fill the gap · câu 15–20</div>
+<section class="phan" data-si="13" data-p="4">
+<div class="phead"><span class="pso">Phần 4/6</span> · 🎧 Dictation · câu 15–19</div>
 <details class="hoc"><summary>📘 Học trước khi làm · Mẫu câu · This supports the claim because …</summary><div class="grid">
     <div>1 · sentence frame</div>
     <div>2 · your best detail · 3 students</div>
@@ -266,6 +411,24 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
     <div class="card"><div class="sub">2 · “Your detail is true, but it doesn’t support the claim.”</div></div>
     <div class="card"><div class="sub">3 · “Your ‘because’ was clear: ______.”</div></div>
   </div></details>
+<div class="cham"><div class="kick k-sky"><span class="dot"></span>🎮 Game cuối buổi · Dictation</div>
+  <h2>Listen twice and fill the gap 🎧</h2>
+<div class="vi">Nghe câu 2 lần, rồi điền 1 từ còn thiếu trước khi hết giờ ⏱. Không phân biệt chữ hoa, chữ thường.</div>
+  <div class="dictBar"><span class="dictSo">Câu tiếp: 1/5</span><span class="dictDem"></span></div>
+  <div class="dictGhi">📌 Bắt buộc ở nhà (5 câu · 1 từ) — Bấm ▶ ở từng câu để nghe lại thoải mái, không giới hạn thời gian.</div>
+  <div class="grid">
+    <div class="crow dictRow" data-qn="120" data-dt-a="0.00" data-dt-b="5.46"><span class="dictDau"><span class="qno">15</span><audio controls preload="none" src="audio/b1/b1-c6-ls1-nghe.mp3#t=0.00,5.46"></audio></span>Welcome to Animal Minds, our show about <input class="gap" data-a="surprising" placeholder="1 word"> animal abilities.</div>
+    <div class="crow dictRow" data-qn="121" data-dt-a="57.33" data-dt-b="62.08"><span class="dictDau"><span class="qno">16</span><audio controls preload="none" src="audio/b1/b1-c6-ls1-nghe.mp3#t=57.33,62.08"></audio></span>When an elephant wants to listen carefully, it often does something <input class="gap" data-a="interesting" placeholder="1 word">.</div>
+    <div class="crow dictRow" data-qn="122" data-dt-a="90.77" data-dt-b="95.72"><span class="dictDau"><span class="qno">17</span><audio controls preload="none" src="audio/b1/b1-c6-ls1-nghe.mp3#t=90.77,95.72"></audio></span>Then they played the <input class="gap" data-a="recordings" placeholder="1 word"> through the ground, not through the air.</div>
+    <div class="crow dictRow" data-qn="123" data-dt-a="106.39" data-dt-b="108.66"><span class="dictDau"><span class="qno">18</span><audio controls preload="none" src="audio/b1/b1-c6-ls1-nghe.mp3#t=106.39,108.66"></audio></span>How far can these <input class="gap" data-a="messages" placeholder="1 word"> go?</div>
+    <div class="crow dictRow" data-qn="124" data-dt-a="132.19" data-dt-b="135.80"><span class="dictDau"><span class="qno">19</span><audio controls preload="none" src="audio/b1/b1-c6-ls1-nghe.mp3#t=132.19,135.80"></audio></span>Flapping them <input class="gap" data-a="helps" placeholder="1 word"> the body lose heat on hot days.</div>
+  </div></div>
+<div class="ket"></div>
+<div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
+</section>
+<section class="phan" data-si="18" data-p="5" id="extra">
+<div class="phead"><span class="pso">Phần 5/6 · EXTRA</span> · ✍ Vocabulary · fill the gap · câu 20–25</div>
+
 <div class="cham"><div class="kick k-green"><span class="dot"></span>✍ Vocabulary · 8 words, 6 gaps</div>
   <h2>Fill the gap 🗂</h2>
   <div class="sub wbLenh">Tap a word, then tap a gap. Use each word once. 2 words are extra.</div>
@@ -274,27 +437,27 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
     <span class="tuchip">rumble</span><span class="tuchip">vibration</span><span class="tuchip">trunk</span><span class="tuchip">sense</span><span class="tuchip">nerve ending</span><span class="tuchip">lean forward</span><span class="tuchip">detect</span><span class="tuchip">communicate with</span>
   </div>
   <div class="grid">
-    <div class="qitem card" data-qn="15"><div class="sub"><span class="qno">15</span> The baby elephant held its mother’s tail with its <select class="blank" data-w="trunk"><option value="">— chọn —</option><option>rumble</option><option>vibration</option><option>trunk</option><option>sense</option><option>nerve ending</option><option>lean forward</option><option>detect</option><option>communicate with</option></select>.</div></div>
-    <div class="qitem card" data-qn="16"><div class="sub"><span class="qno">16</span> I felt the <select class="blank" data-w="vibration"><option value="">— chọn —</option><option>rumble</option><option>vibration</option><option>trunk</option><option>sense</option><option>nerve ending</option><option>lean forward</option><option>detect</option><option>communicate with</option></select> of the train under my feet.</div></div>
-    <div class="qitem card" data-qn="17"><div class="sub"><span class="qno">17</span> Doctors use special machines to <select class="blank" data-w="detect"><option value="">— chọn —</option><option>rumble</option><option>vibration</option><option>trunk</option><option>sense</option><option>nerve ending</option><option>lean forward</option><option>detect</option><option>communicate with</option></select> problems inside the body.</div></div>
-    <div class="qitem card" data-qn="18"><div class="sub"><span class="qno">18</span> Please <select class="blank" data-w="lean forward"><option value="">— chọn —</option><option>rumble</option><option>vibration</option><option>trunk</option><option>sense</option><option>nerve ending</option><option>lean forward</option><option>detect</option><option>communicate with</option></select> so you can see the picture on the board.</div></div>
-    <div class="qitem card" data-qn="19"><div class="sub"><span class="qno">19</span> Deaf people often <select class="blank" data-w="communicate with"><option value="">— chọn —</option><option>rumble</option><option>vibration</option><option>trunk</option><option>sense</option><option>nerve ending</option><option>lean forward</option><option>detect</option><option>communicate with</option></select> others by using sign language.</div></div>
-    <div class="qitem card" data-qn="20"><div class="sub"><span class="qno">20</span> We heard the low <select class="blank" data-w="rumble"><option value="">— chọn —</option><option>rumble</option><option>vibration</option><option>trunk</option><option>sense</option><option>nerve ending</option><option>lean forward</option><option>detect</option><option>communicate with</option></select> of thunder far away.</div></div>
+    <div class="qitem card" data-qn="15"><div class="sub"><span class="qno">20</span> The baby elephant held its mother’s tail with its <select class="blank" data-w="trunk"><option value="">— chọn —</option><option>rumble</option><option>vibration</option><option>trunk</option><option>sense</option><option>nerve ending</option><option>lean forward</option><option>detect</option><option>communicate with</option></select>.</div></div>
+    <div class="qitem card" data-qn="16"><div class="sub"><span class="qno">21</span> I felt the <select class="blank" data-w="vibration"><option value="">— chọn —</option><option>rumble</option><option>vibration</option><option>trunk</option><option>sense</option><option>nerve ending</option><option>lean forward</option><option>detect</option><option>communicate with</option></select> of the train under my feet.</div></div>
+    <div class="qitem card" data-qn="17"><div class="sub"><span class="qno">22</span> Doctors use special machines to <select class="blank" data-w="detect"><option value="">— chọn —</option><option>rumble</option><option>vibration</option><option>trunk</option><option>sense</option><option>nerve ending</option><option>lean forward</option><option>detect</option><option>communicate with</option></select> problems inside the body.</div></div>
+    <div class="qitem card" data-qn="18"><div class="sub"><span class="qno">23</span> Please <select class="blank" data-w="lean forward"><option value="">— chọn —</option><option>rumble</option><option>vibration</option><option>trunk</option><option>sense</option><option>nerve ending</option><option>lean forward</option><option>detect</option><option>communicate with</option></select> so you can see the picture on the board.</div></div>
+    <div class="qitem card" data-qn="19"><div class="sub"><span class="qno">24</span> Deaf people often <select class="blank" data-w="communicate with"><option value="">— chọn —</option><option>rumble</option><option>vibration</option><option>trunk</option><option>sense</option><option>nerve ending</option><option>lean forward</option><option>detect</option><option>communicate with</option></select> others by using sign language.</div></div>
+    <div class="qitem card" data-qn="20"><div class="sub"><span class="qno">25</span> We heard the low <select class="blank" data-w="rumble"><option value="">— chọn —</option><option>rumble</option><option>vibration</option><option>trunk</option><option>sense</option><option>nerve ending</option><option>lean forward</option><option>detect</option><option>communicate with</option></select> of thunder far away.</div></div>
   </div></div>
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
-<section class="phan" data-si="18" data-p="5">
-<div class="phead"><span class="pso">Phần 5/5 · EXTRA</span> · ✍ Relevant or not relevant? · câu 21–24</div>
+<section class="phan" data-si="19" data-p="6">
+<div class="phead"><span class="pso">Phần 6/6 · EXTRA</span> · ✍ Relevant or not relevant? · câu 26–29</div>
 
 <div class="cham"><div class="kick k-green"><span class="dot"></span>✍ Relevant or not? · 4 questions</div>
   <h2>Relevant or not relevant? ✍</h2>
 <div class="vi">Chi tiết có liên quan tới nhận định (A) hay không (B)? 🔑 chấm điểm.</div>
   <div class="grid">
-    <div class="crow" data-qn="21"><span class="qno">21</span> Claim: “Elephants send messages through the ground.” Detail: “Their calls produce vibrations in the earth.”<span class="qopt inline" data-q="k21" data-ok="">A · relevant</span><span class="qopt inline" data-q="k21">B · not relevant</span></div>
-    <div class="crow" data-qn="22"><span class="qno">22</span> Claim: “Elephants send messages through the ground.” Detail: “Elephants eat grass and leaves.”<span class="qopt inline" data-q="k22">A · relevant</span><span class="qopt inline" data-q="k22" data-ok="">B · not relevant</span></div>
-    <div class="crow" data-qn="23"><span class="qno">23</span> Claim: “Elephants listen carefully with their bodies.” Detail: “Some elephants touch the earth with the tip of their trunk.”<span class="qopt inline" data-q="k23" data-ok="">A · relevant</span><span class="qopt inline" data-q="k23">B · not relevant</span></div>
-    <div class="crow" data-qn="24"><span class="qno">24</span> Claim: “Elephants listen carefully with their bodies.” Detail: “Elephants can live for about 60 years.”<span class="qopt inline" data-q="k24">A · relevant</span><span class="qopt inline" data-q="k24" data-ok="">B · not relevant</span></div>
+    <div class="crow" data-qn="21"><span class="qno">26</span> Claim: “Elephants send messages through the ground.” Detail: “Their calls produce vibrations in the earth.”<span class="qopt inline" data-q="k21" data-ok="">A · relevant</span><span class="qopt inline" data-q="k21">B · not relevant</span></div>
+    <div class="crow" data-qn="22"><span class="qno">27</span> Claim: “Elephants send messages through the ground.” Detail: “Elephants eat grass and leaves.”<span class="qopt inline" data-q="k22">A · relevant</span><span class="qopt inline" data-q="k22" data-ok="">B · not relevant</span></div>
+    <div class="crow" data-qn="23"><span class="qno">28</span> Claim: “Elephants listen carefully with their bodies.” Detail: “Some elephants touch the earth with the tip of their trunk.”<span class="qopt inline" data-q="k23" data-ok="">A · relevant</span><span class="qopt inline" data-q="k23">B · not relevant</span></div>
+    <div class="crow" data-qn="24"><span class="qno">29</span> Claim: “Elephants listen carefully with their bodies.” Detail: “Elephants can live for about 60 years.”<span class="qopt inline" data-q="k24">A · relevant</span><span class="qopt inline" data-q="k24" data-ok="">B · not relevant</span></div>
   </div></div>
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>

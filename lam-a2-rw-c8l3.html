@@ -1,5 +1,150 @@
 <!DOCTYPE html>
 <html lang="en"><head><script>/* ==VA-DUPHONGGH-05-12== ban du phong GitHub: tieng -> kho tieng-1/tieng-2 */(function(){var T1="https://xuancongspk4d-cmd.github.io/tieng-1/",T2="https://xuancongspk4d-cmd.github.io/tieng-2/";function map(u){try{if(!u||typeof u!=="string")return u;var x=new URL(u,location.href),k=null;if(x.hostname==="audio.thaycong.com")k=x.pathname.slice(1);else if(x.origin===location.origin&&/^\/audio\//i.test(x.pathname))k=x.pathname.slice(7);if(k===null)return u;var d=decodeURIComponent(k);if(/^(USA1|USA2|USOC|assess)/i.test(d.split("/").pop()))return u;if(d.indexOf("/")<0)return T1+k+x.search;if(d.indexOf("luyen-noi/")===0)return "https://audio.thaycong.com/"+k;return T2+k+x.search;}catch(e){return u;}}window.__duPhongTieng=map;function boc(P){var d=Object.getOwnPropertyDescriptor(P,"src");if(d&&d.set)Object.defineProperty(P,"src",{get:d.get,set:function(v){d.set.call(this,map(v));},configurable:true});}boc(HTMLMediaElement.prototype);boc(HTMLSourceElement.prototype);var sa=Element.prototype.setAttribute;Element.prototype.setAttribute=function(n,v){if((this instanceof HTMLMediaElement||this instanceof HTMLSourceElement)&&String(n).toLowerCase()==="src")v=map(v);return sa.call(this,n,v);};var A=window.Audio;if(A){var N=function(s){return arguments.length?new A(map(s)):new A();};N.prototype=A.prototype;window.Audio=N;}var f=window.fetch;if(f)window.fetch=function(i,o){try{if(typeof i==="string")i=map(i);else if(i instanceof URL)i=map(String(i));else if(typeof Request!=="undefined"&&i instanceof Request){var m=map(i.url);if(m!==i.url)i=new Request(m,i);}}catch(_){}return f.call(this,i,o);};var xo=XMLHttpRequest.prototype.open;XMLHttpRequest.prototype.open=function(m,u){arguments[1]=map(u);return xo.apply(this,arguments);};function quet(){try{var e=document.querySelectorAll("audio[src],source[src],video[src]");for(var i=0;i<e.length;i++){var s=e[i].getAttribute("src"),m=map(s);if(m!==s)sa.call(e[i],"src",m);}}catch(_){}}var n=0,t=setInterval(function(){quet();if(++n>40)clearInterval(t);},500);document.addEventListener("DOMContentLoaded",quet);})();</script><meta name="robots" content="noindex,nofollow"><meta charset="utf-8"><!--VA-LAMNHE-25-09 · trang làm bài nhẹ — SINH TỪ trang học bằng sinh_lam_nhe.py, đừng sửa tay-->
+<script id="VA-HANGCHONOP-09-12">
+/* ==VA-HANGCHONOP-09-12== · HÀNG CHỜ NỘP BÀI KHI SUPABASE / MẠNG HỎNG (thầy 09/12: «làm thêm lớp đó cho khi supabase hỏng»).
+   Bọc window.fetch, CHỈ nhìn POST tới /rest/v1/submissions (bài làm). Gửi hỏng vì MẠNG (fetch ném lỗi) hoặc MÁY CHỦ 5xx / 408 / 429
+   → cất nguyên yêu cầu vào localStorage['hangChoNop'] + báo em «bài đã giữ trên máy, sẽ tự gửi lại».
+   KHÔNG đổi kết quả trả về: mã nộp vẫn nhận đúng lỗi như cũ (vẫn hiện nút nộp lại, sổ lỗi VA-SOLOI vẫn ghi).
+   Tự gửi lại: 4 giây sau khi mở trang · khi có mạng lại (online) · khi quay lại tab · mỗi 60 giây khi còn bài chờ.
+   2xx → xoá khỏi hàng · 4xx (409 trùng, 400 hồ sơ không còn…) → bỏ (gửi lại cũng vô ích) · mạng/5xx → giữ, thử sau. Quá 7 ngày → bỏ.
+   Chống trùng: cùng nội dung (body) chỉ giữ một bản; em bấm nộp lại mà lần ấy vào được → xoá bản đang chờ trùng nội dung.
+   Không giữ: BOARD-… (tín hiệu trên lớp), GAME-…, phiếu bình chọn (poll) — gửi muộn vô nghĩa.
+   Chèn ở VÙNG NGOÀI gói, ngay sau <head>, TRƯỚC mọi lớp bọc fetch khác → thấy body cuối cùng; gửi lại bằng fetch gốc. Nguồn: va_hangchonop.py */
+(function () {
+  var W = window;
+  if (W.__hangChoNop) return; W.__hangChoNop = 1;
+  var goc = W.fetch;
+  if (typeof goc !== 'function') return;
+  var KHOA = 'hangChoNop', TOI_DA = 40, HAN = 7 * 864e5, CO_BAN = 300000;
+  function doc() {
+    try { var a = JSON.parse(W.localStorage.getItem(KHOA) || '[]'); return Array.isArray(a) ? a : []; } catch (_) { return []; }
+  }
+  function luu(a) {
+    try {
+      if (!a.length) W.localStorage.removeItem(KHOA);
+      else W.localStorage.setItem(KHOA, JSON.stringify(a));
+      return true;
+    } catch (_) { return false; }
+  }
+  function laNop(u, o) {
+    try {
+      if (typeof u !== 'string' || !o || typeof o.body !== 'string') return false;
+      if (String(o.method || '').toUpperCase() !== 'POST') return false;
+      return /\/rest\/v1\/submissions(\?|$)/.test(u);
+    } catch (_) { return false; }
+  }
+  function nenGiu(body) {
+    try {
+      var g = JSON.parse(body); if (!g || typeof g !== 'object' || Array.isArray(g)) return false;
+      var ls = String(g.lesson || '');
+      if (/^(BOARD|GAME)-/.test(ls)) return false;
+      var it = g.items;
+      if (Array.isArray(it) && it[0] && (it[0].q === 'poll' || it[0].q === 'here')) return false;
+      return true;
+    } catch (_) { return false; }
+  }
+  function layDau(o) {
+    var h = {}, src = o.headers;
+    try {
+      if (src && typeof src.forEach === 'function' && !Array.isArray(src)) src.forEach(function (v, k) { h[k] = v; });
+      else if (Array.isArray(src)) src.forEach(function (p) { h[p[0]] = p[1]; });
+      else if (src) for (var k in src) if (Object.prototype.hasOwnProperty.call(src, k)) h[k] = src[k];
+    } catch (_) {}
+    return h;
+  }
+  function loiTam(st) { return st >= 500 || st === 408 || st === 429; }
+  var hop = null, hen = 0;
+  function bao(chu, mau) {
+    try {
+      var D = W.document; if (!D || !D.body) return;
+      if (!hop) {
+        hop = D.createElement('div'); hop.id = 'hangChoNopBao';
+        hop.style.cssText = 'position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:2147482000;max-width:92vw;'
+          + 'box-sizing:border-box;padding:12px 16px;border-radius:12px;font:600 15px/1.4 system-ui,sans-serif;'
+          + 'box-shadow:0 6px 24px rgba(0,0,0,.35);text-align:center;';
+        D.body.appendChild(hop);
+      }
+      hop.style.background = mau || '#7a4b00'; hop.style.color = '#fff'; hop.textContent = chu; hop.style.display = 'block';
+      clearTimeout(hen); hen = setTimeout(function () { if (hop) hop.style.display = 'none'; }, 9000);
+    } catch (_) {}
+  }
+  function giu(u, o) {
+    var a = doc(), b = o.body;
+    if (b.length > CO_BAN) return false;
+    for (var i = 0; i < a.length; i++) if (a[i].b === b) return true;
+    a.push({ luc: Date.now(), u: u, h: layDau(o), b: b, n: 0 });
+    while (a.length > TOI_DA) a.shift();
+    return luu(a);
+  }
+  function boTrung(b) {
+    var a = doc(), c = a.filter(function (x) { return x.b !== b; });
+    if (c.length !== a.length) luu(c);
+  }
+  var dangGui = false;
+  function guiLai() {
+    if (dangGui) return;
+    var a = doc(); if (!a.length) return;
+    var bay = Date.now();
+    a = a.filter(function (x) { return x && x.u && typeof x.b === 'string' && bay - (x.luc || 0) < HAN; });
+    luu(a);
+    var x = null;
+    for (var i = 0; i < a.length; i++) if (!a[i].dang || bay - a[i].dang > 30000) { x = a[i]; break; }
+    if (!x) return;
+    x.dang = bay; luu(a);
+    dangGui = true;
+    var xong = function (bo) {
+      dangGui = false;
+      var c = doc(), con = [];
+      for (var j = 0; j < c.length; j++) {
+        if (c[j].b === x.b) { if (!bo) { c[j].dang = 0; c[j].n = (c[j].n || 0) + 1; con.push(c[j]); } }
+        else con.push(c[j]);
+      }
+      luu(con);
+      if (bo === 'ok') {
+        if (!con.length) bao('✅ Đã gửi xong bài đang chờ lên máy chủ.', '#1f6b3a');
+        setTimeout(guiLai, 300);
+      }
+    };
+    try {
+      goc.call(W, x.u, { method: 'POST', headers: x.h, body: x.b }).then(function (r) {
+        var st = (r && r.status) || 0;
+        if (r && r.ok) xong('ok');
+        else if (st && !loiTam(st)) xong('bo');
+        else xong(false);
+      }, function () { xong(false); });
+    } catch (_) { xong(false); }
+  }
+  W.fetch = function (u, o) {
+    var nop = laNop(u, o);
+    var p = goc.apply(this, arguments);
+    if (!nop) return p;
+    var b = o.body;
+    return p.then(function (r) {
+      try {
+        if (r && r.ok) boTrung(b);
+        else if (r && loiTam(r.status) && nenGiu(b) && giu(u, o))
+          bao('📶 Máy chủ đang trục trặc — bài của em đã được GIỮ TRÊN MÁY và sẽ tự gửi lại. Đừng xoá dữ liệu trình duyệt nhé.');
+      } catch (_) {}
+      return r;
+    }, function (e) {
+      try {
+        if (nenGiu(b) && giu(u, o))
+          bao('📶 Mạng đang trục trặc — bài của em đã được GIỮ TRÊN MÁY và sẽ tự gửi lại khi có mạng.');
+      } catch (_) {}
+      throw e;
+    });
+  };
+  W.fetch.__daBocHangCho = 1;
+  W.__hangChoNopXem = function () { return doc(); };
+  W.__hangChoNopGui = guiLai;
+  try {
+    setTimeout(guiLai, 4000);
+    setInterval(function () { if (doc().length) guiLai(); }, 60000);
+    W.addEventListener('online', function () { setTimeout(guiLai, 1500); });
+    W.document.addEventListener('visibilitychange', function () { if (!W.document.hidden) setTimeout(guiLai, 1000); });
+  } catch (_) {}
+})();
+</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>A2 RW Ch8 L3 · Food for All 🌱🌏 · làm bài</title>
 <style>
@@ -63,41 +208,13 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <h1>A2 RW Ch8 L3 · Food for All 🌱🌏</h1>
 <div class="vi">Trang này dùng khi trang học trên máy không mở được. Số câu giống hệt trang học. Làm xong phần nào bấm «📤 Nộp phần này» — biết điểm ngay.</div>
 <div id="vao"></div>
-<section class="phan" data-si="4" data-p="1">
-<div class="phead"><span class="pso">Phần 1/7</span> · Review · Lessons 1 &amp; 2 · câu 1</div>
+<section class="phan" data-si="6" data-p="1">
+<div class="phead"><span class="pso">Phần 1/8</span> · Skill check · Making inferences · câu 1</div>
 
-<div class="cham"><div class="kick k-coral"><span class="dot"></span>Review · 🔄 What do you remember?</div>
-  <h2>Lessons 1 &amp; 2 — quick review</h2>
-<div class="vi">Ôn nhanh hai bài trước — nhớ lại rồi mới đi tiếp.</div>
-  <div class="grid twocol">
-    <div class="card"><div class="big">💬 What is an <b>inference</b>?</div>
-      </div>
-    <div class="card"><div class="big"><span class="qno">1</span>Name <b>three</b> kinds of <b>support</b> for your ideas.</div><div data-qn="2"><span class="qopt inline" data-q="rv832">first · next · finally</span><span class="qopt inline" data-q="rv832">nouns · verbs · adjectives</span><span class="qopt inline" data-q="rv832" data-ok="">facts · reasons · examples</span></div></div>
-    <div class="card"><div class="big">💬 <b>Much</b> or <b>many</b>? Give one example of each.</div>
-      </div>
-    <div class="card"><div class="big">💬 What is an <b>alphabox</b>?</div>
-      </div>
-  </div></div>
-<div class="ket"></div>
-<div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
-</section>
-<section class="phan" data-si="8" data-p="2">
-<div class="phead"><span class="pso">Phần 2/7</span> · Skill check · Making inferences · câu 2</div>
-<details class="hoc"><summary>📘 Học trước khi làm · Before you read</summary><div class="kick k-lav"><span class="dot"></span>Before you read · 💬 discuss</div>
-  <h2>Food and learning by doing 🌱</h2>
-  <div class="sub">Think for 30 seconds. Write <b>keywords</b>. Share <b>one</b> answer.</div>
-  <div class="vi">Thức ăn và học qua thực hành. Nghĩ 30 giây, ghi từ khoá rồi chia sẻ một câu trả lời.</div>
-  <div class="grid">
-    <div class="bigq">🥦 What <b>vegetables</b> did you eat this week?<div class="vi">Tuần này em đã ăn những loại rau gì?</div></div>
-    <div class="bigq">🚜 Have you ever <b>visited a farm</b> or grown a plant?<div class="vi">Em đã từng thăm trang trại hoặc trồng cây chưa?</div></div>
-    <div class="bigq">🌱 What would you like to <b>learn</b> on a farm?<div class="vi">Em muốn học điều gì ở một trang trại?</div></div>
-  </div>
-  <div class="sub">💬 <b>I ate…</b> · <b>I saw… / I grew… / Not yet.</b> · <b>I’d like to learn how to…</b> <i>— grow vegetables · plant seeds · care for animals</i></div>
-  <div class="vi">Không chấm điểm — thầy gọi 2–3 em, mỗi em một câu.</div></details>
 <div class="cham"><div class="kick"><span class="dot"></span>Skill check · before we read</div>
   <h2>What can a good reader do to <b>make inferences</b>? 🧠</h2>
 <div class="vi">Kiểm tra xem em đã nắm kỹ năng chưa, trước khi dùng nó vào bài thật.</div>
-  <div class="sub"><span class="qno">2</span>What helps a good reader make <b>inferences</b>?</div>
+  <div class="sub"><span class="qno">1</span>What helps a good reader make <b>inferences</b>?</div>
   <div class="grid">
     <div data-qn="5" class="qopt" data-q="e">a · look up every word in a dictionary</div> <div data-qn="6" class="qopt" data-q="e">b · understand every word of the text</div> <div data-qn="7" class="qopt" data-q="e" data-ok="">c · think about what you already know and ask questions</div>
   </div>
@@ -107,8 +224,8 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
-<section class="phan" data-si="9" data-p="3">
-<div class="phead"><span class="pso">Phần 3/7</span> · Predict the text · câu —</div>
+<section class="phan" data-si="7" data-p="2">
+<div class="phead"><span class="pso">Phần 2/8</span> · Predict the text · câu —</div>
 
 <div class="cham"><div class="kick k-lav"><span class="dot"></span>🔮 Predict</div>
   <h2>“Food for All”</h2>
@@ -140,8 +257,8 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
-<section class="phan" data-si="10" data-p="4">
-<div class="phead"><span class="pso">Phần 4/7</span> · 💡 Skim · Matching headings · câu 3–6</div>
+<section class="phan" data-si="8" data-p="3">
+<div class="phead"><span class="pso">Phần 3/8</span> · 💡 Skim · Matching headings · câu 2–5</div>
 
 <div class="cham"><div class="rws-body">
     <div class="rws-left">
@@ -155,25 +272,25 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
       </div>
     </div>
     <div class="rws-right">
-      <div class="rhead">Questions 3–6 · Matching headings</div>
+      <div class="rhead">Questions 2–5 · Matching headings</div>
       <div class="rqs">
       <div class="qgroup">
-        <div class="qhead">Questions 3–6 · Matching headings</div>
+        <div class="qhead">Questions 2–5 · Matching headings</div>
         <span class="qrule">Choose the correct heading for each paragraph from the list, <b>i–vi</b>. Use each heading only once. There are more headings than paragraphs.</span>
         <div class="qvi">Skim: read the first and last sentence of each paragraph. Was your prediction right?</div>
         <div class="qvi"><b>i</b> · More people, more food needed<br><b>ii</b> · How fish farms can feed big cities<br><b>iii</b> · Good news for the future<br><b>iv</b> · Farming that goes up, not out<br><b>v</b> · Why young people do not want to be farmers<br><b>vi</b> · A top farming university leads the way</div>
-        <div class="qitem" data-qn="103"><div class="qt"><span class="qno">3</span>Paragraph <b>1</b></div><div class="qopt inline" data-q="k1">i</div><div class="qopt inline" data-q="k1">ii</div><div class="qopt inline" data-q="k1">iii</div><div class="qopt inline" data-q="k1" data-ok="">iv</div><div class="qopt inline" data-q="k1">v</div><div class="qopt inline" data-q="k1">vi</div></div>
-        <div class="qitem" data-qn="104"><div class="qt"><span class="qno">4</span>Paragraph <b>2</b></div><div class="qopt inline" data-q="k2" data-ok="">i</div><div class="qopt inline" data-q="k2">ii</div><div class="qopt inline" data-q="k2">iii</div><div class="qopt inline" data-q="k2">iv</div><div class="qopt inline" data-q="k2">v</div><div class="qopt inline" data-q="k2">vi</div></div>
-        <div class="qitem" data-qn="105"><div class="qt"><span class="qno">5</span>Paragraph <b>3</b></div><div class="qopt inline" data-q="k3">i</div><div class="qopt inline" data-q="k3">ii</div><div class="qopt inline" data-q="k3">iii</div><div class="qopt inline" data-q="k3">iv</div><div class="qopt inline" data-q="k3">v</div><div class="qopt inline" data-q="k3" data-ok="">vi</div></div>
-        <div class="qitem" data-qn="106"><div class="qt"><span class="qno">6</span>Paragraph <b>4</b></div><div class="qopt inline" data-q="k4">i</div><div class="qopt inline" data-q="k4">ii</div><div class="qopt inline" data-q="k4" data-ok="">iii</div><div class="qopt inline" data-q="k4">iv</div><div class="qopt inline" data-q="k4">v</div><div class="qopt inline" data-q="k4">vi</div></div>
+        <div class="qitem" data-qn="103"><div class="qt"><span class="qno">2</span>Paragraph <b>1</b></div><div class="qopt inline" data-q="k1">i</div><div class="qopt inline" data-q="k1">ii</div><div class="qopt inline" data-q="k1">iii</div><div class="qopt inline" data-q="k1" data-ok="">iv</div><div class="qopt inline" data-q="k1">v</div><div class="qopt inline" data-q="k1">vi</div></div>
+        <div class="qitem" data-qn="104"><div class="qt"><span class="qno">3</span>Paragraph <b>2</b></div><div class="qopt inline" data-q="k2" data-ok="">i</div><div class="qopt inline" data-q="k2">ii</div><div class="qopt inline" data-q="k2">iii</div><div class="qopt inline" data-q="k2">iv</div><div class="qopt inline" data-q="k2">v</div><div class="qopt inline" data-q="k2">vi</div></div>
+        <div class="qitem" data-qn="105"><div class="qt"><span class="qno">4</span>Paragraph <b>3</b></div><div class="qopt inline" data-q="k3">i</div><div class="qopt inline" data-q="k3">ii</div><div class="qopt inline" data-q="k3">iii</div><div class="qopt inline" data-q="k3">iv</div><div class="qopt inline" data-q="k3">v</div><div class="qopt inline" data-q="k3" data-ok="">vi</div></div>
+        <div class="qitem" data-qn="106"><div class="qt"><span class="qno">5</span>Paragraph <b>4</b></div><div class="qopt inline" data-q="k4">i</div><div class="qopt inline" data-q="k4">ii</div><div class="qopt inline" data-q="k4" data-ok="">iii</div><div class="qopt inline" data-q="k4">iv</div><div class="qopt inline" data-q="k4">v</div><div class="qopt inline" data-q="k4">vi</div></div>
       </div>
       </div>    </div>
   </div></div>
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
-<section class="phan" data-si="11" data-p="5">
-<div class="phead"><span class="pso">Phần 5/7</span> · 📖 Read · Food for All ¶1–3 · câu 7–12</div>
+<section class="phan" data-si="9" data-p="4">
+<div class="phead"><span class="pso">Phần 4/8</span> · 📖 Read · Food for All ¶1–3 · câu 6–9</div>
 
 <div class="cham"><div class="rws-body">
     <div class="rws-left">
@@ -188,28 +305,21 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
       </div>
     </div>
     <div class="rws-right">
-      <div class="rhead">Questions 7–12</div>
+      <div class="rhead">Questions 6–9</div>
       <div class="rqs">
       <div class="qgroup">
-        <div class="qhead">Questions 7–8 · Choose TWO letters</div>
-        <span class="qrule">Choose <b>TWO</b> letters, <b>a–d</b>, for each question</span>
-        <div class="qvi">Read ¶1–2 again. What does the writer NOT say, but you can work out?</div>
-        <div class="qitem cols" data-qn="21"><div class="qt"><span class="qno">7</span>What can you infer from <b>Paragraph 1</b>?</div><div class="opts"><div class="qopt" data-q="q1" data-ok="" data-multi="">a · In the future, Jack Ng’s greenhouses will make enough food to feed everyone in Singapore.</div><div class="qopt" data-q="q1" data-ok="" data-multi="">b · Food is probably expensive in Singapore.</div><div class="qopt" data-q="q1" data-multi="">c · Jack Ng has plans to open animal farms.</div><div class="qopt" data-q="q1" data-multi="">d · Singapore grows most of its own food.</div></div></div>
-        <div class="qitem cols" data-qn="22"><div class="qt"><span class="qno">8</span>What can you infer from <b>Paragraph 2</b>?</div><div class="opts"><div class="qopt" data-q="q2" data-ok="" data-multi="">a · The FAO is concerned about meeting the world’s food demands.</div><div class="qopt" data-q="q2" data-multi="">b · The 3 billion new people will mostly be poor.</div><div class="qopt" data-q="q2" data-ok="" data-multi="">c · Urban areas have more job opportunities (with better pay).</div><div class="qopt" data-q="q2" data-multi="">d · People will eat less meat in the future.</div></div></div>
-      </div>
-      <div class="qgroup">
-        <div class="qhead">Question 9 · Multiple choice</div>
+        <div class="qhead">Question 6 · Multiple choice</div>
         <span class="qrule">Choose the correct letter(s), <b>a</b>, <b>b</b>, <b>c</b> or <b>d</b></span>
         <div class="qvi">¶3 has sentence numbers 1–10.</div>
-        <div class="qitem cols" data-qn="28"><div class="qt"><span class="qno">9</span>Which sentence supports the inference that <b>the Dutch climate can be cold</b>?</div><div class="opts"><div class="qopt" data-q="q8">a · Sentence 5</div><div class="qopt" data-q="q8" data-ok="">b · Sentence 4</div><div class="qopt" data-q="q8">c · Sentence 9</div><div class="qopt" data-q="q8">d · Sentence 10</div></div></div>
+        <div class="qitem cols" data-qn="28"><div class="qt"><span class="qno">6</span>Which sentence supports the inference that <b>the Dutch climate can be cold</b>?</div><div class="opts"><div class="qopt" data-q="q8">a · Sentence 5</div><div class="qopt" data-q="q8" data-ok="">b · Sentence 4</div><div class="qopt" data-q="q8">c · Sentence 9</div><div class="qopt" data-q="q8">d · Sentence 10</div></div></div>
       </div>
       <div class="qgroup">
-        <div class="qhead">Questions 10–12 · Complete the sentences</div>
+        <div class="qhead">Questions 7–9 · Complete the sentences</div>
         <span class="qrule">Write <b>ONE WORD AND/OR A NUMBER</b> from the passage for each answer</span>
         <div class="qvi">Điền <b>một từ và/hoặc một số</b> lấy trong bài.</div>
-        <div class="qitem" data-qn="23"><div class="qline"><span class="qno">10</span>Singapore uses only about <input class="gap" data-a="250" placeholder="number"> acres of land for agriculture.</div></div>
-        <div class="qitem" data-qn="25"><div class="qline"><span class="qno">11</span>The towers turn slowly to reach the natural <input class="gap" data-a="sunlight" placeholder="noun">.</div></div>
-        <div class="qitem" data-qn="33"><div class="qline"><span class="qno">12</span>WUR has graduate students from more than <input class="gap" data-a="45|forty-five" placeholder="number"> countries.</div></div>
+        <div class="qitem" data-qn="23"><div class="qline"><span class="qno">7</span>Singapore uses only about <input class="gap" data-a="250" placeholder="number"> acres of land for agriculture.</div></div>
+        <div class="qitem" data-qn="25"><div class="qline"><span class="qno">8</span>The towers turn slowly to reach the natural <input class="gap" data-a="sunlight" placeholder="noun">.</div></div>
+        <div class="qitem" data-qn="33"><div class="qline"><span class="qno">9</span>WUR has graduate students from more than <input class="gap" data-a="45|forty-five" placeholder="number"> countries.</div></div>
       </div>
       </div>
     </div>
@@ -217,8 +327,8 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
-<section class="phan" data-si="12" data-p="6">
-<div class="phead"><span class="pso">Phần 6/7</span> · ✔ True or False · Food for All · câu 13–16</div>
+<section class="phan" data-si="10" data-p="5">
+<div class="phead"><span class="pso">Phần 5/8</span> · ✔ True or False · Food for All · câu 10–12</div>
 
 <div class="cham"><div class="rws-body">
     <div class="rws-left">
@@ -232,17 +342,16 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
       </div>
     </div>
     <div class="rws-right">
-      <div class="rhead">Questions 13–16 · True / False / Not Given</div>
+      <div class="rhead">Questions 10–12 · True / False / Not Given</div>
       <div class="rqs">
       <div class="qgroup">
-        <div class="qhead">Questions 13–16 · True / False / Not Given</div>
+        <div class="qhead">Questions 10–12 · True / False / Not Given</div>
         <span class="qrule">Choose <b>TRUE</b> if the statement agrees with the passage, <b>FALSE</b> if it disagrees, <b>NOT GIVEN</b> if there is no information.</span>
         <div class="qvi">NOT GIVEN = the article does not say.</div>
         <div class="qvi-vi">👉 NOT GIVEN = bài không nói tới điều này.</div>
-        <div class="qitem" data-qn="34"><div class="tfrow tfcheck"><div class="qt"><span class="qno">13</span>Jack Ng started Sky Greens with money from the government.</div><div class="tfwrap"><div class="qopt" data-q="tf24">True</div><div class="qopt" data-q="tf24">False</div><div class="qopt" data-q="tf24" data-ok="">Not Given</div></div><span class="fix">✓ The article does not say where the money for Sky Greens came from.</span></div></div>
-        <div class="qitem" data-qn="36"><div class="tfrow tfcheck"><div class="qt"><span class="qno">14</span>Plants grown indoors at Sky Greens need more pesticides.</div><div class="tfwrap"><div class="qopt" data-q="tf26">True</div><div class="qopt" data-q="tf26" data-ok="">False</div><div class="qopt" data-q="tf26">Not Given</div></div><span class="fix">✓ There is <b>less</b> need for pesticides.</span></div></div>
-        <div class="qitem" data-qn="38"><div class="tfrow tfcheck"><div class="qt"><span class="qno">15</span>The Netherlands sells a lot of potatoes, onions and tomatoes to other countries.</div><div class="tfwrap"><div class="qopt" data-q="tf28" data-ok="">True</div><div class="qopt" data-q="tf28">False</div><div class="qopt" data-q="tf28">Not Given</div></div></div></div>
-        <div class="qitem" data-qn="39"><div class="tfrow tfcheck"><div class="qt"><span class="qno">16</span>Hydroponic farming grows plants in soil.</div><div class="tfwrap"><div class="qopt" data-q="tf29">True</div><div class="qopt" data-q="tf29" data-ok="">False</div><div class="qopt" data-q="tf29">Not Given</div></div><span class="fix">✓ It grows plants in <b>nutrient-rich water</b>, not soil.</span></div></div>
+        <div class="qitem" data-qn="34"><div class="tfrow tfcheck"><div class="qt"><span class="qno">10</span>Jack Ng started Sky Greens with money from the government.</div><div class="tfwrap"><div class="qopt" data-q="tf24">True</div><div class="qopt" data-q="tf24">False</div><div class="qopt" data-q="tf24" data-ok="">Not Given</div></div><span class="fix">✓ The article does not say where the money for Sky Greens came from.</span></div></div>
+        <div class="qitem" data-qn="36"><div class="tfrow tfcheck"><div class="qt"><span class="qno">11</span>Plants grown indoors at Sky Greens need more pesticides.</div><div class="tfwrap"><div class="qopt" data-q="tf26">True</div><div class="qopt" data-q="tf26" data-ok="">False</div><div class="qopt" data-q="tf26">Not Given</div></div><span class="fix">✓ There is <b>less</b> need for pesticides.</span></div></div>
+        <div class="qitem" data-qn="38"><div class="tfrow tfcheck"><div class="qt"><span class="qno">12</span>The Netherlands sells a lot of potatoes, onions and tomatoes to other countries.</div><div class="tfwrap"><div class="qopt" data-q="tf28" data-ok="">True</div><div class="qopt" data-q="tf28">False</div><div class="qopt" data-q="tf28">Not Given</div></div></div></div>
       </div>
       <div class="note"><div class="nlab">📝 Notes for discussion · not graded</div><div class="sub">WUR has graduate students from more than 45 countries. Why is that <b>good for global food production</b>? How might these students change farming at home?</div><textarea class="win" placeholder="Students from many countries…"></textarea></div>
       </div>    </div>
@@ -250,27 +359,82 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
-<section class="phan" data-si="17" data-p="7" id="extra">
-<div class="phead"><span class="pso">Phần 7/7 · EXTRA</span> · ✍ Vocabulary B · fill the gap · câu 17–21</div>
+<section class="phan" data-si="16" data-p="6" id="extra">
+<div class="phead"><span class="pso">Phần 6/8 · EXTRA</span> · 🔎 Word Hunt · Round 1 · câu 13–17</div>
+<details class="hoc"><summary>📘 Học trước khi làm · ✍ Use the text</summary><div class="kick k-amber"><span class="dot"></span>✍ Use the text · not graded</div>
+  <h2>Food for all 🌍</h2>
+  <div class="vi">Dùng bài đọc. Viết 2 câu, thầy gọi 2–3 em đọc — em khá viết thêm câu ⭐.</div>
+  <div class="sub"><b>Use the text.</b></div>
+  <div class="note"><div class="big">Singapore / the Netherlands grows more food by ___.</div><div class="sub">⭐ My city could ___.</div></div>
+  <div class="sub goiY">💡 Use the text.</div></details>
+<div class="cham"><div class="kick k-sky"><span class="dot"></span>🎮 Game cuối buổi · Word Hunt · Round 1</div>
+  <h2>Find it fast 🔎</h2>
+<div class="vi">Mỗi lần một từ — chạm thật nhanh đúng từ ấy trong đoạn văn ⏱.</div>
+  <div class="dictBar"><span class="dictSo">Câu tiếp: 1/5</span><span class="dictDem"></span></div>
+  <div class="dictGhi">📌 Bắt buộc ở nhà (5 từ) — mỗi lần một từ: chạm đúng từ ấy trong đoạn văn. Xong cả 5 thì bấm 📤 Nộp bài.</div>
+  <div class="whCho"></div>
+  <div class="grid">
+    <div class="crow dictRow" data-qn="120" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">13</span></span>Find: <b class="whDich">rows</b> <input class="gap" data-a="rows" readonly></div>
+    <div class="crow dictRow" data-qn="121" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">14</span></span>Find: <b class="whDich">vegetables</b> <input class="gap" data-a="vegetables" readonly></div>
+    <div class="crow dictRow" data-qn="122" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">15</span></span>Find: <b class="whDich">farmland</b> <input class="gap" data-a="farmland" readonly></div>
+    <div class="crow dictRow" data-qn="123" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">16</span></span>Find: <b class="whDich">Singapore</b> <input class="gap" data-a="Singapore" readonly></div>
+    <div class="crow dictRow" data-qn="124" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">17</span></span>Find: <b class="whDich">Jack Ng</b> <input class="gap" data-a="Jack Ng" readonly></div>
+  </div>
+  <div class="whBao"></div>
+    <div class="whDoan" data-qn="120"><p><span class="wh">The</span> <span class="wh">island</span> <span class="wh">of</span> <span class="wh">Singapore</span> <span class="wh">is</span> <span class="wh">mostly</span> <span class="wh">urban,</span> <span class="wh">with</span> <span class="wh">only</span> <span class="wh">about</span> <span class="wh">250</span> <span class="wh">acres</span> <span class="wh">of</span> <span class="wh">land</span> <span class="wh">used</span> <span class="wh">for</span> <span class="wh">agriculture.</span> <span class="wh">Because</span> <span class="wh">there</span> <span class="wh">is</span> <span class="wh">so</span> <span class="wh">little</span> <span class="wh">farmland,</span> <span class="wh">most</span> <span class="wh">of</span> <span class="wh">the</span> <span class="wh">island's</span> <span class="wh">food</span> <span class="wh">must</span> <span class="wh">be</span> <span class="wh">shipped</span> <span class="wh">in</span> <span class="wh">from</span> <span class="wh">other</span> <span class="wh">countries.</span> <span class="wh">But</span> <span class="wh">Jack</span> <span class="wh">Ng</span> <span class="wh">had</span> <span class="wh">a</span> <span class="wh">different</span> <span class="wh">idea.</span> <span class="wh">His</span> <span class="wh">company</span> <span class="wh">Sky</span> <span class="wh">Greens</span> <span class="wh">grows</span> <span class="wh">cabbage,</span> <span class="wh">lettuce,</span> <span class="wh">and</span> <span class="wh">other</span> <span class="wh">green</span> <span class="wh">vegetables</span> <span class="wh">in</span> <span class="wh">vertical</span> <span class="wh">greenhouses.</span> <span class="wh">Go</span> <span class="wh">into</span> <span class="wh">one</span> <span class="wh">of</span> <span class="wh">his</span> <span class="wh">greenhouses</span> <span class="wh">and</span> <span class="wh">you'll</span> <span class="wh">see</span> <span class="wh">rows</span> <span class="wh">of</span> <span class="wh">plants</span> <span class="wh">placed</span> <span class="wh">on</span> <span class="wh">A-shaped</span> <span class="wh">towers.</span></p></div>
+    <div class="whDoan" data-qn="121"><p><span class="wh">Each</span> <span class="wh">tower</span> <span class="wh">has</span> <span class="wh">about</span> <span class="wh">22</span> <span class="wh">to</span> <span class="wh">26</span> <span class="wh">rows,</span> <span class="wh">which</span> <span class="wh">turn</span> <span class="wh">slowly</span> <span class="wh">—</span> <span class="wh">like</span> <span class="wh">a</span> <span class="wh">wheel</span> <span class="wh">—</span> <span class="wh">to</span> <span class="wh">reach</span> <span class="wh">the</span> <span class="wh">natural</span> <span class="wh">sunlight.</span> <span class="wh">Since</span> <span class="wh">these</span> <span class="wh">plants</span> <span class="wh">are</span> <span class="wh">indoors,</span> <span class="wh">there's</span> <span class="wh">less</span> <span class="wh">need</span> <span class="wh">for</span> <span class="wh">pesticides</span> <span class="wh">and</span> <span class="wh">less</span> <span class="wh">use</span> <span class="wh">of</span> <span class="wh">land</span> <span class="wh">and</span> <span class="wh">water.</span> <span class="wh">However,</span> <span class="wh">more</span> <span class="wh">vegetables</span> <span class="wh">are</span> <span class="wh">grown.</span> <span class="wh">Using</span> <span class="wh">less</span> <span class="wh">to</span> <span class="wh">grow</span> <span class="wh">more</span> <span class="wh">is</span> <span class="wh">what</span> <span class="wh">the</span> <span class="wh">Food</span> <span class="wh">and</span> <span class="wh">Agricultural</span> <span class="wh">Organization</span> <span class="wh">(FAO)</span> <span class="wh">of</span> <span class="wh">the</span> <span class="wh">United</span> <span class="wh">Nations</span> <span class="wh">wants</span> <span class="wh">the</span> <span class="wh">world</span> <span class="wh">to</span> <span class="wh">do.</span> <span class="wh">By</span> <span class="wh">2050,</span> <span class="wh">the</span> <span class="wh">world</span> <span class="wh">population</span> <span class="wh">will</span> <span class="wh">reach</span> <span class="wh">10</span> <span class="wh">billion,</span> <span class="wh">according</span> <span class="wh">to</span> <span class="wh">the</span> <span class="wh">UN.</span> <span class="wh">That's</span> <span class="wh">almost</span> <span class="wh">3</span> <span class="wh">billion</span> <span class="wh">more</span> <span class="wh">people</span> <span class="wh">on</span> <span class="wh">Earth</span> <span class="wh">than</span> <span class="wh">we</span> <span class="wh">have</span> <span class="wh">today.</span></p></div>
+    <div class="whDoan" data-qn="122"><p><span class="wh">The</span> <span class="wh">island</span> <span class="wh">of</span> <span class="wh">Singapore</span> <span class="wh">is</span> <span class="wh">mostly</span> <span class="wh">urban,</span> <span class="wh">with</span> <span class="wh">only</span> <span class="wh">about</span> <span class="wh">250</span> <span class="wh">acres</span> <span class="wh">of</span> <span class="wh">land</span> <span class="wh">used</span> <span class="wh">for</span> <span class="wh">agriculture.</span> <span class="wh">Because</span> <span class="wh">there</span> <span class="wh">is</span> <span class="wh">so</span> <span class="wh">little</span> <span class="wh">farmland,</span> <span class="wh">most</span> <span class="wh">of</span> <span class="wh">the</span> <span class="wh">island's</span> <span class="wh">food</span> <span class="wh">must</span> <span class="wh">be</span> <span class="wh">shipped</span> <span class="wh">in</span> <span class="wh">from</span> <span class="wh">other</span> <span class="wh">countries.</span> <span class="wh">But</span> <span class="wh">Jack</span> <span class="wh">Ng</span> <span class="wh">had</span> <span class="wh">a</span> <span class="wh">different</span> <span class="wh">idea.</span> <span class="wh">His</span> <span class="wh">company</span> <span class="wh">Sky</span> <span class="wh">Greens</span> <span class="wh">grows</span> <span class="wh">cabbage,</span> <span class="wh">lettuce,</span> <span class="wh">and</span> <span class="wh">other</span> <span class="wh">green</span> <span class="wh">vegetables</span> <span class="wh">in</span> <span class="wh">vertical</span> <span class="wh">greenhouses.</span> <span class="wh">Go</span> <span class="wh">into</span> <span class="wh">one</span> <span class="wh">of</span> <span class="wh">his</span> <span class="wh">greenhouses</span> <span class="wh">and</span> <span class="wh">you'll</span> <span class="wh">see</span> <span class="wh">rows</span> <span class="wh">of</span> <span class="wh">plants</span> <span class="wh">placed</span> <span class="wh">on</span> <span class="wh">A-shaped</span> <span class="wh">towers.</span> <span class="wh">Each</span> <span class="wh">tower</span> <span class="wh">has</span> <span class="wh">about</span> <span class="wh">22</span> <span class="wh">to</span> <span class="wh">26</span> <span class="wh">rows,</span> <span class="wh">which</span> <span class="wh">turn</span> <span class="wh">slowly</span> <span class="wh">—</span> <span class="wh">like</span> <span class="wh">a</span> <span class="wh">wheel</span> <span class="wh">—</span> <span class="wh">to</span> <span class="wh">reach</span> <span class="wh">the</span> <span class="wh">natural</span> <span class="wh">sunlight.</span></p></div>
+    <div class="whDoan" data-qn="123"><p><span class="wh">The</span> <span class="wh">island</span> <span class="wh">of</span> <span class="wh">Singapore</span> <span class="wh">is</span> <span class="wh">mostly</span> <span class="wh">urban,</span> <span class="wh">with</span> <span class="wh">only</span> <span class="wh">about</span> <span class="wh">250</span> <span class="wh">acres</span> <span class="wh">of</span> <span class="wh">land</span> <span class="wh">used</span> <span class="wh">for</span> <span class="wh">agriculture.</span> <span class="wh">Because</span> <span class="wh">there</span> <span class="wh">is</span> <span class="wh">so</span> <span class="wh">little</span> <span class="wh">farmland,</span> <span class="wh">most</span> <span class="wh">of</span> <span class="wh">the</span> <span class="wh">island's</span> <span class="wh">food</span> <span class="wh">must</span> <span class="wh">be</span> <span class="wh">shipped</span> <span class="wh">in</span> <span class="wh">from</span> <span class="wh">other</span> <span class="wh">countries.</span> <span class="wh">But</span> <span class="wh">Jack</span> <span class="wh">Ng</span> <span class="wh">had</span> <span class="wh">a</span> <span class="wh">different</span> <span class="wh">idea.</span> <span class="wh">His</span> <span class="wh">company</span> <span class="wh">Sky</span> <span class="wh">Greens</span> <span class="wh">grows</span> <span class="wh">cabbage,</span> <span class="wh">lettuce,</span> <span class="wh">and</span> <span class="wh">other</span> <span class="wh">green</span> <span class="wh">vegetables</span> <span class="wh">in</span> <span class="wh">vertical</span> <span class="wh">greenhouses.</span></p></div>
+    <div class="whDoan" data-qn="124"><p><span class="wh">3Consider</span> <span class="wh">how</span> <span class="wh">great</span> <span class="wh">the</span> <span class="wh">Dutch</span> <span class="wh">are</span> <span class="wh">at</span> <span class="wh">growing</span> <span class="wh">food.</span> <span class="wh">4The</span> <span class="wh">Netherlands</span> <span class="wh">is</span> <span class="wh">small</span> <span class="wh">and</span> <span class="wh">only</span> <span class="wh">1,000</span> <span class="wh">miles</span> <span class="wh">from</span> <span class="wh">the</span> <span class="wh">Arctic</span> <span class="wh">Circle.</span> <span class="wh">5However,</span> <span class="wh">the</span> <span class="wh">Dutch</span> <span class="wh">are</span> <span class="wh">one</span> <span class="wh">of</span> <span class="wh">the</span> <span class="wh">world's</span> <span class="wh">biggest</span> <span class="wh">exporters</span> <span class="wh">of</span> <span class="wh">potatoes,</span> <span class="wh">onions,</span> <span class="wh">and</span> <span class="wh">tomatoes.</span> <span class="wh">6They,</span> <span class="wh">like</span> <span class="wh">Jack Ng,</span> <span class="wh">use</span> <span class="wh">greenhouses</span> <span class="wh">and</span> <span class="wh">other</span> <span class="wh">creative</span> <span class="wh">farming</span> <span class="wh">methods.</span> <span class="wh">7For</span> <span class="wh">example,</span> <span class="wh">LED</span> <span class="wh">lighting</span> <span class="wh">is</span> <span class="wh">used</span> <span class="wh">so</span> <span class="wh">plants</span> <span class="wh">can</span> <span class="wh">grow</span> <span class="wh">24</span> <span class="wh">hours</span> <span class="wh">a</span> <span class="wh">day.</span> <span class="wh">8Another</span> <span class="wh">method</span> <span class="wh">is</span> <span class="wh">hydroponic</span> <span class="wh">farming</span> <span class="wh">—</span> <span class="wh">the</span> <span class="wh">growing</span> <span class="wh">of</span> <span class="wh">plants</span> <span class="wh">in</span> <span class="wh">nutrient-rich</span> <span class="wh">water,</span> <span class="wh">not</span> <span class="wh">soil.</span> <span class="wh">9Sustainable</span> <span class="wh">farming</span> <span class="wh">methods</span> <span class="wh">like</span> <span class="wh">rainwater</span> <span class="wh">irrigation,</span> <span class="wh">biological</span> <span class="wh">control,</span> <span class="wh">and</span> <span class="wh">natural</span> <span class="wh">fertilizer</span> <span class="wh">are</span> <span class="wh">also</span> <span class="wh">used.</span></p></div></div>
+<div class="ket"></div>
+<div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
+</section>
+<section class="phan" data-si="17" data-p="7">
+<div class="phead"><span class="pso">Phần 7/8 · EXTRA</span> · ✍ Vocabulary B · fill the gap · câu 18–22</div>
 
 <div class="cham"><div class="kick k-green"><span class="dot"></span>✍ Vocabulary · complete the sentences</div>
   <h2>Which word fits? 🥬</h2>
 <div class="vi">Chọn từ hợp nghĩa điền vào chỗ trống.</div>
-  <div class="sub">Chọn từ đúng cho mỗi câu. Bốn lựa chọn <b>cùng từ loại</b>, chỉ một từ hợp nghĩa.</div>
+  <div class="sub">Choose the best word for each sentence.</div><div class="vi">Bốn lựa chọn <b>cùng từ loại</b>, chỉ một từ hợp nghĩa.</div>
   <div class="grid">
-    <div class="crow" data-qn="86"><span class="qno">17</span>You can pick the fruit <select class="gap" data-a="as long as"><option value="">— choose —</option><option value="even though">even though</option><option value="as long as">as long as</option><option value="so that">so that</option><option value="in order to">in order to</option></select> you do not damage the tree.</div>
-    <div class="crow" data-qn="87"><span class="qno">18</span>Two experts may <select class="gap" data-a="disagree"><option value="">— choose —</option><option value="earn">earn</option><option value="provide">provide</option><option value="disagree">disagree</option><option value="control">control</option></select> about the best way to grow rice.</div>
-    <div class="crow" data-qn="88"><span class="qno">19</span>The farmer tested a new <select class="gap" data-a="method"><option value="">— choose —</option><option value="result">result</option><option value="temperature">temperature</option><option value="method">method</option><option value="problem">problem</option></select> for growing beans without chemicals.</div>
-    <div class="crow" data-qn="89"><span class="qno">20</span>The company will <select class="gap" data-a="ship"><option value="">— choose —</option><option value="store">store</option><option value="freeze">freeze</option><option value="ship">ship</option><option value="harvest">harvest</option></select> the boxes from Hanoi to Da Nang by train.</div>
-    <div class="crow" data-qn="90"><span class="qno">21</span>In winter the lettuce grows <select class="gap" data-a="indoors"><option value="">— choose —</option><option value="nearly">nearly</option><option value="indoors">indoors</option><option value="exactly">exactly</option><option value="abroad">abroad</option></select> under lights.</div>
+    <div class="crow" data-qn="86"><span class="qno">18</span>You can pick the fruit <select class="gap" data-a="as long as"><option value="">— choose —</option><option value="even though">even though</option><option value="as long as">as long as</option><option value="so that">so that</option><option value="in order to">in order to</option></select> you do not damage the tree.</div>
+    <div class="crow" data-qn="87"><span class="qno">19</span>Two experts may <select class="gap" data-a="disagree"><option value="">— choose —</option><option value="earn">earn</option><option value="provide">provide</option><option value="disagree">disagree</option><option value="control">control</option></select> about the best way to grow rice.</div>
+    <div class="crow" data-qn="88"><span class="qno">20</span>The farmer tested a new <select class="gap" data-a="method"><option value="">— choose —</option><option value="result">result</option><option value="temperature">temperature</option><option value="method">method</option><option value="problem">problem</option></select> for growing beans without chemicals.</div>
+    <div class="crow" data-qn="89"><span class="qno">21</span>The company will <select class="gap" data-a="ship"><option value="">— choose —</option><option value="store">store</option><option value="freeze">freeze</option><option value="ship">ship</option><option value="harvest">harvest</option></select> the boxes from Hanoi to Da Nang by train.</div>
+    <div class="crow" data-qn="90"><span class="qno">22</span>In winter the lettuce grows <select class="gap" data-a="indoors"><option value="">— choose —</option><option value="nearly">nearly</option><option value="indoors">indoors</option><option value="exactly">exactly</option><option value="abroad">abroad</option></select> under lights.</div>
   </div></div>
+<div class="ket"></div>
+<div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
+</section>
+<section class="phan" data-si="18" data-p="8">
+<div class="phead"><span class="pso">Phần 8/8 · EXTRA</span> · 🔎 Word Hunt · Round 2 · câu 23–27</div>
+
+<div class="cham"><div class="kick k-sky"><span class="dot"></span>🎮 Word Hunt · Round 2 · ở nhà</div>
+  <h2>Find it fast 🔎</h2>
+<div class="vi">Đọc nghĩa tiếng Anh — chạm thật nhanh từ đúng trong đoạn văn ⏱.</div>
+  <div class="dictBar"><span class="dictSo">Câu tiếp: 1/5</span><span class="dictDem"></span></div>
+  <div class="dictGhi">⭐ Tự chọn ở nhà (5 từ) — mỗi lần một nghĩa: chạm từ có nghĩa ấy trong đoạn văn. Xong cả 5 thì bấm 📤 Nộp bài. Chạm ĐÚNG DẠNG từ trong đoạn (có thể có -s, -ed…). Tap the word exactly as it appears in the passage.</div>
+  <div class="whCho"></div>
+  <div class="grid">
+    <div class="crow dictRow" data-qn="125" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">23</span></span>Find the word that means: <i class="whDich">with the condition that</i> <input class="gap" data-a="As long as" readonly></div>
+    <div class="crow dictRow" data-qn="126" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">24</span></span>Find the word that means: <i class="whDich">to have a different opinion</i> <input class="gap" data-a="disagree" readonly></div>
+    <div class="crow dictRow" data-qn="127" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">25</span></span>Find the word that means: <i class="whDich">a way of doing something</i> <input class="gap" data-a="methods" readonly></div>
+    <div class="crow dictRow" data-qn="128" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">26</span></span>Find the word that means: <i class="whDich">to send goods from one place to another</i> <input class="gap" data-a="shipped" readonly></div>
+    <div class="crow dictRow" data-qn="129" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">27</span></span>Find the word that means: <i class="whDich">inside a building</i> <input class="gap" data-a="indoors" readonly></div>
+  </div>
+  <div class="whBao"></div>
+    <div class="whDoan" data-qn="125"><p><span class="wh">Using</span> <span class="wh">less</span> <span class="wh">to</span> <span class="wh">grow</span> <span class="wh">more</span> <span class="wh">is</span> <span class="wh">what</span> <span class="wh">the</span> <span class="wh">Food</span> <span class="wh">and</span> <span class="wh">Agricultural</span> <span class="wh">Organization</span> <span class="wh">(FAO)</span> <span class="wh">of</span> <span class="wh">the</span> <span class="wh">United</span> <span class="wh">Nations</span> <span class="wh">wants</span> <span class="wh">the</span> <span class="wh">world</span> <span class="wh">to</span> <span class="wh">do.</span> <span class="wh">By</span> <span class="wh">2050,</span> <span class="wh">the</span> <span class="wh">world</span> <span class="wh">population</span> <span class="wh">will</span> <span class="wh">reach</span> <span class="wh">10</span> <span class="wh">billion,</span> <span class="wh">according</span> <span class="wh">to</span> <span class="wh">the</span> <span class="wh">UN.</span> <span class="wh">That's</span> <span class="wh">almost</span> <span class="wh">3</span> <span class="wh">billion</span> <span class="wh">more</span> <span class="wh">people</span> <span class="wh">on</span> <span class="wh">Earth</span> <span class="wh">than</span> <span class="wh">we</span> <span class="wh">have</span> <span class="wh">today.</span> <span class="wh">As long as</span> <span class="wh">the</span> <span class="wh">population</span> <span class="wh">increases,</span> <span class="wh">more</span> <span class="wh">people</span> <span class="wh">will</span> <span class="wh">move</span> <span class="wh">to</span> <span class="wh">urban</span> <span class="wh">areas</span> <span class="wh">and</span> <span class="wh">earn</span> <span class="wh">more</span> <span class="wh">money.</span> <span class="wh">There</span> <span class="wh">will</span> <span class="wh">be</span> <span class="wh">a</span> <span class="wh">bigger</span> <span class="wh">demand</span> <span class="wh">for</span> <span class="wh">water</span> <span class="wh">and</span> <span class="wh">food</span> <span class="wh">—</span> <span class="wh">especially</span> <span class="wh">meat,</span> <span class="wh">vegetables,</span> <span class="wh">and</span> <span class="wh">fruit,</span> <span class="wh">which</span> <span class="wh">people</span> <span class="wh">eat</span> <span class="wh">more</span> <span class="wh">of</span> <span class="wh">when</span> <span class="wh">they</span> <span class="wh">have</span> <span class="wh">more</span> <span class="wh">money.</span></p></div>
+    <div class="whDoan" data-qn="126"><p><span class="wh">There</span> <span class="wh">will</span> <span class="wh">be</span> <span class="wh">a</span> <span class="wh">bigger</span> <span class="wh">demand</span> <span class="wh">for</span> <span class="wh">water</span> <span class="wh">and</span> <span class="wh">food</span> <span class="wh">—</span> <span class="wh">especially</span> <span class="wh">meat,</span> <span class="wh">vegetables,</span> <span class="wh">and</span> <span class="wh">fruit,</span> <span class="wh">which</span> <span class="wh">people</span> <span class="wh">eat</span> <span class="wh">more</span> <span class="wh">of</span> <span class="wh">when</span> <span class="wh">they</span> <span class="wh">have</span> <span class="wh">more</span> <span class="wh">money.</span> <span class="wh">Many</span> <span class="wh">worry</span> <span class="wh">that</span> <span class="wh">there</span> <span class="wh">won't</span> <span class="wh">be</span> <span class="wh">enough</span> <span class="wh">food</span> <span class="wh">for</span> <span class="wh">everyone.</span> <span class="wh">But</span> <span class="wh">agricultural</span> <span class="wh">experts</span> <span class="wh">disagree.</span> <span class="wh">They</span> <span class="wh">think</span> <span class="wh">there</span> <span class="wh">will</span> <span class="wh">be</span> <span class="wh">enough</span> <span class="wh">—</span> <span class="wh">if</span> <span class="wh">agricultural</span> <span class="wh">methods</span> <span class="wh">change.</span> <span class="wh">1Like</span> <span class="wh">the</span> <span class="wh">FAO,</span> <span class="wh">researchers</span> <span class="wh">from</span> <span class="wh">Wageningen</span> <span class="wh">University</span> <span class="wh">and</span> <span class="wh">Research</span> <span class="wh">(WUR)</span> <span class="wh">in</span> <span class="wh">the</span> <span class="wh">Netherlands</span> <span class="wh">are</span> <span class="wh">leading</span> <span class="wh">the</span> <span class="wh">way.</span> <span class="wh">2WUR</span> <span class="wh">is</span> <span class="wh">one</span> <span class="wh">of</span> <span class="wh">the</span> <span class="wh">world's</span> <span class="wh">best</span> <span class="wh">agricultural</span> <span class="wh">universities,</span> <span class="wh">and</span> <span class="wh">its</span> <span class="wh">professors</span> <span class="wh">work</span> <span class="wh">closely</span> <span class="wh">with</span> <span class="wh">entrepreneurs</span> <span class="wh">like</span> <span class="wh">Jack</span> <span class="wh">Ng</span> <span class="wh">to</span> <span class="wh">fix</span> <span class="wh">food</span> <span class="wh">problems.</span></p></div>
+    <div class="whDoan" data-qn="127"><p><span class="wh">1Like</span> <span class="wh">the</span> <span class="wh">FAO,</span> <span class="wh">researchers</span> <span class="wh">from</span> <span class="wh">Wageningen</span> <span class="wh">University</span> <span class="wh">and</span> <span class="wh">Research</span> <span class="wh">(WUR)</span> <span class="wh">in</span> <span class="wh">the</span> <span class="wh">Netherlands</span> <span class="wh">are</span> <span class="wh">leading</span> <span class="wh">the</span> <span class="wh">way.</span> <span class="wh">2WUR</span> <span class="wh">is</span> <span class="wh">one</span> <span class="wh">of</span> <span class="wh">the</span> <span class="wh">world's</span> <span class="wh">best</span> <span class="wh">agricultural</span> <span class="wh">universities,</span> <span class="wh">and</span> <span class="wh">its</span> <span class="wh">professors</span> <span class="wh">work</span> <span class="wh">closely</span> <span class="wh">with</span> <span class="wh">entrepreneurs</span> <span class="wh">like</span> <span class="wh">Jack</span> <span class="wh">Ng</span> <span class="wh">to</span> <span class="wh">fix</span> <span class="wh">food</span> <span class="wh">problems.</span> <span class="wh">3Consider</span> <span class="wh">how</span> <span class="wh">great</span> <span class="wh">the</span> <span class="wh">Dutch</span> <span class="wh">are</span> <span class="wh">at</span> <span class="wh">growing</span> <span class="wh">food.</span> <span class="wh">4The</span> <span class="wh">Netherlands</span> <span class="wh">is</span> <span class="wh">small</span> <span class="wh">and</span> <span class="wh">only</span> <span class="wh">1,000</span> <span class="wh">miles</span> <span class="wh">from</span> <span class="wh">the</span> <span class="wh">Arctic</span> <span class="wh">Circle.</span> <span class="wh">5However,</span> <span class="wh">the</span> <span class="wh">Dutch</span> <span class="wh">are</span> <span class="wh">one</span> <span class="wh">of</span> <span class="wh">the</span> <span class="wh">world's</span> <span class="wh">biggest</span> <span class="wh">exporters</span> <span class="wh">of</span> <span class="wh">potatoes,</span> <span class="wh">onions,</span> <span class="wh">and</span> <span class="wh">tomatoes.</span> <span class="wh">6They,</span> <span class="wh">like</span> <span class="wh">Jack</span> <span class="wh">Ng,</span> <span class="wh">use</span> <span class="wh">greenhouses</span> <span class="wh">and</span> <span class="wh">other</span> <span class="wh">creative</span> <span class="wh">farming</span> <span class="wh">methods.</span></p></div>
+    <div class="whDoan" data-qn="128"><p><span class="wh">The</span> <span class="wh">island</span> <span class="wh">of</span> <span class="wh">Singapore</span> <span class="wh">is</span> <span class="wh">mostly</span> <span class="wh">urban,</span> <span class="wh">with</span> <span class="wh">only</span> <span class="wh">about</span> <span class="wh">250</span> <span class="wh">acres</span> <span class="wh">of</span> <span class="wh">land</span> <span class="wh">used</span> <span class="wh">for</span> <span class="wh">agriculture.</span> <span class="wh">Because</span> <span class="wh">there</span> <span class="wh">is</span> <span class="wh">so</span> <span class="wh">little</span> <span class="wh">farmland,</span> <span class="wh">most</span> <span class="wh">of</span> <span class="wh">the</span> <span class="wh">island's</span> <span class="wh">food</span> <span class="wh">must</span> <span class="wh">be</span> <span class="wh">shipped</span> <span class="wh">in</span> <span class="wh">from</span> <span class="wh">other</span> <span class="wh">countries.</span> <span class="wh">But</span> <span class="wh">Jack</span> <span class="wh">Ng</span> <span class="wh">had</span> <span class="wh">a</span> <span class="wh">different</span> <span class="wh">idea.</span> <span class="wh">His</span> <span class="wh">company</span> <span class="wh">Sky</span> <span class="wh">Greens</span> <span class="wh">grows</span> <span class="wh">cabbage,</span> <span class="wh">lettuce,</span> <span class="wh">and</span> <span class="wh">other</span> <span class="wh">green</span> <span class="wh">vegetables</span> <span class="wh">in</span> <span class="wh">vertical</span> <span class="wh">greenhouses.</span> <span class="wh">Go</span> <span class="wh">into</span> <span class="wh">one</span> <span class="wh">of</span> <span class="wh">his</span> <span class="wh">greenhouses</span> <span class="wh">and</span> <span class="wh">you'll</span> <span class="wh">see</span> <span class="wh">rows</span> <span class="wh">of</span> <span class="wh">plants</span> <span class="wh">placed</span> <span class="wh">on</span> <span class="wh">A-shaped</span> <span class="wh">towers.</span> <span class="wh">Each</span> <span class="wh">tower</span> <span class="wh">has</span> <span class="wh">about</span> <span class="wh">22</span> <span class="wh">to</span> <span class="wh">26</span> <span class="wh">rows,</span> <span class="wh">which</span> <span class="wh">turn</span> <span class="wh">slowly</span> <span class="wh">—</span> <span class="wh">like</span> <span class="wh">a</span> <span class="wh">wheel</span> <span class="wh">—</span> <span class="wh">to</span> <span class="wh">reach</span> <span class="wh">the</span> <span class="wh">natural</span> <span class="wh">sunlight.</span></p></div>
+    <div class="whDoan" data-qn="129"><p><span class="wh">Go</span> <span class="wh">into</span> <span class="wh">one</span> <span class="wh">of</span> <span class="wh">his</span> <span class="wh">greenhouses</span> <span class="wh">and</span> <span class="wh">you'll</span> <span class="wh">see</span> <span class="wh">rows</span> <span class="wh">of</span> <span class="wh">plants</span> <span class="wh">placed</span> <span class="wh">on</span> <span class="wh">A-shaped</span> <span class="wh">towers.</span> <span class="wh">Each</span> <span class="wh">tower</span> <span class="wh">has</span> <span class="wh">about</span> <span class="wh">22</span> <span class="wh">to</span> <span class="wh">26</span> <span class="wh">rows,</span> <span class="wh">which</span> <span class="wh">turn</span> <span class="wh">slowly</span> <span class="wh">—</span> <span class="wh">like</span> <span class="wh">a</span> <span class="wh">wheel</span> <span class="wh">—</span> <span class="wh">to</span> <span class="wh">reach</span> <span class="wh">the</span> <span class="wh">natural</span> <span class="wh">sunlight.</span> <span class="wh">Since</span> <span class="wh">these</span> <span class="wh">plants</span> <span class="wh">are</span> <span class="wh">indoors,</span> <span class="wh">there's</span> <span class="wh">less</span> <span class="wh">need</span> <span class="wh">for</span> <span class="wh">pesticides</span> <span class="wh">and</span> <span class="wh">less</span> <span class="wh">use</span> <span class="wh">of</span> <span class="wh">land</span> <span class="wh">and</span> <span class="wh">water.</span> <span class="wh">However,</span> <span class="wh">more</span> <span class="wh">vegetables</span> <span class="wh">are</span> <span class="wh">grown.</span> <span class="wh">Using</span> <span class="wh">less</span> <span class="wh">to</span> <span class="wh">grow</span> <span class="wh">more</span> <span class="wh">is</span> <span class="wh">what</span> <span class="wh">the</span> <span class="wh">Food</span> <span class="wh">and</span> <span class="wh">Agricultural</span> <span class="wh">Organization</span> <span class="wh">(FAO)</span> <span class="wh">of</span> <span class="wh">the</span> <span class="wh">United</span> <span class="wh">Nations</span> <span class="wh">wants</span> <span class="wh">the</span> <span class="wh">world</span> <span class="wh">to</span> <span class="wh">do.</span> <span class="wh">By</span> <span class="wh">2050,</span> <span class="wh">the</span> <span class="wh">world</span> <span class="wh">population</span> <span class="wh">will</span> <span class="wh">reach</span> <span class="wh">10</span> <span class="wh">billion,</span> <span class="wh">according</span> <span class="wh">to</span> <span class="wh">the</span> <span class="wh">UN.</span></p></div></div>
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
 <section class="phan" id="btvn"><div class="phead">✍️ Bài về nhà</div><div class="kick k-amber"><span class="dot"></span>📚 Bài tập về nhà · Lesson 3</div>
   <h2>Trước buổi học sau…</h2>
 <div class="vi">Việc cần làm trước buổi sau — làm ở nhà. Nộp trước hạn: cộng điểm thi đua buổi sau; nộp trễ chỉ được một nửa điểm.</div>
-  <div class="btvnDs"><div class="btvnTieu">📚 Bắt buộc · Required</div><div class="btvnDong">🔁 Làm lại các câu em làm sai</div><div class="btvnDong">⭐ Làm phần Extra</div><div class="btvnDong">🎯 Bài riêng của em: 5 câu</div><div class="btvnTieu">Tự chọn · Optional</div><div class="btvnDong">📒 Ghi vào vở: từ vựng (chép tay)</div><div class="btvnDong">🃏 Học từ vựng bài mới</div></div>
+  <div class="btvnDs"><div class="btvnTieu">📚 Bắt buộc · Required</div><div class="btvnDong">📖 Đọc lại bài · giữ hai câu «Use the text»</div><div class="btvnDong">🔁 Làm lại các câu em làm sai</div><div class="btvnDong">⭐ Làm phần Extra</div><div class="btvnDong">🎯 Bài riêng của em: 5 câu</div><div class="btvnTieu">Tự chọn · Optional</div><div class="btvnDong">📒 Ghi vào vở: từ vựng (chép tay)</div><div class="btvnDong">🃏 Học từ vựng bài mới</div></div>
   <div class="sub">👋 Hẹn gặp em ở <span class="glow">Bài 4 — Chapter Review</span>! ✍️</div>
 </section>
 </main>

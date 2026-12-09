@@ -1,5 +1,150 @@
 <!DOCTYPE html>
 <html lang="en"><head><script>/* ==VA-DUPHONGGH-05-12== ban du phong GitHub: tieng -> kho tieng-1/tieng-2 */(function(){var T1="https://xuancongspk4d-cmd.github.io/tieng-1/",T2="https://xuancongspk4d-cmd.github.io/tieng-2/";function map(u){try{if(!u||typeof u!=="string")return u;var x=new URL(u,location.href),k=null;if(x.hostname==="audio.thaycong.com")k=x.pathname.slice(1);else if(x.origin===location.origin&&/^\/audio\//i.test(x.pathname))k=x.pathname.slice(7);if(k===null)return u;var d=decodeURIComponent(k);if(/^(USA1|USA2|USOC|assess)/i.test(d.split("/").pop()))return u;if(d.indexOf("/")<0)return T1+k+x.search;if(d.indexOf("luyen-noi/")===0)return "https://audio.thaycong.com/"+k;return T2+k+x.search;}catch(e){return u;}}window.__duPhongTieng=map;function boc(P){var d=Object.getOwnPropertyDescriptor(P,"src");if(d&&d.set)Object.defineProperty(P,"src",{get:d.get,set:function(v){d.set.call(this,map(v));},configurable:true});}boc(HTMLMediaElement.prototype);boc(HTMLSourceElement.prototype);var sa=Element.prototype.setAttribute;Element.prototype.setAttribute=function(n,v){if((this instanceof HTMLMediaElement||this instanceof HTMLSourceElement)&&String(n).toLowerCase()==="src")v=map(v);return sa.call(this,n,v);};var A=window.Audio;if(A){var N=function(s){return arguments.length?new A(map(s)):new A();};N.prototype=A.prototype;window.Audio=N;}var f=window.fetch;if(f)window.fetch=function(i,o){try{if(typeof i==="string")i=map(i);else if(i instanceof URL)i=map(String(i));else if(typeof Request!=="undefined"&&i instanceof Request){var m=map(i.url);if(m!==i.url)i=new Request(m,i);}}catch(_){}return f.call(this,i,o);};var xo=XMLHttpRequest.prototype.open;XMLHttpRequest.prototype.open=function(m,u){arguments[1]=map(u);return xo.apply(this,arguments);};function quet(){try{var e=document.querySelectorAll("audio[src],source[src],video[src]");for(var i=0;i<e.length;i++){var s=e[i].getAttribute("src"),m=map(s);if(m!==s)sa.call(e[i],"src",m);}}catch(_){}}var n=0,t=setInterval(function(){quet();if(++n>40)clearInterval(t);},500);document.addEventListener("DOMContentLoaded",quet);})();</script><meta name="robots" content="noindex,nofollow"><meta charset="utf-8"><!--VA-LAMNHE-25-09 · trang làm bài nhẹ — SINH TỪ trang học bằng sinh_lam_nhe.py, đừng sửa tay-->
+<script id="VA-HANGCHONOP-09-12">
+/* ==VA-HANGCHONOP-09-12== · HÀNG CHỜ NỘP BÀI KHI SUPABASE / MẠNG HỎNG (thầy 09/12: «làm thêm lớp đó cho khi supabase hỏng»).
+   Bọc window.fetch, CHỈ nhìn POST tới /rest/v1/submissions (bài làm). Gửi hỏng vì MẠNG (fetch ném lỗi) hoặc MÁY CHỦ 5xx / 408 / 429
+   → cất nguyên yêu cầu vào localStorage['hangChoNop'] + báo em «bài đã giữ trên máy, sẽ tự gửi lại».
+   KHÔNG đổi kết quả trả về: mã nộp vẫn nhận đúng lỗi như cũ (vẫn hiện nút nộp lại, sổ lỗi VA-SOLOI vẫn ghi).
+   Tự gửi lại: 4 giây sau khi mở trang · khi có mạng lại (online) · khi quay lại tab · mỗi 60 giây khi còn bài chờ.
+   2xx → xoá khỏi hàng · 4xx (409 trùng, 400 hồ sơ không còn…) → bỏ (gửi lại cũng vô ích) · mạng/5xx → giữ, thử sau. Quá 7 ngày → bỏ.
+   Chống trùng: cùng nội dung (body) chỉ giữ một bản; em bấm nộp lại mà lần ấy vào được → xoá bản đang chờ trùng nội dung.
+   Không giữ: BOARD-… (tín hiệu trên lớp), GAME-…, phiếu bình chọn (poll) — gửi muộn vô nghĩa.
+   Chèn ở VÙNG NGOÀI gói, ngay sau <head>, TRƯỚC mọi lớp bọc fetch khác → thấy body cuối cùng; gửi lại bằng fetch gốc. Nguồn: va_hangchonop.py */
+(function () {
+  var W = window;
+  if (W.__hangChoNop) return; W.__hangChoNop = 1;
+  var goc = W.fetch;
+  if (typeof goc !== 'function') return;
+  var KHOA = 'hangChoNop', TOI_DA = 40, HAN = 7 * 864e5, CO_BAN = 300000;
+  function doc() {
+    try { var a = JSON.parse(W.localStorage.getItem(KHOA) || '[]'); return Array.isArray(a) ? a : []; } catch (_) { return []; }
+  }
+  function luu(a) {
+    try {
+      if (!a.length) W.localStorage.removeItem(KHOA);
+      else W.localStorage.setItem(KHOA, JSON.stringify(a));
+      return true;
+    } catch (_) { return false; }
+  }
+  function laNop(u, o) {
+    try {
+      if (typeof u !== 'string' || !o || typeof o.body !== 'string') return false;
+      if (String(o.method || '').toUpperCase() !== 'POST') return false;
+      return /\/rest\/v1\/submissions(\?|$)/.test(u);
+    } catch (_) { return false; }
+  }
+  function nenGiu(body) {
+    try {
+      var g = JSON.parse(body); if (!g || typeof g !== 'object' || Array.isArray(g)) return false;
+      var ls = String(g.lesson || '');
+      if (/^(BOARD|GAME)-/.test(ls)) return false;
+      var it = g.items;
+      if (Array.isArray(it) && it[0] && (it[0].q === 'poll' || it[0].q === 'here')) return false;
+      return true;
+    } catch (_) { return false; }
+  }
+  function layDau(o) {
+    var h = {}, src = o.headers;
+    try {
+      if (src && typeof src.forEach === 'function' && !Array.isArray(src)) src.forEach(function (v, k) { h[k] = v; });
+      else if (Array.isArray(src)) src.forEach(function (p) { h[p[0]] = p[1]; });
+      else if (src) for (var k in src) if (Object.prototype.hasOwnProperty.call(src, k)) h[k] = src[k];
+    } catch (_) {}
+    return h;
+  }
+  function loiTam(st) { return st >= 500 || st === 408 || st === 429; }
+  var hop = null, hen = 0;
+  function bao(chu, mau) {
+    try {
+      var D = W.document; if (!D || !D.body) return;
+      if (!hop) {
+        hop = D.createElement('div'); hop.id = 'hangChoNopBao';
+        hop.style.cssText = 'position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:2147482000;max-width:92vw;'
+          + 'box-sizing:border-box;padding:12px 16px;border-radius:12px;font:600 15px/1.4 system-ui,sans-serif;'
+          + 'box-shadow:0 6px 24px rgba(0,0,0,.35);text-align:center;';
+        D.body.appendChild(hop);
+      }
+      hop.style.background = mau || '#7a4b00'; hop.style.color = '#fff'; hop.textContent = chu; hop.style.display = 'block';
+      clearTimeout(hen); hen = setTimeout(function () { if (hop) hop.style.display = 'none'; }, 9000);
+    } catch (_) {}
+  }
+  function giu(u, o) {
+    var a = doc(), b = o.body;
+    if (b.length > CO_BAN) return false;
+    for (var i = 0; i < a.length; i++) if (a[i].b === b) return true;
+    a.push({ luc: Date.now(), u: u, h: layDau(o), b: b, n: 0 });
+    while (a.length > TOI_DA) a.shift();
+    return luu(a);
+  }
+  function boTrung(b) {
+    var a = doc(), c = a.filter(function (x) { return x.b !== b; });
+    if (c.length !== a.length) luu(c);
+  }
+  var dangGui = false;
+  function guiLai() {
+    if (dangGui) return;
+    var a = doc(); if (!a.length) return;
+    var bay = Date.now();
+    a = a.filter(function (x) { return x && x.u && typeof x.b === 'string' && bay - (x.luc || 0) < HAN; });
+    luu(a);
+    var x = null;
+    for (var i = 0; i < a.length; i++) if (!a[i].dang || bay - a[i].dang > 30000) { x = a[i]; break; }
+    if (!x) return;
+    x.dang = bay; luu(a);
+    dangGui = true;
+    var xong = function (bo) {
+      dangGui = false;
+      var c = doc(), con = [];
+      for (var j = 0; j < c.length; j++) {
+        if (c[j].b === x.b) { if (!bo) { c[j].dang = 0; c[j].n = (c[j].n || 0) + 1; con.push(c[j]); } }
+        else con.push(c[j]);
+      }
+      luu(con);
+      if (bo === 'ok') {
+        if (!con.length) bao('✅ Đã gửi xong bài đang chờ lên máy chủ.', '#1f6b3a');
+        setTimeout(guiLai, 300);
+      }
+    };
+    try {
+      goc.call(W, x.u, { method: 'POST', headers: x.h, body: x.b }).then(function (r) {
+        var st = (r && r.status) || 0;
+        if (r && r.ok) xong('ok');
+        else if (st && !loiTam(st)) xong('bo');
+        else xong(false);
+      }, function () { xong(false); });
+    } catch (_) { xong(false); }
+  }
+  W.fetch = function (u, o) {
+    var nop = laNop(u, o);
+    var p = goc.apply(this, arguments);
+    if (!nop) return p;
+    var b = o.body;
+    return p.then(function (r) {
+      try {
+        if (r && r.ok) boTrung(b);
+        else if (r && loiTam(r.status) && nenGiu(b) && giu(u, o))
+          bao('📶 Máy chủ đang trục trặc — bài của em đã được GIỮ TRÊN MÁY và sẽ tự gửi lại. Đừng xoá dữ liệu trình duyệt nhé.');
+      } catch (_) {}
+      return r;
+    }, function (e) {
+      try {
+        if (nenGiu(b) && giu(u, o))
+          bao('📶 Mạng đang trục trặc — bài của em đã được GIỮ TRÊN MÁY và sẽ tự gửi lại khi có mạng.');
+      } catch (_) {}
+      throw e;
+    });
+  };
+  W.fetch.__daBocHangCho = 1;
+  W.__hangChoNopXem = function () { return doc(); };
+  W.__hangChoNopGui = guiLai;
+  try {
+    setTimeout(guiLai, 4000);
+    setInterval(function () { if (doc().length) guiLai(); }, 60000);
+    W.addEventListener('online', function () { setTimeout(guiLai, 1500); });
+    W.document.addEventListener('visibilitychange', function () { if (!W.document.hidden) setTimeout(guiLai, 1000); });
+  } catch (_) {}
+})();
+</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>A2 LS Ch2 L2 · Your Turn to Talk · làm bài</title>
 <style>
@@ -108,10 +253,10 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
     </div>
     <div class="grid">
       <div class="mlNhan"><div><b>A · Answer</b> — answers the question</div><div><b>B · Invite</b> — asks the other person the same question</div><div><b>C · Ask for details</b> — asks for new information</div></div>
-    <div class="crow"><span class="qno">5</span>Line ① <span data-qn="150" class="qopt inline" data-q="ml1" data-ok="">A · Answer</span><span data-qn="150" class="qopt inline" data-q="ml1">B · Invite</span><span data-qn="150" class="qopt inline" data-q="ml1">C · Ask for details</span></div>
-    <div class="crow"><span class="qno">6</span>Line ② <span data-qn="151" class="qopt inline" data-q="ml2">A · Answer</span><span data-qn="151" class="qopt inline" data-q="ml2" data-ok="">B · Invite</span><span data-qn="151" class="qopt inline" data-q="ml2">C · Ask for details</span></div>
-    <div class="crow"><span class="qno">7</span>Line ③ <span data-qn="152" class="qopt inline" data-q="ml3">A · Answer</span><span data-qn="152" class="qopt inline" data-q="ml3">B · Invite</span><span data-qn="152" class="qopt inline" data-q="ml3" data-ok="">C · Ask for details</span></div>
-    <div class="crow"><span class="qno">8</span>Line ④ <span data-qn="153" class="qopt inline" data-q="ml4" data-ok="">A · Answer</span><span data-qn="153" class="qopt inline" data-q="ml4">B · Invite</span><span data-qn="153" class="qopt inline" data-q="ml4">C · Ask for details</span></div>
+    <div class="crow" data-qn="150"><span class="qno">5</span>Line ① <span class="qopt inline" data-q="ml1" data-ok="">A · Answer</span><span class="qopt inline" data-q="ml1">B · Invite</span><span class="qopt inline" data-q="ml1">C · Ask for details</span></div>
+    <div class="crow" data-qn="151"><span class="qno">6</span>Line ② <span class="qopt inline" data-q="ml2">A · Answer</span><span class="qopt inline" data-q="ml2" data-ok="">B · Invite</span><span class="qopt inline" data-q="ml2">C · Ask for details</span></div>
+    <div class="crow" data-qn="152"><span class="qno">7</span>Line ③ <span class="qopt inline" data-q="ml3">A · Answer</span><span class="qopt inline" data-q="ml3">B · Invite</span><span class="qopt inline" data-q="ml3" data-ok="">C · Ask for details</span></div>
+    <div class="crow" data-qn="153"><span class="qno">8</span>Line ④ <span class="qopt inline" data-q="ml4" data-ok="">A · Answer</span><span class="qopt inline" data-q="ml4">B · Invite</span><span class="qopt inline" data-q="ml4">C · Ask for details</span></div>
     </div>
   </div></div>
 <div class="ket"></div>
@@ -124,16 +269,16 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
   <h2>Choose the phrase that fits ✍</h2>
   <div class="vi">Chọn cụm phù hợp.</div>
   <div class="grid">
-    <div class="crow"><span class="qno">9</span><b>Ask for more detail.</b> A: I use a phone app. — B: Really? <span data-qn="154" class="qopt inline" data-q="ul1" data-ok="">Where can you use it?</span><span data-qn="155" class="qopt inline" data-q="ul1">I use cash.</span><span data-qn="156" class="qopt inline" data-q="ul1">What about you?</span></div>
-    <div class="crow"><span class="qno">10</span><b>Pass the same question back.</b> A: How do you pay? — B: I use an app. <span data-qn="157" class="qopt inline" data-q="ul2" data-ok="">What about you?</span><span data-qn="158" class="qopt inline" data-q="ul2">Where can I use it?</span><span data-qn="159" class="qopt inline" data-q="ul2">What does it cost?</span></div>
-    <div class="crow"><span class="qno">11</span><b>Give a reason.</b> I use a phone app <span data-qn="160" class="qopt inline" data-q="ul3" data-ok="">because</span><span data-qn="161" class="qopt inline" data-q="ul3">so</span><span data-qn="162" class="qopt inline" data-q="ul3">but</span> it is quick.</div>
-    <div class="crow"><span class="qno">12</span>Minh says, “I use cash because…” He pauses. What should you do? <span data-qn="163" class="qopt inline" data-q="ul4" data-ok="">Wait for him.</span><span data-qn="164" class="qopt inline" data-q="ul4">Start your answer.</span><span data-qn="165" class="qopt inline" data-q="ul4">Say goodbye.</span></div>
+    <div class="crow" data-qn="154"><span class="qno">9</span><b>Ask for more detail.</b> A: I use a phone app. — B: Really? <span class="qopt inline" data-q="ul1" data-ok="">Where can you use it?</span><span class="qopt inline" data-q="ul1">I use cash.</span><span class="qopt inline" data-q="ul1">What about you?</span></div>
+    <div class="crow" data-qn="157"><span class="qno">10</span><b>Pass the same question back.</b> A: How do you pay? — B: I use an app. <span class="qopt inline" data-q="ul2" data-ok="">What about you?</span><span class="qopt inline" data-q="ul2">Where can I use it?</span><span class="qopt inline" data-q="ul2">What does it cost?</span></div>
+    <div class="crow" data-qn="160"><span class="qno">11</span><b>Give a reason.</b> I use a phone app <span class="qopt inline" data-q="ul3" data-ok="">because</span><span class="qopt inline" data-q="ul3">so</span><span class="qopt inline" data-q="ul3">but</span> it is quick.</div>
+    <div class="crow" data-qn="163"><span class="qno">12</span>Minh says, “I use cash because…” He pauses. What should you do? <span class="qopt inline" data-q="ul4" data-ok="">Wait for him.</span><span class="qopt inline" data-q="ul4">Start your answer.</span><span class="qopt inline" data-q="ul4">Say goodbye.</span></div>
   </div></div>
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
 <section class="phan" data-si="18" data-p="4" id="extra">
-<div class="phead"><span class="pso">Phần 4/6 · EXTRA</span> · 🎧 Listen · Marzuq &amp; Ahmed · câu 13–18</div>
+<div class="phead"><span class="pso">Phần 4/6 · EXTRA</span> · 🎧 Dictation · Round 1 · câu 13–17</div>
 <details class="hoc"><summary>📘 Học trước khi làm · 🗣 Speaking 1/3 · frame</summary><div class="kick k-amber"><span class="dot"></span>Speaking practice</div>
   <h2>Answer. Then give a turn 🗣</h2>
   <div class="spStep"><span class="st on"><b>1</b><i>frame</i></span><span class="ar">→</span><span class="st"><b>2</b><i>prepare</i></span><span class="ar">→</span><span class="st"><b>3</b><i>speak</i></span></div><div class="spStepTen">frame</div>
@@ -159,6 +304,24 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
   <div class="spRow"><b class="spNum">2</b><div><b>Change one detail. Say it again.</b><div class="vi">Đổi một chi tiết, nói lại.</div></div></div>
   <div class="spRow"><b class="spNum">3</b><div><b>Try without the frame.</b><div class="vi">Thử nói không nhìn khung.</div></div></div>
   <div class="sub">Turn on your mic when I call your name.</div></details>
+<div class="cham"><div class="kick k-sky"><span class="dot"></span>🎮 End-of-lesson game · Dictation</div><div class="vgHang"></div>
+  <h2>Listen twice and fill the gap 🎧</h2>
+<div class="vi">Nghe câu 2 lần, rồi điền 1 từ còn thiếu trước khi hết giờ ⏱. Không phân biệt chữ hoa, chữ thường.</div>
+  <div class="dictBar"><span class="dictSo">Next: 1/5</span><span class="dictDem"></span></div>
+  <div class="dictGhi">📌 Bắt buộc ở nhà (5 câu · 1 từ) — Bấm ▶ ở từng câu để nghe lại thoải mái, không giới hạn thời gian.</div>
+  <div class="grid">
+    <div class="crow dictRow" data-qn="120" data-dt-a="31.82" data-dt-b="38.96" data-tu="32.00:32.09,32.16:32.21,32.28:32.61,32.68:33.08,33.15:33.27,33.34:33.62,33.74:34.56,34.82:35.29,35.39:35.86,36.28:36.59,36.68:37.04,37.08:37.22,37.36:37.72,37.81:38.00,38.09:38.61"><span class="dictDau"><span class="qno">13</span><audio controls preload="none" src="audio/USA2_OC_SB_aud_BUS_CH2_04_cham.mp3#t=31.82,38.96"></audio></span>It’s a great place to walk around, people watch, grab <input class="gap" data-a="something" placeholder="1 word"> to eat, and shop.</div>
+    <div class="crow dictRow" data-qn="121" data-dt-a="54.58" data-dt-b="61.22" data-tu="54.75:54.80,54.85:54.96,55.36:55.60,55.67:55.74,55.79:55.91,56.02:56.54,56.61:57.01,57.08:57.20,57.27:57.51,57.60:57.88,57.95:58.66,58.75:59.34,59.41:59.62,59.72:60.16,60.21:60.87"><span class="dictDau"><span class="qno">14</span><audio controls preload="none" src="audio/USA2_OC_SB_aud_BUS_CH2_04_cham.mp3#t=54.58,61.22"></audio></span>You know, many of the stores there are now only <input class="gap" data-a="accepting" placeholder="1 word"> payments by mobile phone.</div>
+    <div class="crow dictRow" data-qn="122" data-dt-a="102.69" data-dt-b="107.86" data-tu="102.87:103.25,103.34:103.79,103.95:104.02,104.07:104.66,104.73:104.87,104.92:105.48,106.09:106.56,106.64:106.94,107.01:107.51"><span class="dictDau"><span class="qno">15</span><audio controls preload="none" src="audio/USA2_OC_SB_aud_BUS_CH2_04_cham.mp3#t=102.69,107.86"></audio></span>Last month I <input class="gap" data-a="received" placeholder="1 word"> a $50 movie gift card.</div>
+    <div class="crow dictRow" data-qn="123" data-dt-a="126.13" data-dt-b="132.94" data-tu="126.31:126.45,126.49:127.01,127.32:127.48,127.60:127.93,127.98:128.12,128.16:128.26,128.35:128.59,128.64:129.13,129.20:129.84,129.88:130.00,130.09:130.35,130.47:131.04,131.11:131.29,131.46:131.79,131.88:132.12,132.26:132.59"><span class="dictDau"><span class="qno">16</span><audio controls preload="none" src="audio/USA2_OC_SB_aud_BUS_CH2_04_cham.mp3#t=126.13,132.94"></audio></span>For example, they often have a 10 percent <input class="gap" data-a="discount" placeholder="1 word"> at some stores for using Apple Pay.</div>
+    <div class="crow dictRow" data-qn="124" data-dt-a="145.14" data-dt-b="148.31" data-tu="145.32:145.36,145.41:145.58,145.65:145.81,145.88:146.05,146.14:146.73,146.80:146.94,147.01:147.41,147.55:147.95"><span class="dictDau"><span class="qno">17</span><audio controls preload="none" src="audio/USA2_OC_SB_aud_BUS_CH2_04_cham.mp3#t=145.14,148.31"></audio></span>I should pay more attention to mobile <input class="gap" data-a="apps" placeholder="1 word">.</div>
+  </div></div>
+<div class="ket"></div>
+<div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
+</section>
+<section class="phan" data-si="19" data-p="5">
+<div class="phead"><span class="pso">Phần 5/6 · EXTRA</span> · 🎧 Listen · Marzuq &amp; Ahmed · câu 18–22</div>
+
 <div class="cham"><div class="rws-body">
     <div class="rws-left">
       <div class="rhead">Audio · 2 friends</div>
@@ -174,26 +337,25 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
       </div>
     </div>
     <div class="rws-right">
-      <div class="rhead">Questions 13–18</div>
+      <div class="rhead">Questions 18–22</div>
       <div class="rqs">
         <div class="qgroup">
-          <div class="qhead">Question 11 · Multiple choice</div>
+          <div class="qhead">Question 18 · Multiple choice</div>
           <span class="qrule">Choose the correct letter, <b>A</b>, <b>B</b> or <b>C</b></span>
           <div class="qvi-vi">👉 Nghe lấy ý chính trước, chưa cần chi tiết.</div>
-          <div class="qitem" data-qn="31" id="rq25" data-loi="7" data-loi-tay="1" data-cum="7:they don’t take cash anymore."><div class="qt"><span class="qno">13</span>What are Marzuq and Ahmed mainly talking about?</div>
+          <div class="qitem" data-qn="31" id="rq25" data-loi="7" data-loi-tay="1" data-cum="7:they don’t take cash anymore."><div class="qt"><span class="qno">18</span>What are Marzuq and Ahmed mainly talking about?</div>
             <div class="qopt" data-q="MA1">A · their favorite restaurants</div>
             <div class="qopt" data-q="MA1" data-ok="">B · paying without cash</div>
             <div class="qopt" data-q="MA1">C · choosing stores at the mall</div></div>
         </div>
         <div class="qgroup">
-          <div class="qhead">Questions 14–18 · Complete the notes</div>
+          <div class="qhead">Questions 19–22 · Complete the notes</div>
           <span class="qrule">Write <b>ONE WORD AND/OR A NUMBER</b> for each answer</span>
           <div class="qvi-vi">👉 Nghe lần hai rồi điền MỘT từ và/hoặc MỘT số (viết số bằng chữ số cũng được). Chú ý chính tả.</div>
-          <div class="qitem" data-qn="32" id="rq26" data-loi="4" data-loi-tay="1" data-cum="4:I worked until 6" data-cum-t="13.52-27.25"><div class="qline"><span class="qno">14</span>Marzuq worked until <input class="gap" data-a="6|six" placeholder="number"> p.m.</div></div>
-          <div class="qitem" data-qn="33" id="rq27" data-loi="8" data-loi-tay="1" data-cum="8:only accepting payments by mobile phone." data-cum-t="54.58-61.22"><div class="qline"><span class="qno">15</span>Many stores at the mall now only accept payments by mobile <input class="gap" data-a="phone|phones" placeholder="noun">.</div></div>
-          <div class="qitem" data-qn="34" id="rq28" data-loi="15" data-loi-tay="1" data-cum="15:because I get rewards" data-cum-t="94.76-102.52"><div class="qline"><span class="qno">16</span>Ahmed likes his credit card because he gets <input class="gap" data-a="rewards|reward" placeholder="noun">.</div></div>
-          <div class="qitem" data-qn="35" id="rq29" data-loi="16" data-loi-tay="1" data-cum="16:I received a $50 movie gift card" data-cum-t="102.69-107.79"><div class="qline"><span class="qno">17</span>Last month, Ahmed got a $<input class="gap" data-a="50" placeholder="number"> movie gift card. <i>(Use digits for Question 15.)</i></div></div>
-          <div class="qitem" data-qn="36" id="rq30" data-loi="21" data-loi-tay="1" data-cum="21:a 10 percent discount" data-cum-t="126.13-132.94"><div class="qline"><span class="qno">18</span>Apple Pay often gives a <input class="gap" data-a="10|ten" placeholder="number"> percent discount at some stores.</div></div>
+          <div class="qitem" data-qn="32" id="rq26" data-loi="4" data-loi-tay="1" data-cum="4:I worked until 6" data-cum-t="13.52-27.25"><div class="qline"><span class="qno">19</span>Marzuq worked until <input class="gap" data-a="6|six" placeholder="number"> p.m.</div></div>
+          <div class="qitem" data-qn="33" id="rq27" data-loi="8" data-loi-tay="1" data-cum="8:only accepting payments by mobile phone." data-cum-t="54.58-61.22"><div class="qline"><span class="qno">20</span>Many stores at the mall now only accept payments by mobile <input class="gap" data-a="phone|phones" placeholder="noun">.</div></div>
+          <div class="qitem" data-qn="34" id="rq28" data-loi="15" data-loi-tay="1" data-cum="15:because I get rewards" data-cum-t="94.76-102.52"><div class="qline"><span class="qno">21</span>Ahmed likes his credit card because he gets <input class="gap" data-a="rewards|reward" placeholder="noun">.</div></div>
+          <div class="qitem" data-qn="35" id="rq29" data-loi="16" data-loi-tay="1" data-cum="16:I received a $50 movie gift card" data-cum-t="102.69-107.79"><div class="qline"><span class="qno">22</span>Last month, Ahmed got a $<input class="gap" data-a="50" placeholder="number"> movie gift card. <i>(Use digits for Question 22.)</i></div></div>
         </div>
       </div>
     </div>
@@ -201,26 +363,8 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
-<section class="phan" data-si="19" data-p="5">
-<div class="phead"><span class="pso">Phần 5/6 · EXTRA</span> · 🎧 Dictation · Round 1 · câu 19–23</div>
-
-<div class="cham"><div class="kick k-sky"><span class="dot"></span>🎮 End-of-lesson game · Dictation</div><div class="vgHang"></div>
-  <h2>Listen twice and fill the gap 🎧</h2>
-<div class="vi">Nghe câu 2 lần, rồi điền 1 từ còn thiếu trước khi hết giờ ⏱. Không phân biệt chữ hoa, chữ thường.</div>
-  <div class="dictBar"><span class="dictSo">Next: 1/5</span><span class="dictDem"></span></div>
-  <div class="dictGhi">📌 Bắt buộc ở nhà (5 câu · 1 từ) — Bấm ▶ ×2 để nghe lại thoải mái, không giới hạn thời gian.</div>
-  <div class="grid">
-    <div class="crow dictRow" data-qn="120" data-dt-a="31.82" data-dt-b="38.96" data-tu="32.00:32.09,32.16:32.21,32.28:32.61,32.68:33.08,33.15:33.27,33.34:33.62,33.74:34.56,34.82:35.29,35.39:35.86,36.28:36.59,36.68:37.04,37.08:37.22,37.36:37.72,37.81:38.00,38.09:38.61"><span class="dictDau"><span class="qno">19</span></span>It’s a great place to walk around, people watch, grab <input class="gap" data-a="something" placeholder="1 word"> to eat, and shop.</div>
-    <div class="crow dictRow" data-qn="121" data-dt-a="54.58" data-dt-b="61.22" data-tu="54.75:54.80,54.85:54.96,55.36:55.60,55.67:55.74,55.79:55.91,56.02:56.54,56.61:57.01,57.08:57.20,57.27:57.51,57.60:57.88,57.95:58.66,58.75:59.34,59.41:59.62,59.72:60.16,60.21:60.87"><span class="dictDau"><span class="qno">20</span></span>You know, many of the stores there are now only <input class="gap" data-a="accepting" placeholder="1 word"> payments by mobile phone.</div>
-    <div class="crow dictRow" data-qn="122" data-dt-a="102.69" data-dt-b="107.86" data-tu="102.87:103.25,103.34:103.79,103.95:104.02,104.07:104.66,104.73:104.87,104.92:105.48,106.09:106.56,106.64:106.94,107.01:107.51"><span class="dictDau"><span class="qno">21</span></span>Last month I <input class="gap" data-a="received" placeholder="1 word"> a $50 movie gift card.</div>
-    <div class="crow dictRow" data-qn="123" data-dt-a="126.13" data-dt-b="132.94" data-tu="126.31:126.45,126.49:127.01,127.32:127.48,127.60:127.93,127.98:128.12,128.16:128.26,128.35:128.59,128.64:129.13,129.20:129.84,129.88:130.00,130.09:130.35,130.47:131.04,131.11:131.29,131.46:131.79,131.88:132.12,132.26:132.59"><span class="dictDau"><span class="qno">22</span></span>For example, they often have a 10 percent <input class="gap" data-a="discount" placeholder="1 word"> at some stores for using Apple Pay.</div>
-    <div class="crow dictRow" data-qn="124" data-dt-a="145.14" data-dt-b="148.31" data-tu="145.32:145.36,145.41:145.58,145.65:145.81,145.88:146.05,146.14:146.73,146.80:146.94,147.01:147.41,147.55:147.95"><span class="dictDau"><span class="qno">23</span></span>I should pay more attention to mobile <input class="gap" data-a="apps" placeholder="1 word">.</div>
-  </div></div>
-<div class="ket"></div>
-<div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
-</section>
 <section class="phan" data-si="21" data-p="6">
-<div class="phead"><span class="pso">Phần 6/6 · EXTRA</span> · 🎧 Dictation · Round 2 · câu 24–28</div>
+<div class="phead"><span class="pso">Phần 6/6 · EXTRA</span> · 🎧 Dictation · Round 2 · câu 23–27</div>
 <details class="hoc"><summary>📘 Học trước khi làm · 🎤 Bài nói về nhà</summary><div class="kick k-amber"><span class="dot"></span>🎤 Bài nói về nhà · Cashless payment</div>
   <h2>Record and submit each answer separately 🎤<span class="note gyCho"></span></h2>
   <div class="sub nhXich"><span><b class="nhSo">1</b>💡 Read the hint</span><i>→</i><span><b class="nhSo">2</b>🎙 Tap Record</span><i>→</i><span><b class="nhSo">3</b>🔊 Play the question, then answer</span></div>
@@ -241,11 +385,11 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
   <div class="dictBar"><span class="dictSo">Next: 1/5</span><span class="dictDem"></span></div>
   <div class="dictGhi">⭐ Tự chọn ở nhà (5 câu · 1 từ) — Thử thách thêm để luyện nghe, không giới hạn thời gian.</div>
   <div class="grid">
-    <div class="crow dictRow" data-qn="125" data-dt-a="67.78" data-dt-b="73.46" data-tu="67.95:68.42,68.49:68.59,68.64:68.71,68.80:68.99,69.04:69.22,69.44:70.14,70.24:70.40,70.52:70.64,70.68:70.96,71.08:71.65,71.69:71.81,71.91:72.05,72.12:73.11"><span class="dictDau"><span class="qno">24</span></span>Because it is so much easier and so much faster to pay <input class="gap" data-a="electronically" placeholder="1 word">.</div>
-    <div class="crow dictRow" data-qn="126" data-dt-a="94.76" data-dt-b="102.52" data-tu="94.94:95.25,95.86:95.98,96.05:96.31,96.38:96.52,96.64:96.87,96.94:97.13,97.22:97.69,97.76:98.28,98.35:98.68,98.80:98.85,98.89:99.08,99.15:100.05,100.09:100.31,100.35:100.52,100.59:100.99,101.08:101.41,101.51:102.16"><span class="dictDau"><span class="qno">25</span></span>Well, I like to use my credit card because I get rewards from my credit card <input class="gap" data-a="company" placeholder="1 word">.</div>
-    <div class="crow dictRow" data-qn="127" data-dt-a="107.89" data-dt-b="114.35" data-tu="108.07:108.16,108.21:108.28,108.35:108.64,108.68:109.11,109.20:109.55,110.05:110.12,110.16:110.71,110.78:110.87,110.89:111.79,112.35:113.06,113.13:113.39,113.48:114.00"><span class="dictDau"><span class="qno">26</span></span>And the month before that, I <input class="gap" data-a="received" placeholder="1 word"> a $25 bookstore gift card.</div>
-    <div class="crow dictRow" data-qn="128" data-dt-a="114.53" data-dt-b="118.59" data-tu="114.71:114.89,114.94:115.04,115.06:115.11,115.18:115.36,115.41:115.48,115.55:116.45,116.52:116.64,116.75:117.06,117.13:117.20,117.29:117.72,117.81:118.24"><span class="dictDau"><span class="qno">27</span></span>There are a lot of <input class="gap" data-a="advantages" placeholder="1 word"> to using a credit card.</div>
-    <div class="crow dictRow" data-qn="129" data-dt-a="122.65" data-dt-b="126.02" data-tu="122.82:123.13,123.22:123.53,123.65:123.98,124.05:124.28,124.40:124.82,124.89:125.67"><span class="dictDau"><span class="qno">28</span></span>Apple Pay <input class="gap" data-a="often" placeholder="1 word"> has special promotions.</div>
+    <div class="crow dictRow" data-qn="125" data-dt-a="67.78" data-dt-b="73.46" data-tu="67.95:68.42,68.49:68.59,68.64:68.71,68.80:68.99,69.04:69.22,69.44:70.14,70.24:70.40,70.52:70.64,70.68:70.96,71.08:71.65,71.69:71.81,71.91:72.05,72.12:73.11"><span class="dictDau"><span class="qno">23</span><audio controls preload="none" src="audio/USA2_OC_SB_aud_BUS_CH2_04_cham.mp3#t=67.78,73.46"></audio></span>Because it is so much easier and so much faster to pay <input class="gap" data-a="electronically" placeholder="1 word">.</div>
+    <div class="crow dictRow" data-qn="126" data-dt-a="94.76" data-dt-b="102.52" data-tu="94.94:95.25,95.86:95.98,96.05:96.31,96.38:96.52,96.64:96.87,96.94:97.13,97.22:97.69,97.76:98.28,98.35:98.68,98.80:98.85,98.89:99.08,99.15:100.05,100.09:100.31,100.35:100.52,100.59:100.99,101.08:101.41,101.51:102.16"><span class="dictDau"><span class="qno">24</span><audio controls preload="none" src="audio/USA2_OC_SB_aud_BUS_CH2_04_cham.mp3#t=94.76,102.52"></audio></span>Well, I like to use my credit card because I get rewards from my credit card <input class="gap" data-a="company" placeholder="1 word">.</div>
+    <div class="crow dictRow" data-qn="127" data-dt-a="107.89" data-dt-b="114.35" data-tu="108.07:108.16,108.21:108.28,108.35:108.64,108.68:109.11,109.20:109.55,110.05:110.12,110.16:110.71,110.78:110.87,110.89:111.79,112.35:113.06,113.13:113.39,113.48:114.00"><span class="dictDau"><span class="qno">25</span><audio controls preload="none" src="audio/USA2_OC_SB_aud_BUS_CH2_04_cham.mp3#t=107.89,114.35"></audio></span>And the month before that, I <input class="gap" data-a="received" placeholder="1 word"> a $25 bookstore gift card.</div>
+    <div class="crow dictRow" data-qn="128" data-dt-a="114.53" data-dt-b="118.59" data-tu="114.71:114.89,114.94:115.04,115.06:115.11,115.18:115.36,115.41:115.48,115.55:116.45,116.52:116.64,116.75:117.06,117.13:117.20,117.29:117.72,117.81:118.24"><span class="dictDau"><span class="qno">26</span><audio controls preload="none" src="audio/USA2_OC_SB_aud_BUS_CH2_04_cham.mp3#t=114.53,118.59"></audio></span>There are a lot of <input class="gap" data-a="advantages" placeholder="1 word"> to using a credit card.</div>
+    <div class="crow dictRow" data-qn="129" data-dt-a="122.65" data-dt-b="126.02" data-tu="122.82:123.13,123.22:123.53,123.65:123.98,124.05:124.28,124.40:124.82,124.89:125.67"><span class="dictDau"><span class="qno">27</span><audio controls preload="none" src="audio/USA2_OC_SB_aud_BUS_CH2_04_cham.mp3#t=122.65,126.02"></audio></span>Apple Pay <input class="gap" data-a="often" placeholder="1 word"> has special promotions.</div>
   </div></div>
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>

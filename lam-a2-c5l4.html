@@ -1,5 +1,150 @@
 <!DOCTYPE html>
 <html lang="en"><head><script>/* ==VA-DUPHONGGH-05-12== ban du phong GitHub: tieng -> kho tieng-1/tieng-2 */(function(){var T1="https://xuancongspk4d-cmd.github.io/tieng-1/",T2="https://xuancongspk4d-cmd.github.io/tieng-2/";function map(u){try{if(!u||typeof u!=="string")return u;var x=new URL(u,location.href),k=null;if(x.hostname==="audio.thaycong.com")k=x.pathname.slice(1);else if(x.origin===location.origin&&/^\/audio\//i.test(x.pathname))k=x.pathname.slice(7);if(k===null)return u;var d=decodeURIComponent(k);if(/^(USA1|USA2|USOC|assess)/i.test(d.split("/").pop()))return u;if(d.indexOf("/")<0)return T1+k+x.search;if(d.indexOf("luyen-noi/")===0)return "https://audio.thaycong.com/"+k;return T2+k+x.search;}catch(e){return u;}}window.__duPhongTieng=map;function boc(P){var d=Object.getOwnPropertyDescriptor(P,"src");if(d&&d.set)Object.defineProperty(P,"src",{get:d.get,set:function(v){d.set.call(this,map(v));},configurable:true});}boc(HTMLMediaElement.prototype);boc(HTMLSourceElement.prototype);var sa=Element.prototype.setAttribute;Element.prototype.setAttribute=function(n,v){if((this instanceof HTMLMediaElement||this instanceof HTMLSourceElement)&&String(n).toLowerCase()==="src")v=map(v);return sa.call(this,n,v);};var A=window.Audio;if(A){var N=function(s){return arguments.length?new A(map(s)):new A();};N.prototype=A.prototype;window.Audio=N;}var f=window.fetch;if(f)window.fetch=function(i,o){try{if(typeof i==="string")i=map(i);else if(i instanceof URL)i=map(String(i));else if(typeof Request!=="undefined"&&i instanceof Request){var m=map(i.url);if(m!==i.url)i=new Request(m,i);}}catch(_){}return f.call(this,i,o);};var xo=XMLHttpRequest.prototype.open;XMLHttpRequest.prototype.open=function(m,u){arguments[1]=map(u);return xo.apply(this,arguments);};function quet(){try{var e=document.querySelectorAll("audio[src],source[src],video[src]");for(var i=0;i<e.length;i++){var s=e[i].getAttribute("src"),m=map(s);if(m!==s)sa.call(e[i],"src",m);}}catch(_){}}var n=0,t=setInterval(function(){quet();if(++n>40)clearInterval(t);},500);document.addEventListener("DOMContentLoaded",quet);})();</script><meta name="robots" content="noindex,nofollow"><meta charset="utf-8"><!--VA-LAMNHE-25-09 · trang làm bài nhẹ — SINH TỪ trang học bằng sinh_lam_nhe.py, đừng sửa tay-->
+<script id="VA-HANGCHONOP-09-12">
+/* ==VA-HANGCHONOP-09-12== · HÀNG CHỜ NỘP BÀI KHI SUPABASE / MẠNG HỎNG (thầy 09/12: «làm thêm lớp đó cho khi supabase hỏng»).
+   Bọc window.fetch, CHỈ nhìn POST tới /rest/v1/submissions (bài làm). Gửi hỏng vì MẠNG (fetch ném lỗi) hoặc MÁY CHỦ 5xx / 408 / 429
+   → cất nguyên yêu cầu vào localStorage['hangChoNop'] + báo em «bài đã giữ trên máy, sẽ tự gửi lại».
+   KHÔNG đổi kết quả trả về: mã nộp vẫn nhận đúng lỗi như cũ (vẫn hiện nút nộp lại, sổ lỗi VA-SOLOI vẫn ghi).
+   Tự gửi lại: 4 giây sau khi mở trang · khi có mạng lại (online) · khi quay lại tab · mỗi 60 giây khi còn bài chờ.
+   2xx → xoá khỏi hàng · 4xx (409 trùng, 400 hồ sơ không còn…) → bỏ (gửi lại cũng vô ích) · mạng/5xx → giữ, thử sau. Quá 7 ngày → bỏ.
+   Chống trùng: cùng nội dung (body) chỉ giữ một bản; em bấm nộp lại mà lần ấy vào được → xoá bản đang chờ trùng nội dung.
+   Không giữ: BOARD-… (tín hiệu trên lớp), GAME-…, phiếu bình chọn (poll) — gửi muộn vô nghĩa.
+   Chèn ở VÙNG NGOÀI gói, ngay sau <head>, TRƯỚC mọi lớp bọc fetch khác → thấy body cuối cùng; gửi lại bằng fetch gốc. Nguồn: va_hangchonop.py */
+(function () {
+  var W = window;
+  if (W.__hangChoNop) return; W.__hangChoNop = 1;
+  var goc = W.fetch;
+  if (typeof goc !== 'function') return;
+  var KHOA = 'hangChoNop', TOI_DA = 40, HAN = 7 * 864e5, CO_BAN = 300000;
+  function doc() {
+    try { var a = JSON.parse(W.localStorage.getItem(KHOA) || '[]'); return Array.isArray(a) ? a : []; } catch (_) { return []; }
+  }
+  function luu(a) {
+    try {
+      if (!a.length) W.localStorage.removeItem(KHOA);
+      else W.localStorage.setItem(KHOA, JSON.stringify(a));
+      return true;
+    } catch (_) { return false; }
+  }
+  function laNop(u, o) {
+    try {
+      if (typeof u !== 'string' || !o || typeof o.body !== 'string') return false;
+      if (String(o.method || '').toUpperCase() !== 'POST') return false;
+      return /\/rest\/v1\/submissions(\?|$)/.test(u);
+    } catch (_) { return false; }
+  }
+  function nenGiu(body) {
+    try {
+      var g = JSON.parse(body); if (!g || typeof g !== 'object' || Array.isArray(g)) return false;
+      var ls = String(g.lesson || '');
+      if (/^(BOARD|GAME)-/.test(ls)) return false;
+      var it = g.items;
+      if (Array.isArray(it) && it[0] && (it[0].q === 'poll' || it[0].q === 'here')) return false;
+      return true;
+    } catch (_) { return false; }
+  }
+  function layDau(o) {
+    var h = {}, src = o.headers;
+    try {
+      if (src && typeof src.forEach === 'function' && !Array.isArray(src)) src.forEach(function (v, k) { h[k] = v; });
+      else if (Array.isArray(src)) src.forEach(function (p) { h[p[0]] = p[1]; });
+      else if (src) for (var k in src) if (Object.prototype.hasOwnProperty.call(src, k)) h[k] = src[k];
+    } catch (_) {}
+    return h;
+  }
+  function loiTam(st) { return st >= 500 || st === 408 || st === 429; }
+  var hop = null, hen = 0;
+  function bao(chu, mau) {
+    try {
+      var D = W.document; if (!D || !D.body) return;
+      if (!hop) {
+        hop = D.createElement('div'); hop.id = 'hangChoNopBao';
+        hop.style.cssText = 'position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:2147482000;max-width:92vw;'
+          + 'box-sizing:border-box;padding:12px 16px;border-radius:12px;font:600 15px/1.4 system-ui,sans-serif;'
+          + 'box-shadow:0 6px 24px rgba(0,0,0,.35);text-align:center;';
+        D.body.appendChild(hop);
+      }
+      hop.style.background = mau || '#7a4b00'; hop.style.color = '#fff'; hop.textContent = chu; hop.style.display = 'block';
+      clearTimeout(hen); hen = setTimeout(function () { if (hop) hop.style.display = 'none'; }, 9000);
+    } catch (_) {}
+  }
+  function giu(u, o) {
+    var a = doc(), b = o.body;
+    if (b.length > CO_BAN) return false;
+    for (var i = 0; i < a.length; i++) if (a[i].b === b) return true;
+    a.push({ luc: Date.now(), u: u, h: layDau(o), b: b, n: 0 });
+    while (a.length > TOI_DA) a.shift();
+    return luu(a);
+  }
+  function boTrung(b) {
+    var a = doc(), c = a.filter(function (x) { return x.b !== b; });
+    if (c.length !== a.length) luu(c);
+  }
+  var dangGui = false;
+  function guiLai() {
+    if (dangGui) return;
+    var a = doc(); if (!a.length) return;
+    var bay = Date.now();
+    a = a.filter(function (x) { return x && x.u && typeof x.b === 'string' && bay - (x.luc || 0) < HAN; });
+    luu(a);
+    var x = null;
+    for (var i = 0; i < a.length; i++) if (!a[i].dang || bay - a[i].dang > 30000) { x = a[i]; break; }
+    if (!x) return;
+    x.dang = bay; luu(a);
+    dangGui = true;
+    var xong = function (bo) {
+      dangGui = false;
+      var c = doc(), con = [];
+      for (var j = 0; j < c.length; j++) {
+        if (c[j].b === x.b) { if (!bo) { c[j].dang = 0; c[j].n = (c[j].n || 0) + 1; con.push(c[j]); } }
+        else con.push(c[j]);
+      }
+      luu(con);
+      if (bo === 'ok') {
+        if (!con.length) bao('✅ Đã gửi xong bài đang chờ lên máy chủ.', '#1f6b3a');
+        setTimeout(guiLai, 300);
+      }
+    };
+    try {
+      goc.call(W, x.u, { method: 'POST', headers: x.h, body: x.b }).then(function (r) {
+        var st = (r && r.status) || 0;
+        if (r && r.ok) xong('ok');
+        else if (st && !loiTam(st)) xong('bo');
+        else xong(false);
+      }, function () { xong(false); });
+    } catch (_) { xong(false); }
+  }
+  W.fetch = function (u, o) {
+    var nop = laNop(u, o);
+    var p = goc.apply(this, arguments);
+    if (!nop) return p;
+    var b = o.body;
+    return p.then(function (r) {
+      try {
+        if (r && r.ok) boTrung(b);
+        else if (r && loiTam(r.status) && nenGiu(b) && giu(u, o))
+          bao('📶 Máy chủ đang trục trặc — bài của em đã được GIỮ TRÊN MÁY và sẽ tự gửi lại. Đừng xoá dữ liệu trình duyệt nhé.');
+      } catch (_) {}
+      return r;
+    }, function (e) {
+      try {
+        if (nenGiu(b) && giu(u, o))
+          bao('📶 Mạng đang trục trặc — bài của em đã được GIỮ TRÊN MÁY và sẽ tự gửi lại khi có mạng.');
+      } catch (_) {}
+      throw e;
+    });
+  };
+  W.fetch.__daBocHangCho = 1;
+  W.__hangChoNopXem = function () { return doc(); };
+  W.__hangChoNopGui = guiLai;
+  try {
+    setTimeout(guiLai, 4000);
+    setInterval(function () { if (doc().length) guiLai(); }, 60000);
+    W.addEventListener('online', function () { setTimeout(guiLai, 1500); });
+    W.document.addEventListener('visibilitychange', function () { if (!W.document.hidden) setTimeout(guiLai, 1000); });
+  } catch (_) {}
+})();
+</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>A2 LS Ch5 L4 · Bridges That Connect Us · làm bài</title>
 <style>
@@ -63,47 +208,18 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <h1>A2 LS Ch5 L4 · Bridges That Connect Us</h1>
 <div class="vi">Trang này dùng khi trang học trên máy không mở được. Số câu giống hệt trang học. Làm xong phần nào bấm «📤 Nộp phần này» — biết điểm ngay.</div>
 <div id="vao"></div>
-<section class="phan" data-si="8" data-p="1">
-<div class="phead"><span class="pso">Phần 1/10</span> · 🎧 Ms Thảo · why and how · câu 1–3</div>
+<section class="phan" data-si="7" data-p="1">
+<div class="phead"><span class="pso">Phần 1/7</span> · 🎧 Ms Thảo · why and how · câu 1–3</div>
 <details class="hoc"><summary>📘 Học trước khi làm · Today&#x27;s plan</summary><div class="kick k-sky"><span class="dot"></span>Lesson 4 · Soft Skills and Review</div>
   <h2>Today’s plan · 60 minutes</h2>
   <div class="vi">Bảy chặng của buổi hôm nay.</div>
   <div class="road">
-    <div class="stop here">
-      <div class="ic">🗂</div>
-      <div class="lb">Opening</div>
-      <div class="n">Key words · 7&nbsp;min</div>
-    </div>
-    <div class="stop">
-      <div class="ic">💬</div>
-      <div class="lb">Soft skill</div>
-      <div class="n">Peer feedback · 8&nbsp;min</div>
-    </div>
-    <div class="stop">
-      <div class="ic">🎧</div>
-      <div class="lb">Listen</div>
-      <div class="n">Ms Thảo &amp; Minh · 12&nbsp;min</div>
-    </div>
-    <div class="stop">
-      <div class="ic">🔁</div>
-      <div class="lb">Review</div>
-      <div class="n">The Millau Viaduct · 14&nbsp;min</div>
-    </div>
-    <div class="stop">
-      <div class="ic">✍</div>
-      <div class="lb">Grammar</div>
-      <div class="n">be going to · 8&nbsp;min</div>
-    </div>
-    <div class="stop">
-      <div class="ic">💬</div>
-      <div class="lb">Discuss</div>
-      <div class="n">Planning a trip · 6&nbsp;min</div>
-    </div>
-    <div class="stop">
-      <div class="ic">🏁</div>
-      <div class="lb">Wrap-up</div>
-      <div class="n">Review &amp; homework · 5&nbsp;min</div>
-    </div>
+    <div class="stop here"><div class="ic">🗂</div><div class="lb">Words</div><div class="n">8 min</div></div>
+    <div class="stop"><div class="ic">💬</div><div class="lb">Feedback</div><div class="n">Ms Thảo · Minh &amp; Vy · 15 min</div></div>
+    <div class="stop"><div class="ic">🎧</div><div class="lb">Review</div><div class="n">Millau · 9 min</div></div>
+    <div class="stop"><div class="ic">✍</div><div class="lb">Plans</div><div class="n">be going to · 1 min</div></div>
+    <div class="stop"><div class="ic">🗣</div><div class="lb">Speak</div><div class="n">Your bridge + comments · 20 min</div></div>
+    <div class="stop"><div class="ic">🏁</div><div class="lb">Wrap-up</div><div class="n">5 min</div></div>
   </div></details><details class="hoc"><summary>📘 Học trước khi làm · 💬 Soft skill · peer feedback</summary><div class="kick"><span class="dot"></span>Develop soft skills</div>
   <h2>Giving useful <span class="glow">peer feedback</span> 💬</h2>
   <div class="sub">Ask a classmate before your teacher grades it — then you still have time to improve.</div>
@@ -112,17 +228,7 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
     <div>
     </div>
     <div class="card"></div>
-  </div></details><details class="hoc"><summary>📘 Học trước khi làm · 💬 Talk about feedback</summary><div class="kick k-coral"><span class="dot"></span>Before you listen · think and share</div>
-  <h2>Feedback you have received 💬</h2>
-  <div class="sub">Think about a time a classmate gave you feedback. Your teacher will call 2–3 students.</div>
-  <div class="vi">Nhớ lại một lần em được bạn góp ý — tự nghĩ 1 phút, thầy gọi 2–3 em.</div>
-  <div class="note">📝 Notes for discussion · not graded</div>
-  <div class="grid">
-    <div class="card"><div class="big">1 · Have you ever received feedback from a classmate?</div></div>
-    <div class="card"><div class="big">2 · Which comments were <b>helpful</b>?</div></div>
-    <div class="card"><div class="big">3 · Which comments were <b>not</b> helpful? Why not?</div></div>
-  </div>
-  <div class="bigq">💬 <b>“Nice job”</b> feels good — but it doesn’t tell me <b>what</b> to change.</div></details>
+  </div></details>
 <div class="cham"><div class="rws-body">
     <div class="rws-left">
       <div class="rhead">Audio · giving useful peer feedback</div>
@@ -163,27 +269,12 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
-<section class="phan" data-si="10" data-p="2">
-<div class="phead"><span class="pso">Phần 2/10</span> · 🎧 Minh &amp; Vy · câu 4–7</div>
-<details class="hoc"><summary>📘 Học trước khi làm · 💬 Three types of comment</summary><div class="kick"><span class="dot"></span>Soft skill · the three keys</div>
-  <h2>Evaluation · suggestion · explanation 💬</h2>
-  <div class="vi">Ba kiểu nhận xét. Nhớ đủ ba kiểu là góp ý được hữu ích.</div>
-  <div class="gt">
-    <div class="gh">Type of comment</div>
-    <div class="gh">How it helps</div>
-    <div class="gh">Say something like…</div>
-    <div class="gc">1 · <b>Evaluation</b></div>
-    <div class="gc">You <b>judge</b> the work. Positive = it had the impact they wanted. Negative = they need to make changes.</div>
-    <div class="gc">“Your opening <b>was clear</b>.” · “The ending <b>confused</b> me.”</div>
-    <div class="gc">2 · <b>Suggestion</b></div>
-    <div class="gc">You know the assignment, so you can <b>offer advice</b> about how to fix something.</div>
-    <div class="gc">“<b>Why don’t you</b> add a photo here?”</div>
-    <div class="gc">3 · <b>Explanation</b></div>
-    <div class="gc">When you are <b>not sure</b> what they mean. It shows them where the work is not clear.</div>
-    <div class="gc">“What do you mean by ‘a long bridge’? <b>How long</b> is it?”</div>
-  </div>
-  <div class="card"><div class="big">💡 Tip</div>
-    <div class="sub">When you <b>ask</b> for feedback, tell your peers what to focus on. “Can you look at my opening and my ending?” — the feedback will be far more useful.</div></div></details>
+<section class="phan" data-si="9" data-p="2">
+<div class="phead"><span class="pso">Phần 2/7</span> · 🎧 Minh &amp; Vy · câu 4–6</div>
+<details class="hoc"><summary>📘 Học trước khi làm · 💬 Three types of comment</summary><div class="kick"><span class="dot"></span>Soft skill</div>
+  <h2>Three types of comment 💬</h2>
+  <div class="vi">Ba kiểu nhận xét: đánh giá · gợi ý cách sửa · hỏi lại chỗ chưa rõ.</div>
+  <div class="grid"><div class="card"><div class="sub"><b>1 Evaluation</b> — what worked / didn’t: <i>“Your opening was clear.”</i></div></div><div class="card"><div class="sub"><b>2 Suggestion</b> — how to fix: <i>“Why don’t you add a photo?”</i></div></div><div class="card"><div class="sub"><b>3 Explanation</b> — ask when unclear: <i>“What do you mean by…?”</i></div></div></div></details>
 <div class="cham"><div class="rws-body">
     <div class="rws-left">
       <div class="rhead">Audio · giving useful peer feedback</div>
@@ -203,10 +294,10 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
       </div>
     </div>
     <div class="rws-right">
-      <div class="rhead">Questions 4–7</div>
+      <div class="rhead">Questions 4–6</div>
       <div class="rqs">
         <div class="qgroup">
-          <div class="qhead">Questions 4–7 · Multiple choice</div>
+          <div class="qhead">Questions 4–6 · Multiple choice</div>
           <span class="qrule">Choose the correct letter, <b>A</b>, <b>B</b> or <b>C</b></span>
           <div class="qvi-vi">👉 Nghe Minh góp ý và Vy trả lời.</div>
           <div class="qitem" data-qn="4" id="rq39" data-loi="12" data-loi-tay="1" data-cum="12:Your opening was really clear"><div class="qt"><span class="qno">4</span>Minh tells Vy her opening was easy to follow. What type of comment is this?</div>
@@ -217,11 +308,7 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
             <div class="qopt" data-q="c2" data-ok="">A · when the bridge opened</div>
             <div class="qopt" data-q="c2">B · where the bridge is</div>
             <div class="qopt" data-q="c2">C · what the bridge is made of</div></div>
-          <div class="qitem" data-qn="6" id="rq41" data-loi="18" data-loi-tay="1" data-cum="18:Endings are hard for me, too"><div class="qt"><span class="qno">6</span>How does Minh feel about endings?</div>
-            <div class="qopt" data-q="c3">A · They are easy for him.</div>
-            <div class="qopt" data-q="c3" data-ok="">B · He finds them difficult, too.</div>
-            <div class="qopt" data-q="c3">C · He never writes them.</div></div>
-          <div class="qitem" data-qn="7" id="rq42" data-loi="18" data-loi-tay="1" data-cum="18:Why don't you say one short sentence about each part"><div class="qt"><span class="qno">7</span>What should Vy's new ending sentences talk about?</div>
+          <div class="qitem" data-qn="7" id="rq42" data-loi="18" data-loi-tay="1" data-cum="18:Why don't you say one short sentence about each part"><div class="qt"><span class="qno">6</span>What should Vy's new ending sentences talk about?</div>
             <div class="qopt" data-q="c4">A · the history of Bà Nà Hills</div>
             <div class="qopt" data-q="c4">B · the price of a ticket</div>
             <div class="qopt" data-q="c4" data-ok="">C · the bridge's use, its famous parts and what it is like</div></div>
@@ -232,109 +319,66 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
-<section class="phan" data-si="11" data-p="3">
-<div class="phead"><span class="pso">Phần 3/10</span> · 🎧 Chapter review · listen 1 · câu 8–11</div>
+<section class="phan" data-si="10" data-p="3">
+<div class="phead"><span class="pso">Phần 3/7</span> · 🎧 Chapter review · the Millau Viaduct · câu 7–12</div>
 
 <div class="cham"><div class="rws-body">
     <div class="rws-left">
-      <div class="rhead">Audio · chapter review</div>
-      <div class="lws-player">
+      <div class="rhead">Audio · Chapter review · Mr Nam</div>
+      <div class="lws-player" data-anca="VA-ANCABAI-26-11">
         <audio controls preload="none" src="audio/a2/a2-c5t-ls4-millau_cham.mp3"></audio>
-        <div><div>Play the recording</div><div class="lbl">Mr Nam · the Millau Viaduct</div></div>
+        <div><div>Play the whole talk</div><div class="lbl">Mr Nam</div></div>
       </div>
       <div class="lws-player">
+        <audio controls preload="none" src="audio/a2/a2-c5t-ls4-millau_cham.mp3#t=0,149.22"></audio>
+        <div><div>Questions · the whole talk</div><div class="lbl">0:00 – 2:29</div></div>
+      </div>
+      <div class="lws-player">
+      </div>
+      <div class="rtext">
+        <p class="rp" data-p="1"><span class="pn">💡</span><span><span class="rs">A talk about the Millau Viaduct. Read the 6 questions first. Listen once, all the way.</span></span></p>
       </div>
     </div>
     <div class="rws-right">
-      <div class="rhead">Chapter review · questions 11–14</div>
+      <div class="rhead">Chapter review · questions 7–12</div>
       <div class="rqs">
         <div class="qgroup">
-          <div class="qhead">Questions 8–11 · Multiple choice</div>
+          <div class="qhead">Questions 7–12 · Multiple choice</div>
           <span class="qrule">Choose the correct letter, <b>A</b>, <b>B</b> or <b>C</b></span>
           <div class="qvi-vi">👉 Nghe rồi chọn đáp án đúng nhất.</div>
-          <div class="qitem" data-qn="13" data-loi="22,29" data-loi-tay="1" data-cum="22:It is one of the tallest bridges in the world|29:Because it is so beautiful"><div class="qt"><span class="qno">8</span>What is the main idea of the talk?</div>
+          <div class="qitem" data-qn="13" data-loi="22,29" data-loi-tay="1" data-cum="22:It is one of the tallest bridges in the world|29:Because it is so beautiful"><div class="qt"><span class="qno">7</span>What is the main idea of the talk?</div>
             <div class="qopt" data-q="lr1">A · The bridge is famous mainly for its traffic jams.</div>
             <div class="qopt" data-q="lr1" data-ok="">B · The Millau Viaduct is a very tall bridge with a beautiful design.</div>
             <div class="qopt" data-q="lr1">C · Nobody knows how the bridge was built.</div></div>
-          <div class="qitem" data-qn="14" data-loi="22" data-loi-tay="1" data-cum="22:At its highest point, it is more than 300"><div class="qt"><span class="qno">9</span>The speaker calls the bridge enormous. Which fact does he give about its size?</div>
+          <div class="qitem" data-qn="14" data-loi="22" data-loi-tay="1" data-cum="22:At its highest point, it is more than 300"><div class="qt"><span class="qno">8</span>The speaker calls the bridge enormous. Which fact does he give about its size?</div>
             <div class="qopt" data-q="lr2" data-ok="">A · It is over 300 metres tall at its highest point.</div>
             <div class="qopt" data-q="lr2">B · It is the oldest bridge in France.</div>
             <div class="qopt" data-q="lr2">C · It is wider than any other road in Europe.</div></div>
-          <div class="qitem" data-qn="15" data-loi="24" data-loi-tay="1" data-cum="24:the bridge opened in December 2004"><div class="qt"><span class="qno">10</span>When did the bridge open?</div>
-            <div class="qopt" data-q="lr3">A · in 2001</div>
-            <div class="qopt" data-q="lr3" data-ok="">B · in December 2004</div>
-            <div class="qopt" data-q="lr3">C · in the summer of 2014</div></div><div class="qitem" data-qn="36" data-loi="23" data-loi-tay="1" data-cum="23:In summer, there were often long traffic jams there"><div class="qt"><span class="qno">11</span>Why did France build the bridge?</div>
+          <div class="qitem" data-qn="36" data-loi="23" data-loi-tay="1" data-cum="23:In summer, there were often long traffic jams there"><div class="qt"><span class="qno">9</span>Why did France build the bridge?</div>
             <div class="qopt" data-q="lr4" data-ok="">A · to end long summer traffic jams in the town</div>
             <div class="qopt" data-q="lr4">B · to carry trains across the country</div>
             <div class="qopt" data-q="lr4">C · to bring more visitors into the town centre</div></div>
-        </div>
-      </div>
-    </div>
-  </div></div>
-<div class="ket"></div>
-<div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
-</section>
-<section class="phan" data-si="12" data-p="4">
-<div class="phead"><span class="pso">Phần 4/10</span> · 🎧 Chapter review · listen 2 · câu 12–15</div>
-
-<div class="cham"><div class="rws-body">
-    <div class="rws-left">
-      <div class="rhead">Audio · chapter review</div>
-      <div class="lws-player">
-        <audio controls preload="none" src="audio/a2/a2-c5t-ls4-millau_cham.mp3"></audio>
-        <div><div>Play the recording</div><div class="lbl">Mr Nam · the Millau Viaduct</div></div>
-      </div>
-      <div class="lws-player">
-      </div>
-    </div>
-    <div class="rws-right">
-      <div class="rhead">Chapter review · questions 15–18</div>
-      <div class="rqs">
-        <div class="qgroup">
-          <div class="qhead">Questions 12–15 · Multiple choice</div>
-          <span class="qrule">Choose the correct letter, <b>A</b>, <b>B</b> or <b>C</b></span>
-          <div class="qvi-vi">👉 Nghe rồi chọn đáp án đúng nhất.</div>
-          <div class="qitem" data-qn="16" data-loi="25" data-loi-tay="1" data-cum="25:The bridge stands on seven tall concrete piers"><div class="qt"><span class="qno">12</span>What does the bridge stand on?</div>
+<div class="qitem" data-qn="16" data-loi="25" data-loi-tay="1" data-cum="25:The bridge stands on seven tall concrete piers"><div class="qt"><span class="qno">10</span>What does the bridge stand on?</div>
             <div class="qopt" data-q="lr5">A · two stone towers</div>
             <div class="qopt" data-q="lr5">B · artificial islands</div>
             <div class="qopt" data-q="lr5" data-ok="">C · seven tall concrete piers</div></div>
-          <div class="qitem" data-qn="17" data-loi="25" data-loi-tay="1" data-cum="25:like the strings of a harp"><div class="qt"><span class="qno">13</span>What does the speaker compare the cables to?</div>
+<div class="qitem" data-qn="17" data-loi="25" data-loi-tay="1" data-cum="25:like the strings of a harp"><div class="qt"><span class="qno">11</span>What does the speaker compare the cables to?</div>
             <div class="qopt" data-q="lr6" data-ok="">A · the strings of a musical instrument</div>
             <div class="qopt" data-q="lr6">B · a silver ribbon</div>
             <div class="qopt" data-q="lr6">C · the wires of a phone</div></div>
-          <div class="qitem" data-qn="18" data-loi="26" data-loi-tay="1" data-cum="26:The road is about two and a half kilometres long"><div class="qt"><span class="qno">14</span>About how long is the road?</div>
+<div class="qitem" data-qn="18" data-loi="26" data-loi-tay="1" data-cum="26:The road is about two and a half kilometres long"><div class="qt"><span class="qno">12</span>About how long is the road?</div>
             <div class="qopt" data-q="lr7">A · about 300 metres</div>
             <div class="qopt" data-q="lr7" data-ok="">B · about 2.5 kilometres</div>
             <div class="qopt" data-q="lr7">C · about seven kilometres</div></div>
-          <div class="qitem" data-qn="19" data-loi="27" data-loi-tay="1" data-cum="27:so drivers can see the whole bridge as they cross"><div class="qt"><span class="qno">15</span>Why does the road curve gently?</div>
-            <div class="qopt" data-q="lr8">A · to go around the town</div>
-            <div class="qopt" data-q="lr8">B · to make the bridge cheaper</div>
-            <div class="qopt" data-q="lr8" data-ok="">C · so drivers can see all of the bridge</div></div>
         </div>
       </div>
     </div>
-  </div></div>
+        </div></div>
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
-<section class="phan" data-si="13" data-p="5">
-<div class="phead"><span class="pso">Phần 5/10</span> · ✍ Chapter review · grammar · câu 16–20</div>
-
-<div class="cham"><div class="kick k-sky"><span class="dot"></span>Chapter review · grammar</div>
-  <h2>Which sentence is correct? 🧩</h2>
-  <div class="vi">Chọn câu đúng. 🔑 chấm điểm.</div>
-  <div class="grid">
-    <div class="crow tight" data-qn="20"><span class="qno">16</span> Which sentence is correct?<span class="qopt inline" data-q="c5tg19">The Dragon Bridge is a yellow long bridge.</span><span class="qopt inline" data-q="c5tg19" data-ok="">The Dragon Bridge is a long yellow bridge.</span></div>
-    <div class="crow tight" data-qn="21"><span class="qno">17</span> Which sentence is correct?<span class="qopt inline" data-q="c5tg20" data-ok="">The bridge has a beautiful old rail.</span><span class="qopt inline" data-q="c5tg20">The bridge has an old beautiful rail.</span></div>
-    <div class="crow tight" data-qn="22"><span class="qno">18</span> Which sentence is correct?<span class="qopt inline" data-q="c5tg21">They built a concrete tall pier.</span><span class="qopt inline" data-q="c5tg21" data-ok="">They built a tall concrete pier.</span></div>
-    <div class="crow tight" data-qn="26"><span class="qno">19</span> Which sentence is correct?<span class="qopt inline" data-q="c5tg22" data-ok="">We crossed a small wooden bridge.</span><span class="qopt inline" data-q="c5tg22">We crossed a wooden small bridge.</span></div>
-    <div class="crow tight" data-qn="27"><span class="qno">20</span> Which sentence is correct?<span class="qopt inline" data-q="c5tg23">Grey thick fog covered the bay.</span><span class="qopt inline" data-q="c5tg23" data-ok="">Thick grey fog covered the bay.</span></div>
-  </div></div>
-<div class="ket"></div>
-<div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
-</section>
-<section class="phan" data-si="15" data-p="6">
-<div class="phead"><span class="pso">Phần 6/10</span> · ✍ Grammar A · plans with be going to · câu 21–23</div>
+<section class="phan" data-si="19" data-p="4" id="extra">
+<div class="phead"><span class="pso">Phần 4/7 · EXTRA</span> · 🎧 Dictation · Round 1 · câu 13–17</div>
 <details class="hoc"><summary>📘 Học trước khi làm · ✍ Grammar · plans with be going to</summary><div class="kick k-lav"><span class="dot"></span>Grammar for speaking · bổ sung</div>
   <h2>Plans: be going to ✍</h2>
   <div class="vi">be going to = định / dự định làm gì (đã có kế hoạch).</div>
@@ -355,74 +399,64 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
   </div>
   <div class="card"><div class="big">💡 Hay đi với</div>
     <div class="sub">tomorrow · next weekend · this summer · on Saturday</div></div>
-  <div class="vi">🗣 Hỏi nhanh: «What are you going to do this weekend?» · «Is your family going to travel this summer?»</div></details>
+  <div class="vi">🗣 Hỏi nhanh: «What are you going to do this weekend?» · «Is your family going to travel this summer?»</div></details><details class="hoc"><summary>📘 Học trước khi làm · 🗣 Speak 1/3 · frame</summary><div class="kick k-amber"><span class="dot"></span>Speaking practice</div>
+  <h2>Listen and repeat. 🗣</h2>
+  <div class="spStep"><span class="st on"><b>1</b><i>frame</i></span><span class="ar">→</span><span class="st"><b>2</b><i>prepare</i></span><span class="ar">→</span><span class="st"><b>3</b><i>speak</i></span></div><div class="spStepTen">frame</div>
+  <div class="vi">Ba kiểu nhận xét + một câu kế hoạch — thầy đọc, lớp tắt mic đọc theo.</div>
+  <div class="card"><div class="big"><b>Evaluation</b> · Your opening was clear.<br><b>Suggestion</b> · Why don’t you add <span class="spO"></span>?<br><b>Explanation</b> · What do you mean by <span class="spO"></span>?<br><b>Plan</b> · I’m going to visit <span class="spO"></span> because <span class="spO"></span>.</div></div></details><details class="hoc"><summary>📘 Học trước khi làm · 🗣 Speak 2/3 · prepare</summary><div class="kick k-amber"><span class="dot"></span>Speaking practice</div>
+  <h2>Choose one bridge. Prepare three sentences. ⏱ 2 min</h2>
+  <div class="spStep"><span class="st xong"><b>✓</b><i>frame</i></span><span class="ar">→</span><span class="st on"><b>2</b><i>prepare</i></span><span class="ar">→</span><span class="st"><b>3</b><i>speak</i></span></div><div class="spStepTen">prepare</div>
+  <div class="vi">Ba câu: công dụng · bộ phận · đặc điểm (size → colour → material). Ô này không gửi đi.</div>
+  <div class="grid"><div class="card"><div class="big">✋ Golden Bridge · Bà Nà</div><div class="sub goiY">walking · two hands</div></div><div class="card"><div class="big">🐉 Dragon Bridge · Đà Nẵng</div><div class="sub goiY">cars · a dragon</div></div><div class="card"><div class="big">🚆 Long Biên Bridge · Hà Nội</div><div class="sub goiY">trains · old steel</div></div><div class="card"><div class="big">🌉 Millau Viaduct · France</div><div class="sub goiY">cars · tall piers</div></div></div></details><details class="hoc"><summary>📘 Học trước khi làm · 🗣 Speak 3/3 · speak</summary><div class="kick k-amber"><span class="dot"></span>Speaking practice</div>
+  <div></div>
+  <h2 class="c4lenh">Describe your bridge. Then listen to one comment and say it again.</h2>
+  <div class="spStep"><span class="st xong"><b>✓</b><i>frame</i></span><span class="ar">→</span><span class="st xong"><b>✓</b><i>prepare</i></span><span class="ar">→</span><span class="st on"><b>3</b><i>speak</i></span></div><div class="spStepTen">speak</div>
+  <div class="vi">Mỗi lúc một lệnh: ① tả – nghe một nhận xét – nói lại · ② kế hoạch với be going to · ③ góp ý bằng Why don’t you…?</div>
+  <div class="card c4khung"><div class="big">The <span class="spO"></span> is used for <span class="spO"></span>. It has <span class="spO"></span>. It’s a <span class="spO"></span> <span class="spO"></span> <span class="spO"></span> bridge.<br>Why don’t you add <span class="spO"></span>? · What do you mean by <span class="spO"></span>?<br>I’m going to visit <span class="spO"></span> because <span class="spO"></span>.</div></div></details>
+<div class="cham"><div class="kick k-sky"><span class="dot"></span>🎮 End-of-lesson game · Dictation</div><div class="vgHang"></div>
+  <h2>Listen twice and fill the gap 🎧</h2>
+<div class="vi">Nghe câu 2 lần, rồi điền 1 từ còn thiếu trước khi hết giờ ⏱. Không phân biệt chữ hoa, chữ thường.</div>
+  <div class="dictBar"><span class="dictSo">Next: 1/5</span><span class="dictDem"></span></div>
+  <div class="dictGhi">📌 Bắt buộc ở nhà (5 câu · 1 từ) — Bấm ▶ ở từng câu để nghe lại thoải mái, không giới hạn thời gian.</div>
+  <div class="grid">
+    <div class="crow dictRow" data-qn="120" data-dt-a="15.25" data-dt-b="19.32"><span class="dictDau"><span class="qno">13</span><audio controls preload="none" src="audio/a2/a2-c5t-ls4-millau_cham.mp3#t=15.25,19.32"></audio></span>The Millau Viaduct is <input class="gap" data-a="enormous" placeholder="1 word">, which means very, very big.</div>
+    <div class="crow dictRow" data-qn="121" data-dt-a="12.23" data-dt-b="15.65"><span class="dictDau"><span class="qno">14</span><audio controls preload="none" src="audio/a2/a2-c5t-ls4-millau_cham.mp3#t=12.23,15.65"></audio></span>This one crosses a <input class="gap" data-a="valley" placeholder="1 word">.</div>
+    <div class="crow dictRow" data-qn="122" data-dt-a="113.65" data-dt-b="118.06"><span class="dictDau"><span class="qno">15</span><audio controls preload="none" src="audio/a2/a2-c5t-ls4-millau_cham.mp3#t=113.65,118.06"></audio></span>They help protect cars from strong <input class="gap" data-a="winds" placeholder="1 word">.</div>
+    <div class="crow dictRow" data-qn="123" data-dt-a="128.54" data-dt-b="132.92"><span class="dictDau"><span class="qno">16</span><audio controls preload="none" src="audio/a2/a2-c5t-ls4-millau_cham.mp3#t=128.54,132.92"></audio></span>For drivers, it can feel like <input class="gap" data-a="flying" placeholder="1 word">.</div>
+    <div class="crow dictRow" data-qn="124" data-dt-a="90.31" data-dt-b="98.66"><span class="dictDau"><span class="qno">17</span><audio controls preload="none" src="audio/a2/a2-c5t-ls4-millau_cham.mp3#t=90.31,98.66"></audio></span>It is very thin and light, so from far away the bridge looks like a silver <input class="gap" data-a="line" placeholder="1 word"> across the sky.</div>
+  </div></div>
+<div class="ket"></div>
+<div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
+</section>
+<section class="phan" data-si="20" data-p="5">
+<div class="phead"><span class="pso">Phần 5/7 · EXTRA</span> · ✍ Grammar A · plans with be going to · câu 18–20</div>
+
 <div class="cham"><div class="kick k-lav"><span class="dot"></span>Game · plans with be going to</div>
   <h2>plans with be going to ✍</h2>
   <div class="vi">Chọn đáp án đúng. 🔑 chấm điểm.</div>
   <div class="grid">
-    <div class="crow tight" data-qn="101"><span class="qno">21</span> I ___ going to visit my grandparents next weekend.<span class="qopt inline" data-q="npc5l4101" data-ok="">am</span><span class="qopt inline" data-q="npc5l4101">is</span></div>
-    <div class="crow tight" data-qn="102"><span class="qno">22</span> They ___ going to travel by train.<span class="qopt inline" data-q="npc5l4102">is</span><span class="qopt inline" data-q="npc5l4102" data-ok="">are</span></div>
-    <div class="crow tight" data-qn="103"><span class="qno">23</span> ___ you going to take a lot of photos?<span class="qopt inline" data-q="npc5l4103" data-ok="">Are</span><span class="qopt inline" data-q="npc5l4103">Do</span></div>
+    <div class="crow tight" data-qn="101"><span class="qno">18</span> I ___ going to visit my grandparents next weekend.<span class="qopt inline" data-q="npc5l4101" data-ok="">am</span><span class="qopt inline" data-q="npc5l4101">is</span></div>
+    <div class="crow tight" data-qn="102"><span class="qno">19</span> They ___ going to travel by train.<span class="qopt inline" data-q="npc5l4102">is</span><span class="qopt inline" data-q="npc5l4102" data-ok="">are</span></div>
+    <div class="crow tight" data-qn="103"><span class="qno">20</span> ___ you going to take a lot of photos?<span class="qopt inline" data-q="npc5l4103" data-ok="">Are</span><span class="qopt inline" data-q="npc5l4103">Do</span></div>
   </div></div>
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
-<section class="phan" data-si="21" data-p="7" id="extra">
-<div class="phead"><span class="pso">Phần 7/10 · EXTRA</span> · ✍ What did you learn? · câu 29–31</div>
-<details class="hoc"><summary>📘 Học trước khi làm · 💬 Thảo luận · Planning a trip</summary><div class="kick k-green"><span class="dot"></span>💬 Discussion · a few questions · not graded</div>
-  <h2>Planning a trip 💬</h2>
-  <div class="sub">Think about the questions for two minutes. Your teacher will call 2–3 students.</div>
-  <div class="vi">Tự nghĩ 2 phút, thầy gọi 2–3 em. Dùng <b>be going to</b>. Không ghi chú, không thu âm, không chấm điểm.</div>
-  <div class="grid">
-    <div class="card"><div class="num">1</div><div class="big">What are you going to do this weekend?</div><div class="sub">I’m going to <b>…</b></div></div>
-    <div class="card"><div class="num">2</div><div class="big">Which famous bridge are you going to visit one day? Why?</div><div class="sub">One day I’m going to visit <b>…</b>, because…</div></div>
-    <div class="card"><div class="num">3</div><div class="big">A friend from another country is going to visit you for one day. Where are you going to take them?</div><div class="sub">I’m going to take them to <b>…</b>, because…</div></div>
-  </div></details>
-<div class="cham"><div class="kick k-green"><span class="dot"></span>Game 5 · the soft skill</div>
-  <h2>Check what you have learned ✍</h2>
-  <div class="vi">Điền MỘT từ, rồi chọn đáp án đúng. 🔑 chấm điểm.</div>
-  <div class="grid">
-    <div class="qitem card" data-qn="9" data-loi="5" data-loi-tay="1" data-cum="5:The first kind is evaluation"><div class="qline"><span class="qno">29</span>When you judge the quality of someone’s work, you <input class="gap" data-a="evaluate" placeholder="verb"> it. <span>(Use one word: <b>evaluate · suggest · explain</b>.)</span></div></div>
-    <div class="crow tight" data-qn="11"><span class="qno">30</span> You don’t understand part of a classmate’s talk. What should you do?<span class="qopt inline" data-q="v1">Stay quiet.</span><span class="qopt inline" data-q="v1" data-ok="">Ask them to explain it.</span><span class="qopt inline" data-q="v1">Say it is wrong.</span></div>
-    <div class="crow tight" data-qn="12"><span class="qno">31</span> You want really useful feedback. What should you do first?<span class="qopt inline" data-q="v2">Ask them to check everything.</span><span class="qopt inline" data-q="v2">Wait for the teacher’s mark.</span><span class="qopt inline" data-q="v2" data-ok="">Tell them which parts to look at.</span></div>
-  </div></div>
-<div class="ket"></div>
-<div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
-</section>
-<section class="phan" data-si="22" data-p="8">
-<div class="phead"><span class="pso">Phần 8/10 · EXTRA</span> · ✍ Grammar ⭐ · plans with be going to · luyện ở nhà · câu 32–34</div>
+<section class="phan" data-si="21" data-p="6">
+<div class="phead"><span class="pso">Phần 6/7 · EXTRA</span> · ✍ Grammar ⭐ · plans with be going to · luyện ở nhà · câu 21–22</div>
 
 <div class="cham"><div class="kick k-lav"><span class="dot"></span>⭐ Extra · luyện ở nhà</div>
   <h2>plans with be going to ✍</h2>
   <div class="vi">Chọn đáp án đúng. 🔑 chấm điểm.</div>
   <div class="grid">
-    <div class="crow tight" data-qn="104"><span class="qno">32</span> She’s going to ___ a map before the trip.<span class="qopt inline" data-q="npc5l4104" data-ok="">buy</span><span class="qopt inline" data-q="npc5l4104">buys</span></div>
-    <div class="crow tight" data-qn="105"><span class="qno">33</span> We ___ going to stay at a hotel. We’re going to camp.<span class="qopt inline" data-q="npc5l4105" data-ok="">aren’t</span><span class="qopt inline" data-q="npc5l4105">don’t</span></div>
-    <div class="crow tight" data-qn="106"><span class="qno">34</span> Choose the correct sentence. (Chọn câu đúng.)<span class="qopt inline" data-q="npc5l4106" data-ok="">He is going to see the old bridge.</span><span class="qopt inline" data-q="npc5l4106">He going to see the old bridge.</span></div>
+    <div class="crow tight" data-qn="104"><span class="qno">21</span> She’s going to ___ a map before the trip.<span class="qopt inline" data-q="npc5l4104" data-ok="">buy</span><span class="qopt inline" data-q="npc5l4104">buys</span></div>
+    <div class="crow tight" data-qn="105"><span class="qno">22</span> We ___ going to stay at a hotel. We’re going to camp.<span class="qopt inline" data-q="npc5l4105" data-ok="">aren’t</span><span class="qopt inline" data-q="npc5l4105">don’t</span></div>
   </div></div>
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
-<section class="phan" data-si="23" data-p="9">
-<div class="phead"><span class="pso">Phần 9/10 · EXTRA</span> · 🎧 Dictation · Round 1 · câu 24–28</div>
-
-<div class="cham"><div class="kick k-sky"><span class="dot"></span>🎮 End-of-lesson game · Dictation</div><div class="vgHang"></div>
-  <h2>Listen twice and fill the gap 🎧</h2>
-<div class="vi">Nghe câu 2 lần, rồi điền 1 từ còn thiếu trước khi hết giờ ⏱. Không phân biệt chữ hoa, chữ thường.</div>
-  <div class="dictBar"><span class="dictSo">Next: 1/5</span><span class="dictDem"></span></div>
-  <div class="dictGhi">📌 Bắt buộc ở nhà (5 câu · 1 từ) — Bấm ▶ ×2 để nghe lại thoải mái, không giới hạn thời gian.</div>
-  <div class="grid">
-    <div class="crow dictRow" data-qn="120" data-dt-a="15.50" data-dt-b="21.79"><span class="dictDau"><span class="qno">24</span></span>The Millau Viaduct is <input class="gap" data-a="enormous" placeholder="1 word">, which means very, very big.</div>
-    <div class="crow dictRow" data-qn="121" data-dt-a="12.59" data-dt-b="14.84"><span class="dictDau"><span class="qno">25</span></span>This one crosses a <input class="gap" data-a="valley" placeholder="1 word">.</div>
-    <div class="crow dictRow" data-qn="122" data-dt-a="76.94" data-dt-b="83.16"><span class="dictDau"><span class="qno">26</span></span>Long cables go from each mast down to the road, like the <input class="gap" data-a="strings" placeholder="1 word"> of a harp.</div>
-    <div class="crow dictRow" data-qn="123" data-dt-a="128.47" data-dt-b="131.91"><span class="dictDau"><span class="qno">27</span></span>For drivers, it can feel like <input class="gap" data-a="flying" placeholder="1 word">.</div>
-    <div class="crow dictRow" data-qn="124" data-dt-a="90.66" data-dt-b="99.32"><span class="dictDau"><span class="qno">28</span></span>It is very thin and light, so from far away the bridge looks like a silver <input class="gap" data-a="line" placeholder="1 word"> across the sky.</div>
-  </div></div>
-<div class="ket"></div>
-<div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
-</section>
-<section class="phan" data-si="24" data-p="10">
-<div class="phead"><span class="pso">Phần 10/10 · EXTRA</span> · 🎧 Dictation · Round 2 · câu 35–39</div>
+<section class="phan" data-si="22" data-p="7">
+<div class="phead"><span class="pso">Phần 7/7 · EXTRA</span> · 🎧 Dictation · Round 2 · câu 23–27</div>
 
 <div class="cham"><div class="kick k-sky"><span class="dot"></span>🎮 End-of-lesson game · Dictation</div><div class="vgHang"></div>
   <h2>Listen twice and fill the gap 🎧</h2>
@@ -430,18 +464,18 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
   <div class="dictBar"><span class="dictSo">Next: 1/5</span><span class="dictDem"></span></div>
   <div class="dictGhi">⭐ Tự chọn ở nhà (5 câu · 1 từ) — Thử thách thêm để luyện nghe, không giới hạn thời gian.</div>
   <div class="grid">
-    <div class="crow dictRow" data-qn="125" data-dt-a="24.02" data-dt-b="27.66"><span class="dictDau"><span class="qno">35</span></span>Some don't want to <input class="gap" data-a="criticize|criticise" placeholder="1 word"> a friend's work.</div>
-    <div class="crow dictRow" data-qn="126" data-dt-a="4.22" data-dt-b="7.06"><span class="dictDau"><span class="qno">36</span></span>Your <input class="gap" data-a="peers" placeholder="1 word"> are your classmates.</div>
-    <div class="crow dictRow" data-qn="127" data-dt-a="101.02" data-dt-b="104.01"><span class="dictDau"><span class="qno">37</span></span>The second kind is a <input class="gap" data-a="suggestion" placeholder="1 word">.</div>
-    <div class="crow dictRow" data-qn="128" data-dt-a="114.34" data-dt-b="118.20"><span class="dictDau"><span class="qno">38</span></span>The third kind is asking for an <input class="gap" data-a="explanation" placeholder="1 word">.</div>
-    <div class="crow dictRow" data-qn="129" data-dt-a="0.00" data-dt-b="3.81"><span class="dictDau"><span class="qno">39</span></span>Today I want to talk about peer <input class="gap" data-a="feedback" placeholder="1 word">.</div>
+    <div class="crow dictRow" data-qn="125" data-dt-a="140.58" data-dt-b="142.89"><span class="dictDau"><span class="qno">23</span><audio controls preload="none" src="audio/a2/a2-c5t-ls4-gopy_cham.mp3#t=140.58,142.89"></audio></span>Be <input class="gap" data-a="clear" placeholder="1 word"> and kind.</div>
+    <div class="crow dictRow" data-qn="126" data-dt-a="3.23" data-dt-b="6.75"><span class="dictDau"><span class="qno">24</span><audio controls preload="none" src="audio/a2/a2-c5t-ls4-gopy_cham.mp3#t=3.23,6.75"></audio></span>Your peers are your <input class="gap" data-a="classmates" placeholder="1 word">.</div>
+    <div class="crow dictRow" data-qn="127" data-dt-a="100.48" data-dt-b="104.17"><span class="dictDau"><span class="qno">25</span><audio controls preload="none" src="audio/a2/a2-c5t-ls4-gopy_cham.mp3#t=100.48,104.17"></audio></span>The second kind is a <input class="gap" data-a="suggestion" placeholder="1 word">.</div>
+    <div class="crow dictRow" data-qn="128" data-dt-a="113.47" data-dt-b="118.30"><span class="dictDau"><span class="qno">26</span><audio controls preload="none" src="audio/a2/a2-c5t-ls4-gopy_cham.mp3#t=113.47,118.30"></audio></span>The third kind is asking for an <input class="gap" data-a="explanation" placeholder="1 word">.</div>
+    <div class="crow dictRow" data-qn="129" data-dt-a="0.00" data-dt-b="4.06"><span class="dictDau"><span class="qno">27</span><audio controls preload="none" src="audio/a2/a2-c5t-ls4-gopy_cham.mp3#t=0.00,4.06"></audio></span>Today I want to talk about peer <input class="gap" data-a="feedback" placeholder="1 word">.</div>
   </div></div>
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
 <section class="phan" id="btvn"><div class="phead">✍️ Bài về nhà</div><div class="kick k-green"><span class="dot"></span>📚 Bài tập về nhà · Lesson 4</div>
   <h2>Bài tập về nhà 📚</h2>
-<div class="btvnDs"><div class="btvnTieu">📚 Bắt buộc · Required</div><div class="btvnDong">🔁 Làm lại các câu em làm sai</div><div class="btvnDong">⭐ Làm phần Extra</div><div class="btvnDong">🎯 Bài riêng của em: 5 câu</div><div class="btvnTieu">Tự chọn · Optional</div><div class="btvnDong">📒 Ghi vào vở: từ vựng + ngữ pháp (chép tay)</div><div class="btvnDong">🃏 Học từ vựng bài mới</div></div>
+<div class="btvnDs"><div class="btvnTieu">📚 Bắt buộc · Required</div><div class="btvnDong">🎧 Dictation Round 1 (5 câu, cuối bài) · 🗣 tả cây cầu + một câu kế hoạch</div><div class="btvnDong">🔁 Làm lại các câu em làm sai</div><div class="btvnDong">⭐ Làm phần Extra</div><div class="btvnDong">🎯 Bài riêng của em: 5 câu</div><div class="btvnTieu">Tự chọn · Optional</div><div class="btvnDong">📒 Ghi vào vở: từ vựng + ngữ pháp (chép tay)</div><div class="btvnDong">🃏 Học từ vựng bài mới</div></div>
 </section>
 </main>
 <div id="tong">Chưa nộp phần nào</div>

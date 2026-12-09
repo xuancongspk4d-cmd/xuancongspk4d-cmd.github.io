@@ -1,5 +1,150 @@
 <!DOCTYPE html>
 <html lang="en"><head><script>/* ==VA-DUPHONGGH-05-12== ban du phong GitHub: tieng -> kho tieng-1/tieng-2 */(function(){var T1="https://xuancongspk4d-cmd.github.io/tieng-1/",T2="https://xuancongspk4d-cmd.github.io/tieng-2/";function map(u){try{if(!u||typeof u!=="string")return u;var x=new URL(u,location.href),k=null;if(x.hostname==="audio.thaycong.com")k=x.pathname.slice(1);else if(x.origin===location.origin&&/^\/audio\//i.test(x.pathname))k=x.pathname.slice(7);if(k===null)return u;var d=decodeURIComponent(k);if(/^(USA1|USA2|USOC|assess)/i.test(d.split("/").pop()))return u;if(d.indexOf("/")<0)return T1+k+x.search;if(d.indexOf("luyen-noi/")===0)return "https://audio.thaycong.com/"+k;return T2+k+x.search;}catch(e){return u;}}window.__duPhongTieng=map;function boc(P){var d=Object.getOwnPropertyDescriptor(P,"src");if(d&&d.set)Object.defineProperty(P,"src",{get:d.get,set:function(v){d.set.call(this,map(v));},configurable:true});}boc(HTMLMediaElement.prototype);boc(HTMLSourceElement.prototype);var sa=Element.prototype.setAttribute;Element.prototype.setAttribute=function(n,v){if((this instanceof HTMLMediaElement||this instanceof HTMLSourceElement)&&String(n).toLowerCase()==="src")v=map(v);return sa.call(this,n,v);};var A=window.Audio;if(A){var N=function(s){return arguments.length?new A(map(s)):new A();};N.prototype=A.prototype;window.Audio=N;}var f=window.fetch;if(f)window.fetch=function(i,o){try{if(typeof i==="string")i=map(i);else if(i instanceof URL)i=map(String(i));else if(typeof Request!=="undefined"&&i instanceof Request){var m=map(i.url);if(m!==i.url)i=new Request(m,i);}}catch(_){}return f.call(this,i,o);};var xo=XMLHttpRequest.prototype.open;XMLHttpRequest.prototype.open=function(m,u){arguments[1]=map(u);return xo.apply(this,arguments);};function quet(){try{var e=document.querySelectorAll("audio[src],source[src],video[src]");for(var i=0;i<e.length;i++){var s=e[i].getAttribute("src"),m=map(s);if(m!==s)sa.call(e[i],"src",m);}}catch(_){}}var n=0,t=setInterval(function(){quet();if(++n>40)clearInterval(t);},500);document.addEventListener("DOMContentLoaded",quet);})();</script><meta name="robots" content="noindex,nofollow"><meta charset="utf-8"><!--VA-LAMNHE-25-09 · trang làm bài nhẹ — SINH TỪ trang học bằng sinh_lam_nhe.py, đừng sửa tay-->
+<script id="VA-HANGCHONOP-09-12">
+/* ==VA-HANGCHONOP-09-12== · HÀNG CHỜ NỘP BÀI KHI SUPABASE / MẠNG HỎNG (thầy 09/12: «làm thêm lớp đó cho khi supabase hỏng»).
+   Bọc window.fetch, CHỈ nhìn POST tới /rest/v1/submissions (bài làm). Gửi hỏng vì MẠNG (fetch ném lỗi) hoặc MÁY CHỦ 5xx / 408 / 429
+   → cất nguyên yêu cầu vào localStorage['hangChoNop'] + báo em «bài đã giữ trên máy, sẽ tự gửi lại».
+   KHÔNG đổi kết quả trả về: mã nộp vẫn nhận đúng lỗi như cũ (vẫn hiện nút nộp lại, sổ lỗi VA-SOLOI vẫn ghi).
+   Tự gửi lại: 4 giây sau khi mở trang · khi có mạng lại (online) · khi quay lại tab · mỗi 60 giây khi còn bài chờ.
+   2xx → xoá khỏi hàng · 4xx (409 trùng, 400 hồ sơ không còn…) → bỏ (gửi lại cũng vô ích) · mạng/5xx → giữ, thử sau. Quá 7 ngày → bỏ.
+   Chống trùng: cùng nội dung (body) chỉ giữ một bản; em bấm nộp lại mà lần ấy vào được → xoá bản đang chờ trùng nội dung.
+   Không giữ: BOARD-… (tín hiệu trên lớp), GAME-…, phiếu bình chọn (poll) — gửi muộn vô nghĩa.
+   Chèn ở VÙNG NGOÀI gói, ngay sau <head>, TRƯỚC mọi lớp bọc fetch khác → thấy body cuối cùng; gửi lại bằng fetch gốc. Nguồn: va_hangchonop.py */
+(function () {
+  var W = window;
+  if (W.__hangChoNop) return; W.__hangChoNop = 1;
+  var goc = W.fetch;
+  if (typeof goc !== 'function') return;
+  var KHOA = 'hangChoNop', TOI_DA = 40, HAN = 7 * 864e5, CO_BAN = 300000;
+  function doc() {
+    try { var a = JSON.parse(W.localStorage.getItem(KHOA) || '[]'); return Array.isArray(a) ? a : []; } catch (_) { return []; }
+  }
+  function luu(a) {
+    try {
+      if (!a.length) W.localStorage.removeItem(KHOA);
+      else W.localStorage.setItem(KHOA, JSON.stringify(a));
+      return true;
+    } catch (_) { return false; }
+  }
+  function laNop(u, o) {
+    try {
+      if (typeof u !== 'string' || !o || typeof o.body !== 'string') return false;
+      if (String(o.method || '').toUpperCase() !== 'POST') return false;
+      return /\/rest\/v1\/submissions(\?|$)/.test(u);
+    } catch (_) { return false; }
+  }
+  function nenGiu(body) {
+    try {
+      var g = JSON.parse(body); if (!g || typeof g !== 'object' || Array.isArray(g)) return false;
+      var ls = String(g.lesson || '');
+      if (/^(BOARD|GAME)-/.test(ls)) return false;
+      var it = g.items;
+      if (Array.isArray(it) && it[0] && (it[0].q === 'poll' || it[0].q === 'here')) return false;
+      return true;
+    } catch (_) { return false; }
+  }
+  function layDau(o) {
+    var h = {}, src = o.headers;
+    try {
+      if (src && typeof src.forEach === 'function' && !Array.isArray(src)) src.forEach(function (v, k) { h[k] = v; });
+      else if (Array.isArray(src)) src.forEach(function (p) { h[p[0]] = p[1]; });
+      else if (src) for (var k in src) if (Object.prototype.hasOwnProperty.call(src, k)) h[k] = src[k];
+    } catch (_) {}
+    return h;
+  }
+  function loiTam(st) { return st >= 500 || st === 408 || st === 429; }
+  var hop = null, hen = 0;
+  function bao(chu, mau) {
+    try {
+      var D = W.document; if (!D || !D.body) return;
+      if (!hop) {
+        hop = D.createElement('div'); hop.id = 'hangChoNopBao';
+        hop.style.cssText = 'position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:2147482000;max-width:92vw;'
+          + 'box-sizing:border-box;padding:12px 16px;border-radius:12px;font:600 15px/1.4 system-ui,sans-serif;'
+          + 'box-shadow:0 6px 24px rgba(0,0,0,.35);text-align:center;';
+        D.body.appendChild(hop);
+      }
+      hop.style.background = mau || '#7a4b00'; hop.style.color = '#fff'; hop.textContent = chu; hop.style.display = 'block';
+      clearTimeout(hen); hen = setTimeout(function () { if (hop) hop.style.display = 'none'; }, 9000);
+    } catch (_) {}
+  }
+  function giu(u, o) {
+    var a = doc(), b = o.body;
+    if (b.length > CO_BAN) return false;
+    for (var i = 0; i < a.length; i++) if (a[i].b === b) return true;
+    a.push({ luc: Date.now(), u: u, h: layDau(o), b: b, n: 0 });
+    while (a.length > TOI_DA) a.shift();
+    return luu(a);
+  }
+  function boTrung(b) {
+    var a = doc(), c = a.filter(function (x) { return x.b !== b; });
+    if (c.length !== a.length) luu(c);
+  }
+  var dangGui = false;
+  function guiLai() {
+    if (dangGui) return;
+    var a = doc(); if (!a.length) return;
+    var bay = Date.now();
+    a = a.filter(function (x) { return x && x.u && typeof x.b === 'string' && bay - (x.luc || 0) < HAN; });
+    luu(a);
+    var x = null;
+    for (var i = 0; i < a.length; i++) if (!a[i].dang || bay - a[i].dang > 30000) { x = a[i]; break; }
+    if (!x) return;
+    x.dang = bay; luu(a);
+    dangGui = true;
+    var xong = function (bo) {
+      dangGui = false;
+      var c = doc(), con = [];
+      for (var j = 0; j < c.length; j++) {
+        if (c[j].b === x.b) { if (!bo) { c[j].dang = 0; c[j].n = (c[j].n || 0) + 1; con.push(c[j]); } }
+        else con.push(c[j]);
+      }
+      luu(con);
+      if (bo === 'ok') {
+        if (!con.length) bao('✅ Đã gửi xong bài đang chờ lên máy chủ.', '#1f6b3a');
+        setTimeout(guiLai, 300);
+      }
+    };
+    try {
+      goc.call(W, x.u, { method: 'POST', headers: x.h, body: x.b }).then(function (r) {
+        var st = (r && r.status) || 0;
+        if (r && r.ok) xong('ok');
+        else if (st && !loiTam(st)) xong('bo');
+        else xong(false);
+      }, function () { xong(false); });
+    } catch (_) { xong(false); }
+  }
+  W.fetch = function (u, o) {
+    var nop = laNop(u, o);
+    var p = goc.apply(this, arguments);
+    if (!nop) return p;
+    var b = o.body;
+    return p.then(function (r) {
+      try {
+        if (r && r.ok) boTrung(b);
+        else if (r && loiTam(r.status) && nenGiu(b) && giu(u, o))
+          bao('📶 Máy chủ đang trục trặc — bài của em đã được GIỮ TRÊN MÁY và sẽ tự gửi lại. Đừng xoá dữ liệu trình duyệt nhé.');
+      } catch (_) {}
+      return r;
+    }, function (e) {
+      try {
+        if (nenGiu(b) && giu(u, o))
+          bao('📶 Mạng đang trục trặc — bài của em đã được GIỮ TRÊN MÁY và sẽ tự gửi lại khi có mạng.');
+      } catch (_) {}
+      throw e;
+    });
+  };
+  W.fetch.__daBocHangCho = 1;
+  W.__hangChoNopXem = function () { return doc(); };
+  W.__hangChoNopGui = guiLai;
+  try {
+    setTimeout(guiLai, 4000);
+    setInterval(function () { if (doc().length) guiLai(); }, 60000);
+    W.addEventListener('online', function () { setTimeout(guiLai, 1500); });
+    W.document.addEventListener('visibilitychange', function () { if (!W.document.hidden) setTimeout(guiLai, 1000); });
+  } catch (_) {}
+})();
+</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>A2 RW Ch4 L2 · Descriptive Language &amp; Cause–Effect · làm bài</title>
 <style>
@@ -64,13 +209,13 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <div class="vi">Trang này dùng khi trang học trên máy không mở được. Số câu giống hệt trang học. Làm xong phần nào bấm «📤 Nộp phần này» — biết điểm ngay.</div>
 <div id="vao"></div>
 <section class="phan" data-si="8" data-p="1">
-<div class="phead"><span class="pso">Phần 1/6</span> · ✍ Skill practice · câu 1–4</div>
+<div class="phead"><span class="pso">Phần 1/7</span> · ✍ Skill practice · câu 1–4</div>
 <details class="hoc"><summary>📘 Học trước khi làm · Skill · Descriptive language</summary><div class="kick"><span class="dot"></span>Writing skill</div>
   <h2>Help the reader <i>see</i> it 🎨</h2>
   <div class="vi">Tả điều em thấy, nghe và cảm thấy.</div>
   <div class="grid">
     <div class="card"><div class="big">👀 What you see</div><div class="sub"><i>The puppets are small, wooden and red.</i></div></div>
-    <div class="card"><div class="big">👂 What you hear</div><div class="sub"><i>The drums are loud.</i></div></div>
+    <div class="card"><div class="big">👂 What you hear</div><div class="sub"><i>The music is loud.</i></div></div>
     <div class="card"><div class="big">💛 How you feel</div><div class="sub"><i>I feel happy.</i></div></div>
   </div>
   <div class="card"><div class="big">Adjectives</div><div class="sub"><i><b>small, wooden</b> puppets</i> &nbsp;·&nbsp; <i>The puppets are <b>small</b>.</i></div></div></details>
@@ -78,16 +223,16 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
   <h2>Choose the best answer. 🎨</h2>
   <div class="vi">Chọn đáp án đúng — thử kỹ năng vừa học.</div>
   <div class="grid">
-    <div class="crow"><span class="qno">1</span>Which sentence helps the reader <b>see</b> the lion better? <span data-qn="143" class="qopt inline" data-q="c4w1" data-ok="">a · The lion is big, red and gold.</span><span data-qn="144" class="qopt inline" data-q="c4w1">b · The lion is nice.</span><span data-qn="145" class="qopt inline" data-q="c4w1">c · There is a lion.</span></div>
-    <div class="crow"><span class="qno">2</span>Which sentence does <b>not</b> belong in a paragraph about a water puppet show? <span data-qn="146" class="qopt inline" data-q="c4w2">a · The puppets move quickly on the water.</span><span data-qn="147" class="qopt inline" data-q="c4w2">b · The drums are very loud.</span><span data-qn="148" class="qopt inline" data-q="c4w2" data-ok="">c · I had rice for breakfast yesterday.</span></div>
-    <div class="crow"><span class="qno">3</span>Which sentence is correct? <span data-qn="13" class="qopt inline" data-q="s5">A · She wore a dress red and long.</span><span data-qn="14" class="qopt inline" data-q="s5" data-ok="">B · She wore a long, red dress.</span><span data-qn="15" class="qopt inline" data-q="s5">C · She wore a long dress red.</span></div>
-    <div class="crow"><span class="qno">4</span>Choose the correct sentence. <span data-qn="149" class="qopt inline" data-q="c4w4">a · The drums are loudly.</span><span data-qn="150" class="qopt inline" data-q="c4w4">b · The drums loud are.</span><span data-qn="151" class="qopt inline" data-q="c4w4" data-ok="">c · The drums are loud.</span></div>
+    <div class="crow" data-qn="143"><span class="qno">1</span>Which sentence helps the reader <b>see</b> the lion better? <span class="qopt inline" data-q="c4w1" data-ok="">a · The lion is big, red and gold.</span><span class="qopt inline" data-q="c4w1">b · The lion is nice.</span><span class="qopt inline" data-q="c4w1">c · There is a lion.</span></div>
+    <div class="crow" data-qn="146"><span class="qno">2</span>Which sentence does <b>not</b> belong in a paragraph about a water puppet show? <span class="qopt inline" data-q="c4w2">a · The puppets move quickly on the water.</span><span class="qopt inline" data-q="c4w2">b · The music starts when the show begins.</span><span class="qopt inline" data-q="c4w2" data-ok="">c · I had rice for breakfast yesterday.</span></div>
+    <div class="crow" data-qn="13"><span class="qno">3</span>Which sentence is correct? <span class="qopt inline" data-q="s5">A · She wore a dress red and long.</span><span class="qopt inline" data-q="s5" data-ok="">B · She wore a long, red dress.</span><span class="qopt inline" data-q="s5">C · She wore a long dress red.</span></div>
+    <div class="crow" data-qn="149"><span class="qno">4</span>Choose the correct sentence. <span class="qopt inline" data-q="c4w4">a · The drums are loudly.</span><span class="qopt inline" data-q="c4w4">b · The drums loud are.</span><span class="qopt inline" data-q="c4w4" data-ok="">c · The drums are loud.</span></div>
   </div></div>
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
 <section class="phan" data-si="10" data-p="2">
-<div class="phead"><span class="pso">Phần 2/6</span> · ✍ Grammar practice · câu 5–8</div>
+<div class="phead"><span class="pso">Phần 2/7</span> · ✍ Grammar practice · câu 5–8</div>
 <details class="hoc"><summary>📘 Học trước khi làm · Grammar · cause &amp; effect</summary><div class="kick k-lav"><span class="dot"></span>Grammar for writing</div>
   <h2>Reasons and results 🧩</h2>
   <div class="vi">Nối lý do và kết quả: because · because of · so · As a result.</div>
@@ -103,49 +248,67 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
   <div class="grid">
     <div class="crow" data-qn="86"><span class="qno">5</span><select class="gap" data-a="Because"><option value="">— choose —</option><option value="So">So</option><option value="Because">Because</option><option value="However">However</option><option value="In addition">In addition</option></select> I wanted to see a shadow play, I bought a ticket.</div>
     <div class="crow" data-qn="87"><span class="qno">6</span><b>Choose the word that introduces the result.</b> The play was six hours long, <select class="gap" data-a="so"><option value="">— choose —</option><option value="because">because</option><option value="although">although</option><option value="so">so</option><option value="in addition">in addition</option></select> I became tired and hungry.</div>
-    <div class="crow"><span class="qno">7</span>___ the rain, the puppet show started late. <span data-qn="37" class="qopt inline" data-q="j1">A · Because</span><span data-qn="38" class="qopt inline" data-q="j1" data-ok="">B · Because of</span><span data-qn="39" class="qopt inline" data-q="j1">C · So</span></div>
-    <div class="crow"><span class="qno">8</span>Which sentence is correct? <span data-qn="40" class="qopt inline" data-q="j2" data-ok="">A · It rained all day. As a result, we stayed at home.</span><span data-qn="41" class="qopt inline" data-q="j2">B · It rained all day, as a result we stayed at home.</span><span data-qn="42" class="qopt inline" data-q="j2">C · As a result it rained all day, we stayed at home.</span></div>
+    <div class="crow" data-qn="37"><span class="qno">7</span>___ the rain, the puppet show started late. <span class="qopt inline" data-q="j1">A · Because</span><span class="qopt inline" data-q="j1" data-ok="">B · Because of</span><span class="qopt inline" data-q="j1">C · So</span></div>
+    <div class="crow" data-qn="40"><span class="qno">8</span>Which sentence is correct? <span class="qopt inline" data-q="j2" data-ok="">A · It rained all day. As a result, we stayed at home.</span><span class="qopt inline" data-q="j2">B · It rained all day, as a result we stayed at home.</span><span class="qopt inline" data-q="j2">C · As a result it rained all day, we stayed at home.</span></div>
   </div></div>
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
 <section class="phan" data-si="11" data-p="3">
-<div class="phead"><span class="pso">Phần 3/6</span> · 📖 Model · Minh&#x27;s paragraph · câu 9–12</div>
+<div class="phead"><span class="pso">Phần 3/7</span> · 📖 Model · Minh&#x27;s paragraph · câu 9–12</div>
 
 <div class="cham"><div class="kick k-sky"><span class="dot"></span>📖 Model · read, then answer</div>
   <h2>Minh's paragraph 🎎</h2>
-  <div class="spStep"><span class="st on"><b>1</b><i>model</i></span><span class="ar">→</span><span class="st"><b>2</b><i>plan + write</i></span><span class="ar">→</span><span class="st"><b>3</b><i>correct + rewrite</i></span></div><div class="spStepTen">model</div>
+  <div class="spStep"><span class="st on"><b>1</b><i>model</i></span><span class="ar">→</span><span class="st"><b>2</b><i>plan + write</i></span><span class="ar">→</span><span class="st"><b>3</b><i>read aloud</i></span></div><div class="spStepTen">model</div>
   <div class="vi">Đọc bài mẫu, trả lời theo số câu.</div>
   <div class="sub">Read the model. Answer the questions.</div>
-  <div class="card"><div class="sub"><span class="rs"><b class="spNum">1</b>Water puppetry is a traditional show from northern Vietnam.</span> <span class="rs"><b class="spNum">2</b>The performance takes place on the water, and people watch from the side of the pond.</span> <span class="rs"><b class="spNum">3</b>The puppets are small, wooden and very colorful.</span> <span class="rs"><b class="spNum">4</b>A curtain hides the performers, so we cannot see them.</span> <span class="rs"><b class="spNum">5</b>The musicians play the drums loudly.</span> <span class="rs"><b class="spNum">6</b>As a result, I feel excited.</span> <span class="rs"><b class="spNum">7</b>I like it because the stories are funny.</span></div><div class="sub">Four parts: </div></div>
+  <div class="card"><div data-nghecau="A2_RW_C4L2_mau_{n}_v4.mp3" class="sub"><span class="rs"><b class="spNum">1</b>Water puppetry is a traditional show from northern Vietnam.</span> <span class="rs"><b class="spNum">2</b>The performance takes place on the water, and people watch from the side of the pond.</span> <span class="rs"><b class="spNum">3</b>The puppets are small, wooden and very colorful.</span> <span class="rs"><b class="spNum">4</b>A curtain hides the performers, so we cannot see them.</span> <span class="rs"><b class="spNum">5</b>The musicians play the drums loudly.</span> <span class="rs"><b class="spNum">6</b>As a result, I feel excited.</span> <span class="rs"><b class="spNum">7</b>I like it because the stories are funny.</span></div><div class="sub">Four parts: </div></div>
   <div class="grid">
-    <div class="crow"><span class="qno">9</span>Which sentence <b>names</b> the show? <span data-qn="152" class="qopt inline" data-q="c4w9" data-ok="">a · Sentence 1</span><span data-qn="153" class="qopt inline" data-q="c4w9">b · Sentence 2</span><span data-qn="154" class="qopt inline" data-q="c4w9">c · Sentence 7</span></div>
-    <div class="crow"><span class="qno">10</span>Which sentence tells you what the puppets <b>look like</b>? <span data-qn="155" class="qopt inline" data-q="c4w10">a · Sentence 2</span><span data-qn="156" class="qopt inline" data-q="c4w10" data-ok="">b · Sentence 3</span><span data-qn="157" class="qopt inline" data-q="c4w10">c · Sentence 5</span></div>
-    <div class="crow"><span class="qno">11</span>Which sentence tells you something you can <b>hear</b>? <span data-qn="158" class="qopt inline" data-q="c4w11">a · Sentence 4</span><span data-qn="159" class="qopt inline" data-q="c4w11">b · Sentence 6</span><span data-qn="160" class="qopt inline" data-q="c4w11" data-ok="">c · Sentence 5</span></div>
-    <div class="crow"><span class="qno">12</span>In sentence 4, which word introduces the <b>result</b>? <span data-qn="161" class="qopt inline" data-q="c4w12">a · and</span><span data-qn="162" class="qopt inline" data-q="c4w12" data-ok="">b · so</span><span data-qn="163" class="qopt inline" data-q="c4w12">c · because</span></div>
+    <div class="crow" data-qn="152"><span class="qno">9</span>Which sentence <b>names</b> the show? <span class="qopt inline" data-q="c4w9" data-ok="">a · Sentence 1</span><span class="qopt inline" data-q="c4w9">b · Sentence 2</span><span class="qopt inline" data-q="c4w9">c · Sentence 7</span></div>
+    <div class="crow" data-qn="155"><span class="qno">10</span>Which sentence tells you what the puppets <b>look like</b>? <span class="qopt inline" data-q="c4w10">a · Sentence 2</span><span class="qopt inline" data-q="c4w10" data-ok="">b · Sentence 3</span><span class="qopt inline" data-q="c4w10">c · Sentence 5</span></div>
+    <div class="crow" data-qn="158"><span class="qno">11</span>Which sentence tells you something you can <b>hear</b>? <span class="qopt inline" data-q="c4w11">a · Sentence 4</span><span class="qopt inline" data-q="c4w11">b · Sentence 6</span><span class="qopt inline" data-q="c4w11" data-ok="">c · Sentence 5</span></div>
+    <div class="crow" data-qn="161"><span class="qno">12</span>In sentence 4, which word introduces the <b>result</b>? <span class="qopt inline" data-q="c4w12">a · and</span><span class="qopt inline" data-q="c4w12" data-ok="">b · so</span><span class="qopt inline" data-q="c4w12">c · because</span></div>
   </div></div>
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
 <section class="phan" data-si="18" data-p="4" id="extra">
-<div class="phead"><span class="pso">Phần 4/6 · EXTRA</span> · Model B · Ammad the Storyteller · câu 13–14</div>
-<details class="hoc"><summary>📘 Học trước khi làm · 🗺 Plan + write</summary><div class="kick k-green"><span class="dot"></span>✍ Plan + write · 8 minutes</div>
+<div class="phead"><span class="pso">Phần 4/7 · EXTRA</span> · 🔎 Word Hunt · Round 1 · câu 13–17</div>
+<details class="hoc"><summary>📘 Học trước khi làm · 🗺 Plan + write</summary><div class="kick k-green"><span class="dot"></span>✍ Plan + write · 10 minutes</div>
   <h2>Describe a traditional show 🥁</h2>
-  <div class="spStep"><span class="st xong"><b>✓</b><i>model</i></span><span class="ar">→</span><span class="st on"><b>2</b><i>plan + write</i></span><span class="ar">→</span><span class="st"><b>3</b><i>correct + rewrite</i></span></div><div class="spStepTen">plan + write</div>
-  <div class="vi">Chọn một buổi diễn. Viết hai câu về buổi diễn ấy.</div>
-  <div class="sub"><b>Choose one show. Write two sentences about it.</b></div>
-  <div class="grid twocol">
-    <div class="card"><div class="nlab">✍ Your two sentences</div><div class="sub"><b>1 · What is the show?</b><br><span class="spO"></span> is a traditional show.<br><b>2 · One detail — use because or so.</b><br>The <span class="spO"></span> are <span class="spO"></span>, so <span class="spO"></span>.<br><i>Or:</i> I like it because <span class="spO"></span>.</div></div>
-    <div class="card"><div class="nlab">💡 Ideas — or use your own</div><div class="sub goiY"><div class="spIdea">🦁 <b>Lion dance</b> <span class="spChips"><span>big, colorful lion</span><span>loud drums</span><span>Mid-Autumn Festival</span></span></div><div class="spIdea">🎭 <b>Shadow play</b> <span class="spChips"><span>screen and light</span><span>puppet master</span><span>old stories</span></span></div><div class="spIdea">🎶 <b>A show you know</b> <span class="spChips"><span>what you see</span><span>what you hear</span><span>how you feel</span></span></div></div></div>
+  <div class="spStep"><span class="st xong"><b>✓</b><i>model</i></span><span class="ar">→</span><span class="st on"><b>2</b><i>plan + write</i></span><span class="ar">→</span><span class="st"><b>3</b><i>read aloud</i></span></div><div class="spStepTen">plan + write</div>
+  <div class="vi">Chọn một buổi diễn. Viết bốn câu — mỗi câu dùng một ý.</div>
+  <div class="sub"><b>Choose one show. Write four sentences — use one idea for each.</b></div>
+  <div class="grid twocol"><div class="card kcCot"><div class="nlab">✍ Your description · 4 sentences</div><div class="sub"><b>1 · The show</b> &nbsp;<span class="spO"></span> is a traditional show.</div><div class="sub"><b>2 · What do you see?</b> &nbsp;I can see <span class="spO"></span>.</div><div class="sub"><b>3 · Music — use so</b> &nbsp;The music is <span class="spO"></span>.</div><div class="sub"><b>4 · Why do you like it? — use because</b> &nbsp;I like it because <span class="spO"></span>.</div></div><div class="card"><div class="nlab">💡 Ideas — or use your own</div><div data-kcchon="1" class="sub goiY"><div class="spIdea">🦁 <b>Lion dance</b> <span class="spChips"><span data-kcvao="kcC4a1">Lion dance</span><span data-kcvao="kcC4a2">a big, colorful lion</span><span data-kcvao="kcC4a3">loud, so people clap</span><span data-kcvao="kcC4a4">the lion dances happily</span></span></div><div class="spIdea">🎭 <b>Shadow play</b> <span class="spChips"><span data-kcvao="kcC4a1">Shadow play</span><span data-kcvao="kcC4a2">puppets behind a white screen</span><span data-kcvao="kcC4a3">soft, so the room is quiet</span><span data-kcvao="kcC4a4">the stories are old and interesting</span></span></div><div class="spIdea">🎋 <b>Bamboo dance</b> <span class="spChips"><span data-kcvao="kcC4a1">Bamboo dance</span><span data-kcvao="kcC4a2">dancers jumping over bamboo poles</span><span data-kcvao="kcC4a3">fast, so the dancers move quickly</span><span data-kcvao="kcC4a4">it looks fun</span></span></div></div></div></div></details><details class="hoc"><summary>📘 Học trước khi làm · ✍ Read – correct – rewrite</summary><div class="kick k-amber"><span class="dot"></span>🗣 Read aloud · 8 minutes</div>
+  <h2>Read your description aloud 🗣</h2>
+  <div class="spStep"><span class="st xong"><b>✓</b><i>model</i></span><span class="ar">→</span><span class="st xong"><b>✓</b><i>plan + write</i></span><span class="ar">→</span><span class="st on"><b>3</b><i>read aloud</i></span></div><div class="spStepTen">read aloud</div>
+  <div class="vi">Đọc to bốn câu em vừa viết · nghe thầy nhận xét.</div>
+  <div class="card"><div class="sub"><b class="spNum">1</b> Read your four sentences aloud.<br><b class="spNum">2</b> Listen to your teacher’s feedback.</div></div><div data-kcdoc="kcC4a1,kcC4a2,kcC4a3,kcC4a4"></div></details>
+<div class="cham"><div class="kick k-sky"><span class="dot"></span>🎮 Game cuối buổi · Word Hunt · Round 1</div>
+  <h2>Find it fast 🔎</h2>
+<div class="vi">Mỗi lần một từ — chạm thật nhanh đúng từ ấy trong đoạn văn ⏱.</div>
+  <div class="dictBar"><span class="dictSo">Câu tiếp: 1/5</span><span class="dictDem"></span></div>
+  <div class="dictGhi">📌 Bắt buộc ở nhà (5 từ) — mỗi lần một từ: chạm đúng từ ấy trong đoạn văn. Xong cả 5 thì bấm 📤 Nộp bài.</div>
+  <div class="whCho"></div>
+  <div class="grid">
+    <div class="crow dictRow" data-qn="120" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">13</span></span>Find: <b class="whDich">performers</b> <input class="gap" data-a="performers" readonly></div>
+    <div class="crow dictRow" data-qn="121" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">14</span></span>Find: <b class="whDich">musicians</b> <input class="gap" data-a="musicians" readonly></div>
+    <div class="crow dictRow" data-qn="122" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">15</span></span>Find: <b class="whDich">puppetry</b> <input class="gap" data-a="puppetry" readonly></div>
+    <div class="crow dictRow" data-qn="123" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">16</span></span>Find: <b class="whDich">colorful</b> <input class="gap" data-a="colorful" readonly></div>
+    <div class="crow dictRow" data-qn="124" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">17</span></span>Find: <b class="whDich">excited</b> <input class="gap" data-a="excited" readonly></div>
   </div>
-  <div class="sub">✅ Check: Two sentences? <i>because</i> or <i>so</i>?</div></details><details class="hoc"><summary>📘 Học trước khi làm · ✍ Read – correct – rewrite</summary><div class="kick k-amber"><span class="dot"></span>✍ Read – correct – rewrite · 10 minutes</div>
-  <h2>Make your sentences better ✨</h2>
-  <div class="spStep"><span class="st xong"><b>✓</b><i>model</i></span><span class="ar">→</span><span class="st xong"><b>✓</b><i>plan + write</i></span><span class="ar">→</span><span class="st on"><b>3</b><i>correct + rewrite</i></span></div><div class="spStepTen">correct + rewrite</div>
-  <div class="vi">Đọc to · nghe một chỗ sửa · viết lại · đối chiếu checklist.</div>
-  <div class="grid twocol">
-    <div class="card"><div class="sub"><b class="spNum">1</b> Read your two sentences aloud.<br><b class="spNum">2</b> Listen to one correction.<br><b class="spNum">3</b> Rewrite your sentence.<br><b class="spNum">4</b> Check the list.</div></div>
-    <div class="card"><div class="nlab">✅ Checklist</div><div class="sub"><div class="ckR"><span class="spCk"></span><span>I named the show.</span></div><div class="ckR"><span class="spCk"></span><span>I gave one detail I can see or hear.</span></div><div class="ckR"><span class="spCk"></span><span>I used <i>because</i> or <i>so</i> correctly.</span></div><div class="ckR"><span class="spCk"></span><span>Capital letters and periods.</span></div></div></div>
-  </div></details>
+  <div class="whBao"></div>
+    <div class="whDoan" data-qn="120"><p><span class="wh">1Water</span> <span class="wh">puppetry</span> <span class="wh">is</span> <span class="wh">a</span> <span class="wh">traditional</span> <span class="wh">show</span> <span class="wh">from</span> <span class="wh">northern</span> <span class="wh">Vietnam.</span> <span class="wh">2The</span> <span class="wh">performance</span> <span class="wh">takes</span> <span class="wh">place</span> <span class="wh">on</span> <span class="wh">the</span> <span class="wh">water,</span> <span class="wh">and</span> <span class="wh">people</span> <span class="wh">watch</span> <span class="wh">from</span> <span class="wh">the</span> <span class="wh">side</span> <span class="wh">of</span> <span class="wh">the</span> <span class="wh">pond.</span> <span class="wh">3The</span> <span class="wh">puppets</span> <span class="wh">are</span> <span class="wh">small,</span> <span class="wh">wooden</span> <span class="wh">and</span> <span class="wh">very</span> <span class="wh">colorful.</span> <span class="wh">4A</span> <span class="wh">curtain</span> <span class="wh">hides</span> <span class="wh">the</span> <span class="wh">performers,</span> <span class="wh">so</span> <span class="wh">we</span> <span class="wh">cannot</span> <span class="wh">see</span> <span class="wh">them.</span> <span class="wh">5The</span> <span class="wh">musicians</span> <span class="wh">play</span> <span class="wh">the</span> <span class="wh">drums</span> <span class="wh">loudly.</span> <span class="wh">6As</span> <span class="wh">a</span> <span class="wh">result,</span> <span class="wh">I</span> <span class="wh">feel</span> <span class="wh">excited.</span></p></div>
+    <div class="whDoan" data-qn="121"><p><span class="wh">1Water</span> <span class="wh">puppetry</span> <span class="wh">is</span> <span class="wh">a</span> <span class="wh">traditional</span> <span class="wh">show</span> <span class="wh">from</span> <span class="wh">northern</span> <span class="wh">Vietnam.</span> <span class="wh">2The</span> <span class="wh">performance</span> <span class="wh">takes</span> <span class="wh">place</span> <span class="wh">on</span> <span class="wh">the</span> <span class="wh">water,</span> <span class="wh">and</span> <span class="wh">people</span> <span class="wh">watch</span> <span class="wh">from</span> <span class="wh">the</span> <span class="wh">side</span> <span class="wh">of</span> <span class="wh">the</span> <span class="wh">pond.</span> <span class="wh">3The</span> <span class="wh">puppets</span> <span class="wh">are</span> <span class="wh">small,</span> <span class="wh">wooden</span> <span class="wh">and</span> <span class="wh">very</span> <span class="wh">colorful.</span> <span class="wh">4A</span> <span class="wh">curtain</span> <span class="wh">hides</span> <span class="wh">the</span> <span class="wh">performers,</span> <span class="wh">so</span> <span class="wh">we</span> <span class="wh">cannot</span> <span class="wh">see</span> <span class="wh">them.</span> <span class="wh">5The</span> <span class="wh">musicians</span> <span class="wh">play</span> <span class="wh">the</span> <span class="wh">drums</span> <span class="wh">loudly.</span></p></div>
+    <div class="whDoan" data-qn="122"><p><span class="wh">1Water</span> <span class="wh">puppetry</span> <span class="wh">is</span> <span class="wh">a</span> <span class="wh">traditional</span> <span class="wh">show</span> <span class="wh">from</span> <span class="wh">northern</span> <span class="wh">Vietnam.</span> <span class="wh">2The</span> <span class="wh">performance</span> <span class="wh">takes</span> <span class="wh">place</span> <span class="wh">on</span> <span class="wh">the</span> <span class="wh">water,</span> <span class="wh">and</span> <span class="wh">people</span> <span class="wh">watch</span> <span class="wh">from</span> <span class="wh">the</span> <span class="wh">side</span> <span class="wh">of</span> <span class="wh">the</span> <span class="wh">pond.</span> <span class="wh">3The</span> <span class="wh">puppets</span> <span class="wh">are</span> <span class="wh">small,</span> <span class="wh">wooden</span> <span class="wh">and</span> <span class="wh">very</span> <span class="wh">colorful.</span> <span class="wh">4A</span> <span class="wh">curtain</span> <span class="wh">hides</span> <span class="wh">the</span> <span class="wh">performers,</span> <span class="wh">so</span> <span class="wh">we</span> <span class="wh">cannot</span> <span class="wh">see</span> <span class="wh">them.</span></p></div>
+    <div class="whDoan" data-qn="123"><p><span class="wh">2The</span> <span class="wh">performance</span> <span class="wh">takes</span> <span class="wh">place</span> <span class="wh">on</span> <span class="wh">the</span> <span class="wh">water,</span> <span class="wh">and</span> <span class="wh">people</span> <span class="wh">watch</span> <span class="wh">from</span> <span class="wh">the</span> <span class="wh">side</span> <span class="wh">of</span> <span class="wh">the</span> <span class="wh">pond.</span> <span class="wh">3The</span> <span class="wh">puppets</span> <span class="wh">are</span> <span class="wh">small,</span> <span class="wh">wooden</span> <span class="wh">and</span> <span class="wh">very</span> <span class="wh">colorful.</span> <span class="wh">4A</span> <span class="wh">curtain</span> <span class="wh">hides</span> <span class="wh">the</span> <span class="wh">performers,</span> <span class="wh">so</span> <span class="wh">we</span> <span class="wh">cannot</span> <span class="wh">see</span> <span class="wh">them.</span> <span class="wh">5The</span> <span class="wh">musicians</span> <span class="wh">play</span> <span class="wh">the</span> <span class="wh">drums</span> <span class="wh">loudly.</span> <span class="wh">6As</span> <span class="wh">a</span> <span class="wh">result,</span> <span class="wh">I</span> <span class="wh">feel</span> <span class="wh">excited.</span></p></div>
+    <div class="whDoan" data-qn="124"><p><span class="wh">3The</span> <span class="wh">puppets</span> <span class="wh">are</span> <span class="wh">small,</span> <span class="wh">wooden</span> <span class="wh">and</span> <span class="wh">very</span> <span class="wh">colorful.</span> <span class="wh">4A</span> <span class="wh">curtain</span> <span class="wh">hides</span> <span class="wh">the</span> <span class="wh">performers,</span> <span class="wh">so</span> <span class="wh">we</span> <span class="wh">cannot</span> <span class="wh">see</span> <span class="wh">them.</span> <span class="wh">5The</span> <span class="wh">musicians</span> <span class="wh">play</span> <span class="wh">the</span> <span class="wh">drums</span> <span class="wh">loudly.</span> <span class="wh">6As</span> <span class="wh">a</span> <span class="wh">result,</span> <span class="wh">I</span> <span class="wh">feel</span> <span class="wh">excited.</span></p></div></div>
+<div class="ket"></div>
+<div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
+</section>
+<section class="phan" data-si="19" data-p="5">
+<div class="phead"><span class="pso">Phần 5/7 · EXTRA</span> · Model B · Ammad the Storyteller · câu 18–19</div>
+
 <div class="cham"><div class="kick k-sky"><span class="dot"></span>Model · read, then answer</div>
   <h2>“Ammad the Storyteller”</h2>
 <div class="vi">Bài mẫu — đọc, tự tìm các từ miêu tả, rồi trả lời hai câu.</div>
@@ -158,8 +321,8 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
       <div class="card">
         <div class="big">Write <b>ONE WORD ONLY</b> from the model for each answer.</div>
         <div class="grid">
-          <div class="crow" data-qn="19"><span class="qno">13</span>Ammad came to the local coffeehouse every <input class="gap" data-a="Friday|friday" placeholder="word"> night.</div>
-          <div class="crow" data-qn="23"><span class="qno">14</span>Its red walls had turned <input class="gap" data-a="brown|Brown" placeholder="word"> with time.</div>
+          <div class="crow" data-qn="19"><span class="qno">18</span>Ammad came to the local coffeehouse every <input class="gap" data-a="Friday|friday" placeholder="word"> night.</div>
+          <div class="crow" data-qn="23"><span class="qno">19</span>Its red walls had turned <input class="gap" data-a="brown|Brown" placeholder="word"> with time.</div>
         </div>
       </div>
       <div class="card">
@@ -170,41 +333,44 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
-<section class="phan" data-si="19" data-p="5">
-<div class="phead"><span class="pso">Phần 5/6 · EXTRA</span> · Grammar B · Two ways to join · câu 15–16</div>
+<section class="phan" data-si="20" data-p="6">
+<div class="phead"><span class="pso">Phần 6/7 · EXTRA</span> · Grammar B · Two ways to join · câu 20–21</div>
 
 <div class="cham"><div class="kick k-sky"><span class="dot"></span>Game 2 · say it two ways</div>
   <h2>Join the sentences ⛓</h2>
 <div class="vi">Chọn từ nối đúng cho mỗi câu, rồi nói câu ấy theo cách kia.</div>
   <div class="sub">Choose the connector (▾) that fits. Some gaps need a <b>cause</b> word (because · since), some need an <b>effect</b> word (so · therefore).</div>
   <div class="grid">
-    <div class="crow" data-qn="89"><span class="qno">15</span><select class="gap" data-a="Since"><option value="">— choose —</option><option value="Since">Since</option><option value="So">So</option><option value="Therefore">Therefore</option><option value="But">But</option></select> it takes a lot of work, a puppet master has to practice a lot.</div>
-    <div class="crow" data-qn="90"><span class="qno">16</span>There are many characters. <select class="gap" data-a="Therefore,"><option value="">— choose —</option><option value="Because">Because</option><option value="Therefore,">Therefore,</option><option value="Since">Since</option><option value="Whereas">Whereas</option></select> a puppet master controls many puppets.</div>
+    <div class="crow" data-qn="89"><span class="qno">20</span><select class="gap" data-a="Since"><option value="">— choose —</option><option value="Since">Since</option><option value="So">So</option><option value="Therefore">Therefore</option><option value="But">But</option></select> it takes a lot of work, a puppet master has to practice a lot.</div>
+    <div class="crow" data-qn="90"><span class="qno">21</span>There are many characters. <select class="gap" data-a="Therefore,"><option value="">— choose —</option><option value="Because">Because</option><option value="Therefore,">Therefore,</option><option value="Since">Since</option><option value="Whereas">Whereas</option></select> a puppet master controls many puppets.</div>
   </div>
   <div class="sub">💬 Now say each sentence the other way. 
   </div></div>
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
-<section class="phan" data-si="20" data-p="6">
-<div class="phead"><span class="pso">Phần 6/6 · EXTRA</span> · Grammar C · Signal hunt · câu 17–21</div>
+<section class="phan" data-si="21" data-p="7">
+<div class="phead"><span class="pso">Phần 7/7 · EXTRA</span> · 🔎 Word Hunt · Round 2 · câu 22–26</div>
 
-<div class="cham"><div class="kick k-amber"><span class="dot"></span>Game 3 · 🕵️ signal hunt — find all 4!</div>
-  <h2>“Shadow Puppetry in Turkey”</h2>
-<div class="vi">Tìm từ chỉ nguyên nhân – kết quả trong đoạn văn.</div>
-  <div>
-    <div class="card">
-      <div class="sub"><b>(1)</b> Because shadow puppetry is popular in Turkey, I wanted to see a shadow play when I was there. <b>(2)</b> Ipek, my Turkish friend, brought me to a small theater in an old part of the city. <b>(3)</b> The theater was just one room—about 12 meters wide. <b>(4)</b> Since there were no chairs, we all sat on reddish colored rugs on the wooden floor. <b>(5)</b> The play was in Turkish. <b>(6)</b> For this reason, Ipek explained what was happening. <b>(7)</b> The two main characters were Karagöz and Hacivat: good friends who have very different personalities. <b>(8)</b> The puppets were of these two men and were each about 30 centimeters tall. <b>(9)</b> They were made from animal skin and decorated with the colors red, green, brown, and blue. <b>(10)</b> I really enjoyed the experience because I learned about Turkish culture and spent time with my good friend.</div>
-      <div><span class="sub">Now choose the signal used in each sentence:</span><span class="crow" data-qn="98"><span class="qno">17</span><b>Sentence 1</b> <select class="gap" data-a="because"><option value="">— choose —</option><option value="however">however</option><option value="because">because</option><option value="therefore">therefore</option><option value="in addition">in addition</option></select></span><span class="crow" data-qn="99"><span class="qno">18</span><b>Sentence 4</b> <select class="gap" data-a="Since"><option value="">— choose —</option><option value="However">However</option><option value="And">And</option><option value="Since">Since</option><option value="Therefore">Therefore</option></select></span><span class="crow" data-qn="100"><span class="qno">19</span><b>Sentence 6</b> <select class="gap" data-a="For this reason,"><option value="">— choose —</option><option value="In addition,">In addition,</option><option value="On the other hand,">On the other hand,</option><option value="For example,">For example,</option><option value="For this reason,">For this reason,</option></select></span><span class="crow" data-qn="101"><span class="qno">20</span><b>Sentence 10</b> <select class="gap" data-a="because"><option value="">— choose —</option><option value="because">because</option><option value="although">although</option><option value="unless">unless</option><option value="whereas">whereas</option></select></span></div>
-      <div class="crow"><span class="qno">21</span>Which is right? <span data-qn="63" class="qopt inline" data-q="c5" data-ok="">A · I enjoyed it because I learned a lot.</span><span data-qn="64" class="qopt inline" data-q="c5">B · I enjoyed it because of I learned a lot.</span><span data-qn="55" class="qopt inline" data-q="c5">C · I enjoyed it. Because I learned a lot.</span></div>
-    </div>
-    <div>
-      <div class="card">
-        <div class="big">Now describe it 🎨</div>
-        <div class="sub">1 · the theater (location / appearance)<br>2 · the puppets (size / color)<br>3 · how the writer felt</div>
-      </div>
-    </div>
-  </div></div>
+<div class="cham"><div class="kick k-sky"><span class="dot"></span>🎮 Word Hunt · Round 2 · ở nhà</div>
+  <h2>Find it fast 🔎</h2>
+<div class="vi">Đọc nghĩa tiếng Anh — chạm thật nhanh từ đúng trong đoạn văn ⏱.</div>
+  <div class="dictBar"><span class="dictSo">Câu tiếp: 1/5</span><span class="dictDem"></span></div>
+  <div class="dictGhi">⭐ Tự chọn ở nhà (5 từ) — mỗi lần một nghĩa: chạm từ có nghĩa ấy trong đoạn văn. Xong cả 5 thì bấm 📤 Nộp bài. Chạm ĐÚNG DẠNG từ trong đoạn (có thể có -s, -ed…). Tap the word exactly as it appears in the passage.</div>
+  <div class="whCho"></div>
+  <div class="grid">
+    <div class="crow dictRow" data-qn="125" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">22</span></span>Find the word that means: <i class="whDich">a small figure moved by hand or strings</i> <input class="gap" data-a="puppets" readonly></div>
+    <div class="crow dictRow" data-qn="126" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">23</span></span>Find the word that means: <i class="whDich">a large piece of cloth that hangs in front of a stage</i> <input class="gap" data-a="curtain" readonly></div>
+    <div class="crow dictRow" data-qn="127" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">24</span></span>Find the word that means: <i class="whDich">made of wood</i> <input class="gap" data-a="wooden" readonly></div>
+    <div class="crow dictRow" data-qn="128" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">25</span></span>Find the word that means: <i class="whDich">a small area of still water</i> <input class="gap" data-a="pond" readonly></div>
+    <div class="crow dictRow" data-qn="129" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">26</span></span>Find the word that means: <i class="whDich">a musical instrument that you hit</i> <input class="gap" data-a="drums" readonly></div>
+  </div>
+  <div class="whBao"></div>
+    <div class="whDoan" data-qn="125"><p><span class="wh">1Water</span> <span class="wh">puppetry</span> <span class="wh">is</span> <span class="wh">a</span> <span class="wh">traditional</span> <span class="wh">show</span> <span class="wh">from</span> <span class="wh">northern</span> <span class="wh">Vietnam.</span> <span class="wh">2The</span> <span class="wh">performance</span> <span class="wh">takes</span> <span class="wh">place</span> <span class="wh">on</span> <span class="wh">the</span> <span class="wh">water,</span> <span class="wh">and</span> <span class="wh">people</span> <span class="wh">watch</span> <span class="wh">from</span> <span class="wh">the</span> <span class="wh">side</span> <span class="wh">of</span> <span class="wh">the</span> <span class="wh">pond.</span> <span class="wh">3The</span> <span class="wh">puppets</span> <span class="wh">are</span> <span class="wh">small,</span> <span class="wh">wooden</span> <span class="wh">and</span> <span class="wh">very</span> <span class="wh">colorful.</span> <span class="wh">4A</span> <span class="wh">curtain</span> <span class="wh">hides</span> <span class="wh">the</span> <span class="wh">performers,</span> <span class="wh">so</span> <span class="wh">we</span> <span class="wh">cannot</span> <span class="wh">see</span> <span class="wh">them.</span> <span class="wh">5The</span> <span class="wh">musicians</span> <span class="wh">play</span> <span class="wh">the</span> <span class="wh">drums</span> <span class="wh">loudly.</span> <span class="wh">6As</span> <span class="wh">a</span> <span class="wh">result,</span> <span class="wh">I</span> <span class="wh">feel</span> <span class="wh">excited.</span></p></div>
+    <div class="whDoan" data-qn="126"><p><span class="wh">1Water</span> <span class="wh">puppetry</span> <span class="wh">is</span> <span class="wh">a</span> <span class="wh">traditional</span> <span class="wh">show</span> <span class="wh">from</span> <span class="wh">northern</span> <span class="wh">Vietnam.</span> <span class="wh">2The</span> <span class="wh">performance</span> <span class="wh">takes</span> <span class="wh">place</span> <span class="wh">on</span> <span class="wh">the</span> <span class="wh">water,</span> <span class="wh">and</span> <span class="wh">people</span> <span class="wh">watch</span> <span class="wh">from</span> <span class="wh">the</span> <span class="wh">side</span> <span class="wh">of</span> <span class="wh">the</span> <span class="wh">pond.</span> <span class="wh">3The</span> <span class="wh">puppets</span> <span class="wh">are</span> <span class="wh">small,</span> <span class="wh">wooden</span> <span class="wh">and</span> <span class="wh">very</span> <span class="wh">colorful.</span> <span class="wh">4A</span> <span class="wh">curtain</span> <span class="wh">hides</span> <span class="wh">the</span> <span class="wh">performers,</span> <span class="wh">so</span> <span class="wh">we</span> <span class="wh">cannot</span> <span class="wh">see</span> <span class="wh">them.</span> <span class="wh">5The</span> <span class="wh">musicians</span> <span class="wh">play</span> <span class="wh">the</span> <span class="wh">drums</span> <span class="wh">loudly.</span></p></div>
+    <div class="whDoan" data-qn="127"><p><span class="wh">2The</span> <span class="wh">performance</span> <span class="wh">takes</span> <span class="wh">place</span> <span class="wh">on</span> <span class="wh">the</span> <span class="wh">water,</span> <span class="wh">and</span> <span class="wh">people</span> <span class="wh">watch</span> <span class="wh">from</span> <span class="wh">the</span> <span class="wh">side</span> <span class="wh">of</span> <span class="wh">the</span> <span class="wh">pond.</span> <span class="wh">3The</span> <span class="wh">puppets</span> <span class="wh">are</span> <span class="wh">small,</span> <span class="wh">wooden</span> <span class="wh">and</span> <span class="wh">very</span> <span class="wh">colorful.</span> <span class="wh">4A</span> <span class="wh">curtain</span> <span class="wh">hides</span> <span class="wh">the</span> <span class="wh">performers,</span> <span class="wh">so</span> <span class="wh">we</span> <span class="wh">cannot</span> <span class="wh">see</span> <span class="wh">them.</span> <span class="wh">5The</span> <span class="wh">musicians</span> <span class="wh">play</span> <span class="wh">the</span> <span class="wh">drums</span> <span class="wh">loudly.</span> <span class="wh">6As</span> <span class="wh">a</span> <span class="wh">result,</span> <span class="wh">I</span> <span class="wh">feel</span> <span class="wh">excited.</span></p></div>
+    <div class="whDoan" data-qn="128"><p><span class="wh">1Water</span> <span class="wh">puppetry</span> <span class="wh">is</span> <span class="wh">a</span> <span class="wh">traditional</span> <span class="wh">show</span> <span class="wh">from</span> <span class="wh">northern</span> <span class="wh">Vietnam.</span> <span class="wh">2The</span> <span class="wh">performance</span> <span class="wh">takes</span> <span class="wh">place</span> <span class="wh">on</span> <span class="wh">the</span> <span class="wh">water,</span> <span class="wh">and</span> <span class="wh">people</span> <span class="wh">watch</span> <span class="wh">from</span> <span class="wh">the</span> <span class="wh">side</span> <span class="wh">of</span> <span class="wh">the</span> <span class="wh">pond.</span> <span class="wh">3The</span> <span class="wh">puppets</span> <span class="wh">are</span> <span class="wh">small,</span> <span class="wh">wooden</span> <span class="wh">and</span> <span class="wh">very</span> <span class="wh">colorful.</span> <span class="wh">4A</span> <span class="wh">curtain</span> <span class="wh">hides</span> <span class="wh">the</span> <span class="wh">performers,</span> <span class="wh">so</span> <span class="wh">we</span> <span class="wh">cannot</span> <span class="wh">see</span> <span class="wh">them.</span></p></div>
+    <div class="whDoan" data-qn="129"><p><span class="wh">2The</span> <span class="wh">performance</span> <span class="wh">takes</span> <span class="wh">place</span> <span class="wh">on</span> <span class="wh">the</span> <span class="wh">water,</span> <span class="wh">and</span> <span class="wh">people</span> <span class="wh">watch</span> <span class="wh">from</span> <span class="wh">the</span> <span class="wh">side</span> <span class="wh">of</span> <span class="wh">the</span> <span class="wh">pond.</span> <span class="wh">3The</span> <span class="wh">puppets</span> <span class="wh">are</span> <span class="wh">small,</span> <span class="wh">wooden</span> <span class="wh">and</span> <span class="wh">very</span> <span class="wh">colorful.</span> <span class="wh">4A</span> <span class="wh">curtain</span> <span class="wh">hides</span> <span class="wh">the</span> <span class="wh">performers,</span> <span class="wh">so</span> <span class="wh">we</span> <span class="wh">cannot</span> <span class="wh">see</span> <span class="wh">them.</span> <span class="wh">5The</span> <span class="wh">musicians</span> <span class="wh">play</span> <span class="wh">the</span> <span class="wh">drums</span> <span class="wh">loudly.</span></p></div></div>
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>

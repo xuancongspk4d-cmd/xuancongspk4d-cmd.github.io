@@ -51,6 +51,151 @@
   }, true);
 })();
 </script>
+<script id="VA-HANGCHONOP-09-12">
+/* ==VA-HANGCHONOP-09-12== · HÀNG CHỜ NỘP BÀI KHI SUPABASE / MẠNG HỎNG (thầy 09/12: «làm thêm lớp đó cho khi supabase hỏng»).
+   Bọc window.fetch, CHỈ nhìn POST tới /rest/v1/submissions (bài làm). Gửi hỏng vì MẠNG (fetch ném lỗi) hoặc MÁY CHỦ 5xx / 408 / 429
+   → cất nguyên yêu cầu vào localStorage['hangChoNop'] + báo em «bài đã giữ trên máy, sẽ tự gửi lại».
+   KHÔNG đổi kết quả trả về: mã nộp vẫn nhận đúng lỗi như cũ (vẫn hiện nút nộp lại, sổ lỗi VA-SOLOI vẫn ghi).
+   Tự gửi lại: 4 giây sau khi mở trang · khi có mạng lại (online) · khi quay lại tab · mỗi 60 giây khi còn bài chờ.
+   2xx → xoá khỏi hàng · 4xx (409 trùng, 400 hồ sơ không còn…) → bỏ (gửi lại cũng vô ích) · mạng/5xx → giữ, thử sau. Quá 7 ngày → bỏ.
+   Chống trùng: cùng nội dung (body) chỉ giữ một bản; em bấm nộp lại mà lần ấy vào được → xoá bản đang chờ trùng nội dung.
+   Không giữ: BOARD-… (tín hiệu trên lớp), GAME-…, phiếu bình chọn (poll) — gửi muộn vô nghĩa.
+   Chèn ở VÙNG NGOÀI gói, ngay sau <head>, TRƯỚC mọi lớp bọc fetch khác → thấy body cuối cùng; gửi lại bằng fetch gốc. Nguồn: va_hangchonop.py */
+(function () {
+  var W = window;
+  if (W.__hangChoNop) return; W.__hangChoNop = 1;
+  var goc = W.fetch;
+  if (typeof goc !== 'function') return;
+  var KHOA = 'hangChoNop', TOI_DA = 40, HAN = 7 * 864e5, CO_BAN = 300000;
+  function doc() {
+    try { var a = JSON.parse(W.localStorage.getItem(KHOA) || '[]'); return Array.isArray(a) ? a : []; } catch (_) { return []; }
+  }
+  function luu(a) {
+    try {
+      if (!a.length) W.localStorage.removeItem(KHOA);
+      else W.localStorage.setItem(KHOA, JSON.stringify(a));
+      return true;
+    } catch (_) { return false; }
+  }
+  function laNop(u, o) {
+    try {
+      if (typeof u !== 'string' || !o || typeof o.body !== 'string') return false;
+      if (String(o.method || '').toUpperCase() !== 'POST') return false;
+      return /\/rest\/v1\/submissions(\?|$)/.test(u);
+    } catch (_) { return false; }
+  }
+  function nenGiu(body) {
+    try {
+      var g = JSON.parse(body); if (!g || typeof g !== 'object' || Array.isArray(g)) return false;
+      var ls = String(g.lesson || '');
+      if (/^(BOARD|GAME)-/.test(ls)) return false;
+      var it = g.items;
+      if (Array.isArray(it) && it[0] && (it[0].q === 'poll' || it[0].q === 'here')) return false;
+      return true;
+    } catch (_) { return false; }
+  }
+  function layDau(o) {
+    var h = {}, src = o.headers;
+    try {
+      if (src && typeof src.forEach === 'function' && !Array.isArray(src)) src.forEach(function (v, k) { h[k] = v; });
+      else if (Array.isArray(src)) src.forEach(function (p) { h[p[0]] = p[1]; });
+      else if (src) for (var k in src) if (Object.prototype.hasOwnProperty.call(src, k)) h[k] = src[k];
+    } catch (_) {}
+    return h;
+  }
+  function loiTam(st) { return st >= 500 || st === 408 || st === 429; }
+  var hop = null, hen = 0;
+  function bao(chu, mau) {
+    try {
+      var D = W.document; if (!D || !D.body) return;
+      if (!hop) {
+        hop = D.createElement('div'); hop.id = 'hangChoNopBao';
+        hop.style.cssText = 'position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:2147482000;max-width:92vw;'
+          + 'box-sizing:border-box;padding:12px 16px;border-radius:12px;font:600 15px/1.4 system-ui,sans-serif;'
+          + 'box-shadow:0 6px 24px rgba(0,0,0,.35);text-align:center;';
+        D.body.appendChild(hop);
+      }
+      hop.style.background = mau || '#7a4b00'; hop.style.color = '#fff'; hop.textContent = chu; hop.style.display = 'block';
+      clearTimeout(hen); hen = setTimeout(function () { if (hop) hop.style.display = 'none'; }, 9000);
+    } catch (_) {}
+  }
+  function giu(u, o) {
+    var a = doc(), b = o.body;
+    if (b.length > CO_BAN) return false;
+    for (var i = 0; i < a.length; i++) if (a[i].b === b) return true;
+    a.push({ luc: Date.now(), u: u, h: layDau(o), b: b, n: 0 });
+    while (a.length > TOI_DA) a.shift();
+    return luu(a);
+  }
+  function boTrung(b) {
+    var a = doc(), c = a.filter(function (x) { return x.b !== b; });
+    if (c.length !== a.length) luu(c);
+  }
+  var dangGui = false;
+  function guiLai() {
+    if (dangGui) return;
+    var a = doc(); if (!a.length) return;
+    var bay = Date.now();
+    a = a.filter(function (x) { return x && x.u && typeof x.b === 'string' && bay - (x.luc || 0) < HAN; });
+    luu(a);
+    var x = null;
+    for (var i = 0; i < a.length; i++) if (!a[i].dang || bay - a[i].dang > 30000) { x = a[i]; break; }
+    if (!x) return;
+    x.dang = bay; luu(a);
+    dangGui = true;
+    var xong = function (bo) {
+      dangGui = false;
+      var c = doc(), con = [];
+      for (var j = 0; j < c.length; j++) {
+        if (c[j].b === x.b) { if (!bo) { c[j].dang = 0; c[j].n = (c[j].n || 0) + 1; con.push(c[j]); } }
+        else con.push(c[j]);
+      }
+      luu(con);
+      if (bo === 'ok') {
+        if (!con.length) bao('✅ Đã gửi xong bài đang chờ lên máy chủ.', '#1f6b3a');
+        setTimeout(guiLai, 300);
+      }
+    };
+    try {
+      goc.call(W, x.u, { method: 'POST', headers: x.h, body: x.b }).then(function (r) {
+        var st = (r && r.status) || 0;
+        if (r && r.ok) xong('ok');
+        else if (st && !loiTam(st)) xong('bo');
+        else xong(false);
+      }, function () { xong(false); });
+    } catch (_) { xong(false); }
+  }
+  W.fetch = function (u, o) {
+    var nop = laNop(u, o);
+    var p = goc.apply(this, arguments);
+    if (!nop) return p;
+    var b = o.body;
+    return p.then(function (r) {
+      try {
+        if (r && r.ok) boTrung(b);
+        else if (r && loiTam(r.status) && nenGiu(b) && giu(u, o))
+          bao('📶 Máy chủ đang trục trặc — bài của em đã được GIỮ TRÊN MÁY và sẽ tự gửi lại. Đừng xoá dữ liệu trình duyệt nhé.');
+      } catch (_) {}
+      return r;
+    }, function (e) {
+      try {
+        if (nenGiu(b) && giu(u, o))
+          bao('📶 Mạng đang trục trặc — bài của em đã được GIỮ TRÊN MÁY và sẽ tự gửi lại khi có mạng.');
+      } catch (_) {}
+      throw e;
+    });
+  };
+  W.fetch.__daBocHangCho = 1;
+  W.__hangChoNopXem = function () { return doc(); };
+  W.__hangChoNopGui = guiLai;
+  try {
+    setTimeout(guiLai, 4000);
+    setInterval(function () { if (doc().length) guiLai(); }, 60000);
+    W.addEventListener('online', function () { setTimeout(guiLai, 1500); });
+    W.document.addEventListener('visibilitychange', function () { if (!W.document.hidden) setTimeout(guiLai, 1000); });
+  } catch (_) {}
+})();
+</script>
 
 <link rel="canonical" href="https://xuancongspk4d-cmd.github.io/hoc-a2-midterm"><!-- ==VA-CANON-09-11== -->
 <!-- VA-CHITULAN-13-09 · chỉ chỗ đáp án -->
@@ -2096,264 +2241,6 @@ document.addEventListener('DOMContentLoaded', async function() {
   }, false);
 })();
 </script>
-
-<!-- ══ VA-VISAOWEB-03-09 · "VÌ SAO?" · A2LSMID · 24 câu ═══════════
-     Nướng từ loi-giai-*.json + the-ky-nang-a2.json lúc dựng (va_visao_web_a2.py).
-     Chèn ở VÙNG NGOÀI gói (ký tự thật). Chỉ mở ở chế độ luyện tập tại nhà (?nha=1),
-     sau khi em làm hết câu của slide và đã bấm 📤 Nộp bài. -->
-<script>
-(function () {
-  if (window.__viSaoWeb) return; window.__viSaoWeb = 1;
-  var VI = {"gl13": {"cau": "___ does your favorite story take place?", "dung": "When", "nhieu": "What", "buoc": ["\"take place\" = diễn ra → hỏi diễn ra LÚC NÀO (hoặc ở đâu).", "Trong ba phương án chỉ When hỏi thời gian.", "→ When does… take place?"], "vi_sao_sai": "<b>What<\/b> + \"does your story take place\" không thành câu — what cần một sự vật để hỏi, còn \"take place\" cần thời gian/nơi chốn. <b>Why<\/b> hỏi lý do, không hợp.", "the": {"en": "Correct word form", "vi": "chọn dạng đúng của từ"}}, "gl14": {"cau": "I ___ about cashless societies online when the lights went out.", "dung": "was reading", "nhieu": "were reading", "buoc": ["Có <b>when the lights went out<\/b> — việc cắt ngang ở quá khứ đơn.", "Việc đang làm dở (đọc) là NỀN → quá khứ tiếp diễn.", "→ was reading."], "vi_sao_sai": "<b>were reading<\/b> sai với chủ ngữ I (I was). <b>readed<\/b> không tồn tại — read bất quy tắc (read–read–read).", "the": {"en": "Correct word form", "vi": "chọn dạng đúng của từ"}}, "gl15": {"cau": "My grandfather always ___ me stories when I was young.", "dung": "told", "nhieu": "tells", "buoc": ["Dấu hiệu: <b>when I was young<\/b> → quá khứ.", "Thói quen trong quá khứ → quá khứ đơn (always + V2).", "tell bất quy tắc → told."], "vi_sao_sai": "<b>tells<\/b> là hiện tại — không khớp \"when I was young\". <b>telled<\/b> áp -ed vào từ bất quy tắc.", "the": {"en": "Correct word form", "vi": "chọn dạng đúng của từ"}}, "gl16": {"cau": "We ___ to the mall yesterday, but we didn’t buy anything.", "dung": "went", "nhieu": "was going", "buoc": ["<b>yesterday<\/b> → quá khứ.", "Việc đã xong (đi tới mall), nối tiếp \"didn’t buy\" → quá khứ đơn.", "go → went."], "vi_sao_sai": "<b>was going<\/b> sai với chủ ngữ We (we were). <b>goed<\/b> không tồn tại — go → went.", "the": {"en": "Correct word form", "vi": "chọn dạng đúng của từ"}}, "gl17": {"cau": "___ did you go? I was there in the afternoon.", "dung": "When", "nhieu": "Where", "buoc": ["Nhìn câu trả lời: \"in the afternoon\" = THỜI GIAN.", "Hỏi thời gian → When.", "→ When did you go?"], "vi_sao_sai": "<b>Where<\/b> hỏi nơi chốn — nhưng người trả lời nói \"there\" (đã biết chỗ) và nêu buổi chiều. Đọc câu trả lời trước khi chọn từ hỏi.", "the": {"en": "Correct word form", "vi": "chọn dạng đúng của từ"}}, "gl18": {"cau": "We ___ there around 6:00 p.m. yesterday.", "dung": "got", "nhieu": "get", "buoc": ["Có «yesterday» — chuyện đã qua.", "Quá khứ đơn của get → got.", "→ got there."], "vi_sao_sai": "<b>get<\/b> là hiện tại, lệch với «yesterday». <b>getted<\/b> áp -ed vào từ bất quy tắc.", "the": {"en": "Correct word form", "vi": "chọn dạng đúng của từ"}}, "gl19": {"cau": "___ the problems she has with her spending, she only uses cash.", "dung": "Because of", "nhieu": "Because", "buoc": ["Sau chỗ trống: \"the problems (she has…)\" — cụm DANH TỪ, động từ \"has\" thuộc mệnh đề phụ tả problems.", "Danh từ → Because of.", "→ Because of the problems…"], "vi_sao_sai": "<b>Because<\/b> + \"the problems she has with her spending\" — không có động từ chính cho \"the problems\" (has thuộc \"she has\") → mệnh đề cụt. <b>That’s why<\/b> không mở lý do.", "the": {"en": "Correct word form", "vi": "chọn dạng đúng của từ"}}, "gl20": {"cau": "___ many people still love to read stories on paper, books will still be around in 20 years.", "dung": "Since", "nhieu": "So", "buoc": ["Vế đầu (nhiều người thích đọc giấy) là LÝ DO; vế sau (sách còn tồn tại) là kết quả.", "Mở vế lý do ở đầu câu → Since / Because.", "→ Since many people…"], "vi_sao_sai": "<b>So<\/b> không mở vế lý do đầu câu. <b>The reason why is<\/b> phải là \"…is THAT\" và không nối hai vế kiểu này.", "the": {"en": "Correct word form", "vi": "chọn dạng đúng của từ"}}, "gl21": {"cau": "Video games can be violent. ___ she doesn’t want her children to play them.", "dung": "That’s why", "nhieu": "Because of", "buoc": ["Câu 1 = lý do (game bạo lực). Câu 2 = kết quả (không cho con chơi).", "Mở KẾT QUẢ ở đầu câu mới → That’s why.", "→ That’s why she doesn’t want…"], "vi_sao_sai": "<b>Because of<\/b> + \"she doesn’t want\" — because of không nhận mệnh đề, và câu 2 là kết quả chứ không phải lý do. <b>The reason why is<\/b> thiếu that.", "the": {"en": "Correct word form", "vi": "chọn dạng đúng của từ"}}, "gl22": {"cau": "Stories from my culture are important to me, ___ I will always share these stories with my children.", "dung": "so", "nhieu": "because", "buoc": ["Vế 1: truyện quan trọng với tôi. Vế 2: tôi sẽ kể cho con.", "Vế 2 là KẾT QUẢ (có will) của vế 1.", "Kết quả, sau phẩy → so."], "vi_sao_sai": "<b>because<\/b> / <b>since<\/b> làm vế 2 thành lý do: \"truyện quan trọng VÌ tôi sẽ kể\" — ngược chiều. Kể cho con là hệ quả của việc coi trọng.", "the": {"en": "Correct word form", "vi": "chọn dạng đúng của từ"}}, "gl23": {"cau": "More stores are accepting mobile apps. ___ most people carry their mobile device, but don’t always carry cash.", "dung": "The reason why is that", "nhieu": "That’s why", "buoc": ["Câu 1 (nhiều cửa hàng nhận app) là KẾT QUẢ; câu 2 (hầu hết mọi người mang điện thoại, không phải lúc nào cũng mang tiền mặt) là LÝ DO.", "Mở đầu câu nói LÝ DO → The reason why is that.", "→ The reason why is that most people carry their mobile device…"], "vi_sao_sai": "<b>That’s why<\/b> mở KẾT QUẢ — ở đây câu 2 là lý do, dùng That’s why là đảo ngược nhân–quả. <b>Since<\/b> mở lý do nhưng phải có vế kết quả ngay trong cùng câu.", "the": {"en": "Correct word form", "vi": "chọn dạng đúng của từ"}}, "gl24": {"cau": "You can learn a lot about a culture from its stories. ___ it’s important to share them.", "dung": "That’s why", "nhieu": "The reason why is", "buoc": ["Câu 1 = lý do (học được nhiều từ truyện). Câu 2 = kết quả (nên chia sẻ).", "Đầu câu mới, mở kết quả → That’s why.", "→ That’s why it’s important…"], "vi_sao_sai": "<b>The reason why is<\/b> mở LÝ DO (và thiếu that) — nhưng câu 2 là kết quả. <b>Because of<\/b> không đứng trước mệnh đề \"it’s important\".", "the": {"en": "Correct word form", "vi": "chọn dạng đúng của từ"}}, "ml1": {"cau": "What is the main idea of the student presentation?", "dung": "D · Coffee shops are good businesses to go cashless.", "nhieu": "A · Generation Z does not like to use cash.", "buoc": ["Bài thuyết trình nêu ý chính ngay câu đầu.", "Nghe lại: «Today, I am going to tell you why coffee shops should go cashless and accept, or take, payments through mobile apps.»", "Cụm \"I am going to tell you why…\" chính là ý chính."], "vi_sao_sai": "Nhiều em chọn <b>A · Generation Z does not like to use cash<\/b> vì người trẻ có được nhắc tới. Nhưng đó là một LÝ DO trong bài, không phải điều bài muốn chứng minh — ý chính là lời đề nghị dành cho các quán cà phê.", "the": {"en": "Listen for details", "vi": "nghe lấy chi tiết"}}, "ml10": {"cau": "How do you know the mother doesn’t agree with her daughter?", "dung": "B · The mother says she doesn’t like online stories.", "nhieu": "A · The mother asks what a digital narrative is.", "buoc": ["Câu hỏi tìm BẰNG CHỨNG của sự không đồng tình.", "Nghe lại: «Daughter: A digital narrative is an online story, or video game.» rồi nghe phản ứng của người mẹ.", "Bà nói thẳng là không thích truyện trên mạng."], "vi_sao_sai": "Nhiều em chọn <b>A · asks what a digital narrative is<\/b> vì hỏi lại nghe như nghi ngờ. Nhưng hỏi cho rõ là chuyện bình thường, chưa phải phản đối — bằng chứng phải là một câu nói rõ thái độ.", "the": {"en": "Listen for details", "vi": "nghe lấy chi tiết"}}, "ml11": {"cau": "What problem does the girl in the digital story have?", "dung": "D · She isn’t sure which jeans to buy.", "nhieu": "B · She doesn’t know how to buy jeans.", "buoc": ["Câu hỏi tìm VẤN ĐỀ trong truyện được kể lại.", "Nghe lại: «Next, there’s a problem: She isn’t sure which pair of jeans to buy.»", "Chữ quyết định: <b>which<\/b> — chọn cái nào, chứ không phải không biết cách mua."], "vi_sao_sai": "Nhiều em chọn <b>B · doesn’t know how to buy jeans<\/b> vì hai câu nghe gần giống. Nhưng \"which pair\" là chọn giữa nhiều lựa chọn, còn \"how to buy\" là không biết cách — một chữ đổi là đổi cả tình huống.", "the": {"en": "Listen for details", "vi": "nghe lấy chi tiết"}}, "ml12": {"cau": "In the end, why doesn’t the mother agree with her daughter?", "dung": "A · She doesn’t think the girl in the online story needs a pair of jeans.", "nhieu": "B · She doesn’t think choosing which pair of jeans to buy is a real problem.", "buoc": ["Câu hỏi hỏi lý do CUỐI CÙNG người mẹ đưa ra.", "Nghe lại: «Mother: I don’t think choosing a pair of jeans to buy is really a problem.»", "Nghe tiếp phần bà nói thêm: cô bé ấy đâu có cần thêm một chiếc quần jeans nào."], "vi_sao_sai": "Nhiều em chọn <b>B<\/b> vì nó gần như nguyên văn câu thoại. Nhưng đó là lý do bà nêu TRƯỚC; câu hỏi có chữ \"in the end\" nên phải lấy lý do sau cùng. Đọc kỹ từ chỉ thời điểm trong đề.", "the": {"en": "Listen for details", "vi": "nghe lấy chi tiết"}}, "ml2": {"cau": "What is the FIRST reason coffee shops should go cashless?", "dung": "B · Coffee shops are popular businesses that people visit daily.", "nhieu": "D · Customers won’t have to think about carrying cash or a credit card.", "buoc": ["Câu hỏi có chữ <b>first<\/b> — bám vào từ đánh dấu thứ tự trong băng.", "Nghe lại: «So, if coffee shops go cashless, customers won’t have to think about carrying cash or a credit card.»", "Câu ấy là HỆ QUẢ; lý do thứ nhất nằm ở phần trước nó — quán cà phê là nơi người ta ghé mỗi ngày."], "vi_sao_sai": "Nhiều em chọn <b>D<\/b> vì đó là câu nghe rõ nhất trong đoạn. Nhưng nó là kết quả của lý do, không phải lý do — khi câu hỏi đánh số lý do, hãy nghe các cụm \"First\", \"Second\", \"Most important\".", "the": {"en": "Listen for details", "vi": "nghe lấy chi tiết"}}, "ml3": {"cau": "What is the SECOND reason coffee shops should go cashless?", "dung": "C · People are often in a hurry and need to get fast service.", "nhieu": "B · People like to use only their mobile devices to pay for things.", "buoc": ["Vẫn bám vào từ đánh dấu thứ tự.", "Nghe lại đoạn sau \"Second,\" — lý do là khách thường vội, cần phục vụ nhanh.", "Nghe lại: «So, if coffee shops go cashless, customers won’t have to think about carrying cash or a credit card.»"], "vi_sao_sai": "Nhiều em chọn <b>B<\/b> vì có chữ \"mobile devices\". Nhưng chữ <b>only<\/b> làm câu quá tuyệt đối, và bài không nói thế — lý do thứ hai là chuyện TỐC ĐỘ.", "the": {"en": "Listen for details", "vi": "nghe lấy chi tiết"}}, "ml4": {"cau": "What prediction does the student make?", "dung": "A · If coffee shops go cashless, the line will move faster and customers will be happier.", "nhieu": "B · If coffee shops go cashless, they will have more customers.", "buoc": ["Câu hỏi tìm DỰ ĐOÁN — chờ mẫu câu \"If …, … will …\".", "Nghe lại: «If coffee shops only accept mobile apps, the line will move faster.»", "Nghe tiếp vế sau: khách sẽ hài lòng hơn."], "vi_sao_sai": "Nhiều em chọn <b>B · they will have more customers<\/b> vì đông khách là kết quả ai cũng mong. Nhưng bài dự đoán về HÀNG CHỜ và sự hài lòng — thêm một hệ quả bài không nói là chỗ mất điểm.", "the": {"en": "Listen for details", "vi": "nghe lấy chi tiết"}}, "ml5": {"cau": "What is an example of a correct restatement for attract?", "dung": "B · that is, to get", "nhieu": "A · with other words, to get", "buoc": ["Restatement dùng những cụm cố định: <i>that is<\/i> · <i>in other words<\/i> · <i>meaning<\/i>.", "Nghe lại: «…to attract—that is, to get—more young people to spend money there.»", "Băng dùng đúng cụm \"that is\"."], "vi_sao_sai": "Nhiều em chọn <b>A · with other words<\/b> vì nghe rất giống \"in other words\". Nhưng tiếng Anh nói <b>in<\/b> other words, không nói \"with other words\" — nhiễu đổi đúng một giới từ.", "the": {"en": "Listen for details", "vi": "nghe lấy chi tiết"}}, "ml6": {"cau": "What is the MOST IMPORTANT reason coffee shops should go cashless?", "dung": "A · to attract more young people to spend money", "nhieu": "C · to make it more convenient for customers", "buoc": ["Chữ khoá <b>most important<\/b> — tai bám vào cụm đánh dấu thứ bậc.", "Nghe lại: «So, most important, coffee shops should go cashless to attract—that is, to get—more young people to spend money there.»", "Cụm ngay sau \"most important\" là đáp án."], "vi_sao_sai": "Nhiều em chọn <b>C · more convenient for customers<\/b> vì tiện lợi là lý do được nói nhiều nhất. Nhưng nói nhiều không bằng được ĐÁNH DẤU là quan trọng nhất — người nói đã tự xếp hạng giúp em.", "the": {"en": "Listen for details", "vi": "nghe lấy chi tiết"}}, "ml7": {"cau": "What is the main topic of the conversation?", "dung": "C · digital narratives", "nhieu": "B · social media", "buoc": ["Nghe câu mở của người con.", "Nghe lại: «I’m reading this great article online about digital narratives.»", "Chủ đề được nói thẳng ở câu đầu."], "vi_sao_sai": "Nhiều em chọn <b>B · social media<\/b> vì mạng xã hội hay đi cùng chuyện kể trên mạng. Nhưng cả đoạn không bàn về mạng xã hội — chủ đề là truyện kể số, và câu đầu đã nói rõ.", "the": {"en": "Listen for details", "vi": "nghe lấy chi tiết"}}, "ml8": {"cau": "What words does the daughter use to describe pictures you can find online?", "dung": "D · amazing and beautiful", "nhieu": "A · amazing and interesting", "buoc": ["Câu hỏi đòi đúng CẶP tính từ.", "Nghe lại: «You can find amazing, beautiful pictures online.»", "Hai chữ là <b>amazing<\/b> và <b>beautiful<\/b>."], "vi_sao_sai": "Nhiều em chọn <b>A · amazing and interesting<\/b> vì chữ đầu khớp nên bấm luôn. Nhiễu kiểu đúng-một-nửa: phải nghe hết cả cặp rồi mới chọn.", "the": {"en": "Listen for details", "vi": "nghe lấy chi tiết"}}, "ml9": {"cau": "According to the daughter, what is the most important reason this digital story is a story?", "dung": "D · The girl in the story solves her problem.", "nhieu": "B · There is a problem.", "buoc": ["Chữ khoá <b>most important<\/b> — chờ cụm đánh dấu.", "Nghe lại: «And most important, she finds a solution and solves her problem!»", "Cụm ngay sau \"most important\" là đáp án."], "vi_sao_sai": "Nhiều em chọn <b>B · There is a problem<\/b> vì \"problem\" cũng được nêu như một yếu tố của truyện. Nhưng người con xếp việc GIẢI QUYẾT vấn đề lên trên — có vấn đề mà không có lối thoát thì chưa thành truyện.", "the": {"en": "Listen for details", "vi": "nghe lấy chi tiết"}}};
-
-  function oCua(ma) { return document.querySelectorAll('.qopt[data-q="' + ma + '"]'); }
-  function daChon(ma) {
-    var os = oCua(ma);
-    for (var i = 0; i < os.length; i++) if (os[i].classList.contains('sel')) return os[i];
-    return null;
-  }
-  /* ══ VA-LGREV-06-09 · CHẤM QUA MỘT CỬA __chamNhom ═══════════════════════
-     Bản đầu tự chấm bằng `chon[0].hasAttribute('data-ok')` — đúng với câu
-     một-đáp-án, SAI với câu "tap all that apply". Họ ÔN TẬP có 7 câu như thế
-     (các slide `Skill check` ở RW L3): em bấm 1 ô đúng trong 4 ô đúng thì
-     lối cũ khen "✓ Em làm đúng câu này", trong khi bộ chấm của deck tính là
-     SAI. Hai con số cãi nhau ngay trên một màn hình.
-     Cửa chung __chamNhom (VA-CHONNHIEU-25-08) đã có sẵn luật đúng: tập ô
-     chọn phải TRÙNG KHÍT tập ô data-ok. Gọi nó; lối cũ chỉ còn là đường lùi
-     cho trang nào chưa có cửa ấy. */
-  function dung(ma) {
-    var os = oCua(ma);
-    if (!os.length) return null;
-    try {
-      if (typeof window.__chamNhom === 'function') {
-        var kq = window.__chamNhom(os);
-        if (kq === 'chua' || kq === 'khong') return null;
-        return kq === 'dung';
-      }
-    } catch (_) {}
-    var o = daChon(ma);
-    return o ? o.hasAttribute('data-ok') : null;   /* null = chưa chọn */
-  }
-
-  /* ══ NHÓM THEO SLIDE — đo lúc chạy, không có bảng tay ═══════════════════
-     "Làm hết bài trên một slide" (chữ thầy): mọi câu CÓ LỜI GIẢI nằm cùng
-     <section class="slide"> với câu này. Câu không có lời giải không tính —
-     nút 💡 chỉ mọc ở câu có lời giải, nên cổng cũng chỉ đếm những câu ấy. */
-  var _id = 0;
-  function secCua(ma) {
-    var o = oCua(ma)[0]; if (!o || !o.closest) return null;
-    var sec = o.closest('section.slide'); if (!sec) return null;
-    if (!sec.__viSaoId) sec.__viSaoId = ++_id;
-    return sec;
-  }
-  function cungSlide(ma) {
-    var sec = secCua(ma); if (!sec) return [ma];
-    return Object.keys(VI).filter(function (m) { return secCua(m) === sec; });
-  }
-  function xongSlide(ma) {
-    var ds = cungSlide(ma);
-    if (!ds.length) return false;
-    for (var i = 0; i < ds.length; i++) if (!daChon(ds[i])) return false;
-    return true;
-  }
-
-  /* ══ CỔNG (thầy chốt 03/09): ở nhà · làm hết slide · đã bấm nộp ═════════ */
-  function maBai() {
-    return (document.body && document.body.getAttribute('data-lesson')) || '';
-  }
-  function oNha() {
-    try { if (window.__oNha) return true; } catch (_) {}
-    try { if (/[?&]nha=1/.test(location.search || '')) return true; } catch (_) {}
-    return false;
-  }
-  function daBamNop() {
-    try { return !!localStorage.getItem('hs:danop:' + maBai()); } catch (_) { return false; }
-  }
-  function moDuoc(ma) {
-    if (!oNha()) return false;
-    try { if (document.body.classList.contains('ans')) return true; } catch (_) {}
-    try {
-      if (typeof window.__dangLuyenLai === 'function' && window.__dangLuyenLai()) return true;
-    } catch (_) {}
-    return daBamNop() && xongSlide(ma);
-  }
-
-  var hop = null;
-  function dong() { if (hop) { hop.remove(); hop = null; } }
-  function moHop(noi) {
-    dong();
-    hop = document.createElement('div');
-    hop.setAttribute('data-visao-hop', '1');
-    hop.style.cssText = 'position:fixed;inset:8% 6%;z-index:2147483600;overflow:auto;'
-      + 'background:rgba(14,26,42,.985);border:3px solid #3ee8d3;border-radius:22px;'
-      + 'padding:22px 26px;color:#eaf6ff;font:17px/1.6 Calibri,Arial,sans-serif;'
-      + 'box-shadow:0 24px 70px rgba(0,0,0,.6)';
-    hop.innerHTML = noi
-      + '<button data-visao-dong="1" style="display:block;width:100%;margin-top:18px;'
-      + 'padding:11px 16px;border-radius:999px;border:2px solid rgba(255,255,255,.35);'
-      + 'background:transparent;color:#eaf6ff;font:900 17px Calibri,Arial,sans-serif;'
-      + 'cursor:pointer">✕ Đóng</button>';
-    hop.addEventListener('click', function (ev) {
-      ev.stopPropagation();
-      if (ev.target.closest('[data-visao-dong]')) dong();
-    });
-    document.body.appendChild(hop);
-  }
-
-  /* thẻ song ngữ: EN chữ lớn, vi chữ nhỏ (thầy chốt 03/09) */
-  function chuThe(t) {
-    return '<span style="display:inline-block;margin:2px 6px 2px 0;padding:4px 12px;'
-      + 'border-radius:999px;background:rgba(62,232,211,.16);border:1px solid #3ee8d3;'
-      + 'color:#3ee8d3;line-height:1.25"><b style="font-size:15px">' + t.en + '</b>'
-      + '<span style="display:block;font-size:12px;opacity:.85">' + t.vi + '</span></span>';
-  }
-  function tenThe(t) { return t.en + ' · ' + t.vi; }
-
-  function nhac(ma, viec) {
-    var thieu = !xongSlide(ma);
-    moHop('<div style="text-align:center;font-size:44px">' + (thieu ? '✍' : '📤') + '</div>'
-      + '<div style="text-align:center;font-size:22px;font-weight:800;margin-top:6px">'
-      + (thieu ? 'Em làm hết các câu trong phần này đã nhé'
-               : 'Em bấm 📤 Nộp bài rồi ' + viec + ' nhé') + '</div>'
-      + '<div style="text-align:center;color:#9fc4bd;margin-top:8px">'
-      + (thieu ? 'Làm xong cả phần rồi bấm 📤 Nộp bài — lúc đó thầy mở lời giải cho em.'
-               : 'Nộp xong là xem được ngay.') + '</div>');
-  }
-
-  function moCau(ma) {
-    var v = VI[ma]; if (!v) return;
-    if (!moDuoc(ma)) { nhac(ma, 'xem'); return; }
-    var kq = dung(ma);
-    if (kq === null) {
-      moHop('<div style="text-align:center;font-size:44px">⭕</div>'
-        + '<div style="text-align:center;font-size:22px;font-weight:800;margin-top:6px">'
-        + 'Câu này em bỏ trống</div>'
-        + '<div style="text-align:center;color:#9fc4bd;margin-top:8px">'
-        + 'Em thử chọn một đáp án rồi xem lời giải nhé.</div>');
-      return;
-    }
-    moHop(
-      '<div style="font-size:15px;letter-spacing:.12em;text-transform:uppercase;'
-      + 'color:' + (kq ? '#4fdd80' : '#f8c95c') + ';font-weight:800">'
-      + (kq ? '✓ Em làm đúng câu này' : '✗ Câu này em chọn chưa đúng') + '</div>'
-      + '<div style="font-size:21px;font-weight:800;margin:10px 0 4px">' + v.cau + '</div>'
-      + '<div style="margin-bottom:12px">Đáp án: <b style="color:#4fdd80">' + v.dung + '</b></div>'
-      + '<div style="margin-bottom:14px">' + chuThe(v.the) + '</div>'
-      + '<div style="font-weight:800;color:#3ee8d3;margin-bottom:6px">Nghĩ theo ba bước</div>'
-      + v.buoc.map(function (b, i) {
-          return '<div style="margin:6px 0 6px 4px"><b>' + (i + 1) + '.</b> ' + b + '</div>';
-        }).join('')
-      + '<div style="margin-top:16px;padding:12px 14px;border-radius:14px;'
-      + 'background:rgba(248,201,92,.10);border:1px solid rgba(248,201,92,.5)">'
-      + '<div style="font-weight:800;color:#f8c95c;margin-bottom:5px">'
-      /* VA-LGREV-06-09: câu chọn-nhiều mà MỌI ý đều đúng thì không có lựa
-         chọn sai nào để nêu tên — `nhieu` rỗng. Tiêu đề cũ ("Vì sao nhiều em
-         chọn “”?") sẽ thành câu hỏi cụt. Đổi tiêu đề cho đúng cái bẫy thật
-         của loại câu ấy: em bấm thiếu ô. */
-      + (v.nhieu ? 'Vì sao nhiều em chọn “' + v.nhieu + '”?' : 'Em thường hụt ở đâu?')
-      + '</div>' + v.vi_sao_sai + '</div>');
-  }
-
-  /* ── Phiếu "Em hụt ở đâu?" của MỘT slide, gom theo THẺ ──────────────── */
-  function moPhieuThe(ma0) {
-    var theo = {}, chuaLam = 0, mo = 0;
-    var dsMa = cungSlide(ma0);
-    dsMa.forEach(function (ma) {
-      if (!moDuoc(ma)) return;
-      mo++;
-      var kq = dung(ma);
-      if (kq === null) { chuaLam++; return; }
-      var t = tenThe(VI[ma].the);
-      if (!theo[t]) theo[t] = { dung: 0, sai: 0 };
-      theo[t][kq ? 'dung' : 'sai']++;
-    });
-    if (!mo) { nhac(ma0, 'xem phiếu'); return; }
-    var ten = Object.keys(theo);
-    if (!ten.length) {
-      moHop('<div style="text-align:center;font-size:44px">⭕</div>'
-        + '<div style="text-align:center;font-size:22px;font-weight:800;margin-top:6px">'
-        + 'Phần này em bỏ trống hết</div>');
-      return;
-    }
-    ten.sort(function (a, b) { return theo[b].sai - theo[a].sai; });
-    var than = '<div style="text-align:center;font-size:44px">📊</div>'
-      + '<div style="text-align:center;font-size:24px;font-weight:800;color:#3ee8d3;'
-      + 'margin:4px 0 14px">Em hụt ở đâu?</div>';
-    ten.forEach(function (t) {
-      var x = theo[t], tong = x.dung + x.sai;
-      var mau = x.sai === 0 ? '#4fdd80' : (x.sai >= x.dung ? '#ff7a59' : '#f8c95c');
-      var pt = Math.round(x.dung * 100 / tong);
-      than += '<div style="margin:10px 0">'
-        + '<div style="display:flex;justify-content:space-between;font-weight:700">'
-        + '<span>' + t + '</span><span style="color:' + mau + '">' + x.dung + '/' + tong + '</span></div>'
-        + '<div style="height:9px;border-radius:99px;background:rgba(255,255,255,.12);'
-        + 'margin-top:5px;overflow:hidden"><div style="height:100%;width:' + pt + '%;'
-        + 'background:' + mau + '"></div></div></div>';
-    });
-    var yeu = ten.filter(function (t) { return theo[t].sai > 0; });
-    than += '<div style="margin-top:16px;padding:12px 14px;border-radius:14px;'
-      + 'background:rgba(62,232,211,.10);border:1px solid rgba(62,232,211,.45)">'
-      + (yeu.length
-          ? 'Chỗ cần luyện thêm: <b>' + yeu[0] + '</b>. Bấm 💡 ở từng câu sai để xem vì sao nhé.'
-          : 'Các câu đều đúng — em nắm chắc phần này rồi.')
-      + '</div>';
-    if (chuaLam) {
-      than += '<div style="margin-top:10px;color:#9fc4bd;text-align:center">'
-        + 'Còn <b>' + chuaLam + '</b> câu em chưa chọn.</div>';
-    }
-    moHop(than);
-  }
-
-  /* ── Mọc nút, và tự mọc lại (deck ráp lại cây DOM lúc nạp) ────────────── */
-  function dungNut() {
-    if (!oNha()) return;                       /* trên lớp: không mọc gì */
-    var secs = {};
-    Object.keys(VI).forEach(function (ma) {
-      var o = document.querySelector('.qopt[data-q="' + ma + '"]');
-      if (!o) return;
-      var sec = secCua(ma);
-      if (sec && !secs[sec.__viSaoId]) secs[sec.__viSaoId] = { sec: sec, ma: ma };
-      var hang = o.closest('.crow') || o.parentNode; if (!hang) return;
-      if (hang.querySelector('[data-visao="' + ma + '"]')) return;
-      var b = document.createElement('button');
-      b.type = 'button';
-      b.setAttribute('data-visao', ma);
-      b.textContent = '💡';
-      b.title = 'Vì sao đáp án này đúng? (mở sau khi em nộp bài)';
-      b.style.cssText = 'margin-left:9px;border-radius:999px;width:34px;height:34px;'
-        + 'border:2px solid rgba(62,232,211,.55);background:rgba(62,232,211,.12);'
-        + 'color:#3ee8d3;font-size:16px;cursor:pointer;vertical-align:middle';
-      hang.appendChild(b);
-    });
-    Object.keys(secs).forEach(function (id) {
-      var sec = secs[id].sec;
-      if (sec.querySelector('[data-visao-phieu]')) return;
-      var p = document.createElement('button');
-      p.type = 'button';
-      p.setAttribute('data-visao-phieu', secs[id].ma);
-      p.textContent = '📊 Em hụt ở đâu?';
-      p.style.cssText = 'margin-top:12px;padding:9px 18px;border-radius:999px;'
-        + 'border:2px solid #3ee8d3;background:rgba(62,232,211,.14);color:#3ee8d3;'
-        + 'font:800 17px Calibri,Arial,sans-serif;cursor:pointer';
-      sec.appendChild(p);
-    });
-  }
-
-  document.addEventListener('click', function (ev) {
-    if (!ev.target || !ev.target.closest) return;
-    var b = ev.target.closest('[data-visao]');
-    if (b) { ev.stopPropagation(); moCau(b.getAttribute('data-visao')); return; }
-    var q = ev.target.closest('[data-visao-phieu]');
-    if (q) { ev.stopPropagation(); moPhieuThe(q.getAttribute('data-visao-phieu')); }
-  }, true);
-
-  dungNut();
-  setInterval(dungNut, 700);
-  window.__viSaoThu = { moCau: moCau, moPhieuThe: moPhieuThe, dung: dung, moDuoc: moDuoc,
-                        oNha: oNha, daBamNop: daBamNop, xongSlide: xongSlide,
-                        cungSlide: cungSlide, dungNut: dungNut, VI: VI };
-})();
-</script>
 <script>
 /* VA-THUNOI2-15-09 · khối thu bài nói.
    Nguồn: _Chung/ma nguon (deck Tong Quat)/thunoi_a2.js
@@ -4129,6 +4016,264 @@ var HAN_NOP = (function () {
 })();
 </script>
 <script src="/khoi-chung-tq.js" defer></script><!-- VA-KHOICHUNG-23-11 -->
+
+<!-- ══ VA-VISAOWEB-03-09 · "VÌ SAO?" · A2LSMID · 24 câu ═══════════
+     Nướng từ loi-giai-*.json + the-ky-nang-a2.json lúc dựng (va_visao_web_a2.py).
+     Chèn ở VÙNG NGOÀI gói (ký tự thật). Chỉ mở ở chế độ luyện tập tại nhà (?nha=1),
+     sau khi em làm hết câu của slide và đã bấm 📤 Nộp bài. -->
+<script>
+(function () {
+  if (window.__viSaoWeb) return; window.__viSaoWeb = 1;
+  var VI = {"gl13": {"cau": "___ does your favorite story take place?", "dung": "When", "nhieu": "What", "buoc": ["\"take place\" = diễn ra → hỏi diễn ra LÚC NÀO (hoặc ở đâu).", "Trong ba phương án chỉ When hỏi thời gian.", "→ When does… take place?"], "vi_sao_sai": "<b>What<\/b> + \"does your story take place\" không thành câu — what cần một sự vật để hỏi, còn \"take place\" cần thời gian/nơi chốn. <b>Why<\/b> hỏi lý do, không hợp.", "the": {"en": "Correct word form", "vi": "chọn dạng đúng của từ"}}, "gl14": {"cau": "I ___ about cashless societies online when the lights went out.", "dung": "was reading", "nhieu": "were reading", "buoc": ["Có <b>when the lights went out<\/b> — việc cắt ngang ở quá khứ đơn.", "Việc đang làm dở (đọc) là NỀN → quá khứ tiếp diễn.", "→ was reading."], "vi_sao_sai": "<b>were reading<\/b> sai với chủ ngữ I (I was). <b>readed<\/b> không tồn tại — read bất quy tắc (read–read–read).", "the": {"en": "Correct word form", "vi": "chọn dạng đúng của từ"}}, "gl15": {"cau": "My grandfather always ___ me stories when I was young.", "dung": "told", "nhieu": "tells", "buoc": ["Dấu hiệu: <b>when I was young<\/b> → quá khứ.", "Thói quen trong quá khứ → quá khứ đơn (always + V2).", "tell bất quy tắc → told."], "vi_sao_sai": "<b>tells<\/b> là hiện tại — không khớp \"when I was young\". <b>telled<\/b> áp -ed vào từ bất quy tắc.", "the": {"en": "Correct word form", "vi": "chọn dạng đúng của từ"}}, "gl16": {"cau": "We ___ to the mall yesterday, but we didn’t buy anything.", "dung": "went", "nhieu": "was going", "buoc": ["<b>yesterday<\/b> → quá khứ.", "Việc đã xong (đi tới mall), nối tiếp \"didn’t buy\" → quá khứ đơn.", "go → went."], "vi_sao_sai": "<b>was going<\/b> sai với chủ ngữ We (we were). <b>goed<\/b> không tồn tại — go → went.", "the": {"en": "Correct word form", "vi": "chọn dạng đúng của từ"}}, "gl17": {"cau": "___ did you go? I was there in the afternoon.", "dung": "When", "nhieu": "Where", "buoc": ["Nhìn câu trả lời: \"in the afternoon\" = THỜI GIAN.", "Hỏi thời gian → When.", "→ When did you go?"], "vi_sao_sai": "<b>Where<\/b> hỏi nơi chốn — nhưng người trả lời nói \"there\" (đã biết chỗ) và nêu buổi chiều. Đọc câu trả lời trước khi chọn từ hỏi.", "the": {"en": "Correct word form", "vi": "chọn dạng đúng của từ"}}, "gl18": {"cau": "We ___ there around 6:00 p.m. yesterday.", "dung": "got", "nhieu": "get", "buoc": ["Có «yesterday» — chuyện đã qua.", "Quá khứ đơn của get → got.", "→ got there."], "vi_sao_sai": "<b>get<\/b> là hiện tại, lệch với «yesterday». <b>getted<\/b> áp -ed vào từ bất quy tắc.", "the": {"en": "Correct word form", "vi": "chọn dạng đúng của từ"}}, "gl19": {"cau": "___ the problems she has with her spending, she only uses cash.", "dung": "Because of", "nhieu": "Because", "buoc": ["Sau chỗ trống: \"the problems (she has…)\" — cụm DANH TỪ, động từ \"has\" thuộc mệnh đề phụ tả problems.", "Danh từ → Because of.", "→ Because of the problems…"], "vi_sao_sai": "<b>Because<\/b> + \"the problems she has with her spending\" — không có động từ chính cho \"the problems\" (has thuộc \"she has\") → mệnh đề cụt. <b>That’s why<\/b> không mở lý do.", "the": {"en": "Correct word form", "vi": "chọn dạng đúng của từ"}}, "gl20": {"cau": "___ many people still love to read stories on paper, books will still be around in 20 years.", "dung": "Since", "nhieu": "So", "buoc": ["Vế đầu (nhiều người thích đọc giấy) là LÝ DO; vế sau (sách còn tồn tại) là kết quả.", "Mở vế lý do ở đầu câu → Since / Because.", "→ Since many people…"], "vi_sao_sai": "<b>So<\/b> không mở vế lý do đầu câu. <b>The reason why is<\/b> phải là \"…is THAT\" và không nối hai vế kiểu này.", "the": {"en": "Correct word form", "vi": "chọn dạng đúng của từ"}}, "gl21": {"cau": "Video games can be violent. ___ she doesn’t want her children to play them.", "dung": "That’s why", "nhieu": "Because of", "buoc": ["Câu 1 = lý do (game bạo lực). Câu 2 = kết quả (không cho con chơi).", "Mở KẾT QUẢ ở đầu câu mới → That’s why.", "→ That’s why she doesn’t want…"], "vi_sao_sai": "<b>Because of<\/b> + \"she doesn’t want\" — because of không nhận mệnh đề, và câu 2 là kết quả chứ không phải lý do. <b>The reason why is<\/b> thiếu that.", "the": {"en": "Correct word form", "vi": "chọn dạng đúng của từ"}}, "gl22": {"cau": "Stories from my culture are important to me, ___ I will always share these stories with my children.", "dung": "so", "nhieu": "because", "buoc": ["Vế 1: truyện quan trọng với tôi. Vế 2: tôi sẽ kể cho con.", "Vế 2 là KẾT QUẢ (có will) của vế 1.", "Kết quả, sau phẩy → so."], "vi_sao_sai": "<b>because<\/b> / <b>since<\/b> làm vế 2 thành lý do: \"truyện quan trọng VÌ tôi sẽ kể\" — ngược chiều. Kể cho con là hệ quả của việc coi trọng.", "the": {"en": "Correct word form", "vi": "chọn dạng đúng của từ"}}, "gl23": {"cau": "More stores are accepting mobile apps. ___ most people carry their mobile device, but don’t always carry cash.", "dung": "The reason why is that", "nhieu": "That’s why", "buoc": ["Câu 1 (nhiều cửa hàng nhận app) là KẾT QUẢ; câu 2 (hầu hết mọi người mang điện thoại, không phải lúc nào cũng mang tiền mặt) là LÝ DO.", "Mở đầu câu nói LÝ DO → The reason why is that.", "→ The reason why is that most people carry their mobile device…"], "vi_sao_sai": "<b>That’s why<\/b> mở KẾT QUẢ — ở đây câu 2 là lý do, dùng That’s why là đảo ngược nhân–quả. <b>Since<\/b> mở lý do nhưng phải có vế kết quả ngay trong cùng câu.", "the": {"en": "Correct word form", "vi": "chọn dạng đúng của từ"}}, "gl24": {"cau": "You can learn a lot about a culture from its stories. ___ it’s important to share them.", "dung": "That’s why", "nhieu": "The reason why is", "buoc": ["Câu 1 = lý do (học được nhiều từ truyện). Câu 2 = kết quả (nên chia sẻ).", "Đầu câu mới, mở kết quả → That’s why.", "→ That’s why it’s important…"], "vi_sao_sai": "<b>The reason why is<\/b> mở LÝ DO (và thiếu that) — nhưng câu 2 là kết quả. <b>Because of<\/b> không đứng trước mệnh đề \"it’s important\".", "the": {"en": "Correct word form", "vi": "chọn dạng đúng của từ"}}, "ml1": {"cau": "What is the main idea of the student presentation?", "dung": "D · Coffee shops are good businesses to go cashless.", "nhieu": "A · Generation Z does not like to use cash.", "buoc": ["Bài thuyết trình nêu ý chính ngay câu đầu.", "Nghe lại: «Today, I am going to tell you why coffee shops should go cashless and accept, or take, payments through mobile apps.»", "Cụm \"I am going to tell you why…\" chính là ý chính."], "vi_sao_sai": "Nhiều em chọn <b>A · Generation Z does not like to use cash<\/b> vì người trẻ có được nhắc tới. Nhưng đó là một LÝ DO trong bài, không phải điều bài muốn chứng minh — ý chính là lời đề nghị dành cho các quán cà phê.", "the": {"en": "Listen for details", "vi": "nghe lấy chi tiết"}}, "ml10": {"cau": "How do you know the mother doesn’t agree with her daughter?", "dung": "B · The mother says she doesn’t like online stories.", "nhieu": "A · The mother asks what a digital narrative is.", "buoc": ["Câu hỏi tìm BẰNG CHỨNG của sự không đồng tình.", "Nghe lại: «Daughter: A digital narrative is an online story, or video game.» rồi nghe phản ứng của người mẹ.", "Bà nói thẳng là không thích truyện trên mạng."], "vi_sao_sai": "Nhiều em chọn <b>A · asks what a digital narrative is<\/b> vì hỏi lại nghe như nghi ngờ. Nhưng hỏi cho rõ là chuyện bình thường, chưa phải phản đối — bằng chứng phải là một câu nói rõ thái độ.", "the": {"en": "Listen for details", "vi": "nghe lấy chi tiết"}}, "ml11": {"cau": "What problem does the girl in the digital story have?", "dung": "D · She isn’t sure which jeans to buy.", "nhieu": "B · She doesn’t know how to buy jeans.", "buoc": ["Câu hỏi tìm VẤN ĐỀ trong truyện được kể lại.", "Nghe lại: «Next, there’s a problem: She isn’t sure which pair of jeans to buy.»", "Chữ quyết định: <b>which<\/b> — chọn cái nào, chứ không phải không biết cách mua."], "vi_sao_sai": "Nhiều em chọn <b>B · doesn’t know how to buy jeans<\/b> vì hai câu nghe gần giống. Nhưng \"which pair\" là chọn giữa nhiều lựa chọn, còn \"how to buy\" là không biết cách — một chữ đổi là đổi cả tình huống.", "the": {"en": "Listen for details", "vi": "nghe lấy chi tiết"}}, "ml12": {"cau": "In the end, why doesn’t the mother agree with her daughter?", "dung": "A · She doesn’t think the girl in the online story needs a pair of jeans.", "nhieu": "B · She doesn’t think choosing which pair of jeans to buy is a real problem.", "buoc": ["Câu hỏi hỏi lý do CUỐI CÙNG người mẹ đưa ra.", "Nghe lại: «Mother: I don’t think choosing a pair of jeans to buy is really a problem.»", "Nghe tiếp phần bà nói thêm: cô bé ấy đâu có cần thêm một chiếc quần jeans nào."], "vi_sao_sai": "Nhiều em chọn <b>B<\/b> vì nó gần như nguyên văn câu thoại. Nhưng đó là lý do bà nêu TRƯỚC; câu hỏi có chữ \"in the end\" nên phải lấy lý do sau cùng. Đọc kỹ từ chỉ thời điểm trong đề.", "the": {"en": "Listen for details", "vi": "nghe lấy chi tiết"}}, "ml2": {"cau": "What is the FIRST reason coffee shops should go cashless?", "dung": "B · Coffee shops are popular businesses that people visit daily.", "nhieu": "D · Customers won’t have to think about carrying cash or a credit card.", "buoc": ["Câu hỏi có chữ <b>first<\/b> — bám vào từ đánh dấu thứ tự trong băng.", "Nghe lại: «So, if coffee shops go cashless, customers won’t have to think about carrying cash or a credit card.»", "Câu ấy là HỆ QUẢ; lý do thứ nhất nằm ở phần trước nó — quán cà phê là nơi người ta ghé mỗi ngày."], "vi_sao_sai": "Nhiều em chọn <b>D<\/b> vì đó là câu nghe rõ nhất trong đoạn. Nhưng nó là kết quả của lý do, không phải lý do — khi câu hỏi đánh số lý do, hãy nghe các cụm \"First\", \"Second\", \"Most important\".", "the": {"en": "Listen for details", "vi": "nghe lấy chi tiết"}}, "ml3": {"cau": "What is the SECOND reason coffee shops should go cashless?", "dung": "C · People are often in a hurry and need to get fast service.", "nhieu": "B · People like to use only their mobile devices to pay for things.", "buoc": ["Vẫn bám vào từ đánh dấu thứ tự.", "Nghe lại đoạn sau \"Second,\" — lý do là khách thường vội, cần phục vụ nhanh.", "Nghe lại: «So, if coffee shops go cashless, customers won’t have to think about carrying cash or a credit card.»"], "vi_sao_sai": "Nhiều em chọn <b>B<\/b> vì có chữ \"mobile devices\". Nhưng chữ <b>only<\/b> làm câu quá tuyệt đối, và bài không nói thế — lý do thứ hai là chuyện TỐC ĐỘ.", "the": {"en": "Listen for details", "vi": "nghe lấy chi tiết"}}, "ml4": {"cau": "What prediction does the student make?", "dung": "A · If coffee shops go cashless, the line will move faster and customers will be happier.", "nhieu": "B · If coffee shops go cashless, they will have more customers.", "buoc": ["Câu hỏi tìm DỰ ĐOÁN — chờ mẫu câu \"If …, … will …\".", "Nghe lại: «If coffee shops only accept mobile apps, the line will move faster.»", "Nghe tiếp vế sau: khách sẽ hài lòng hơn."], "vi_sao_sai": "Nhiều em chọn <b>B · they will have more customers<\/b> vì đông khách là kết quả ai cũng mong. Nhưng bài dự đoán về HÀNG CHỜ và sự hài lòng — thêm một hệ quả bài không nói là chỗ mất điểm.", "the": {"en": "Listen for details", "vi": "nghe lấy chi tiết"}}, "ml5": {"cau": "What is an example of a correct restatement for attract?", "dung": "B · that is, to get", "nhieu": "A · with other words, to get", "buoc": ["Restatement dùng những cụm cố định: <i>that is<\/i> · <i>in other words<\/i> · <i>meaning<\/i>.", "Nghe lại: «…to attract—that is, to get—more young people to spend money there.»", "Băng dùng đúng cụm \"that is\"."], "vi_sao_sai": "Nhiều em chọn <b>A · with other words<\/b> vì nghe rất giống \"in other words\". Nhưng tiếng Anh nói <b>in<\/b> other words, không nói \"with other words\" — nhiễu đổi đúng một giới từ.", "the": {"en": "Listen for details", "vi": "nghe lấy chi tiết"}}, "ml6": {"cau": "What is the MOST IMPORTANT reason coffee shops should go cashless?", "dung": "A · to attract more young people to spend money", "nhieu": "C · to make it more convenient for customers", "buoc": ["Chữ khoá <b>most important<\/b> — tai bám vào cụm đánh dấu thứ bậc.", "Nghe lại: «So, most important, coffee shops should go cashless to attract—that is, to get—more young people to spend money there.»", "Cụm ngay sau \"most important\" là đáp án."], "vi_sao_sai": "Nhiều em chọn <b>C · more convenient for customers<\/b> vì tiện lợi là lý do được nói nhiều nhất. Nhưng nói nhiều không bằng được ĐÁNH DẤU là quan trọng nhất — người nói đã tự xếp hạng giúp em.", "the": {"en": "Listen for details", "vi": "nghe lấy chi tiết"}}, "ml7": {"cau": "What is the main topic of the conversation?", "dung": "C · digital narratives", "nhieu": "B · social media", "buoc": ["Nghe câu mở của người con.", "Nghe lại: «I’m reading this great article online about digital narratives.»", "Chủ đề được nói thẳng ở câu đầu."], "vi_sao_sai": "Nhiều em chọn <b>B · social media<\/b> vì mạng xã hội hay đi cùng chuyện kể trên mạng. Nhưng cả đoạn không bàn về mạng xã hội — chủ đề là truyện kể số, và câu đầu đã nói rõ.", "the": {"en": "Listen for details", "vi": "nghe lấy chi tiết"}}, "ml8": {"cau": "What words does the daughter use to describe pictures you can find online?", "dung": "D · amazing and beautiful", "nhieu": "A · amazing and interesting", "buoc": ["Câu hỏi đòi đúng CẶP tính từ.", "Nghe lại: «You can find amazing, beautiful pictures online.»", "Hai chữ là <b>amazing<\/b> và <b>beautiful<\/b>."], "vi_sao_sai": "Nhiều em chọn <b>A · amazing and interesting<\/b> vì chữ đầu khớp nên bấm luôn. Nhiễu kiểu đúng-một-nửa: phải nghe hết cả cặp rồi mới chọn.", "the": {"en": "Listen for details", "vi": "nghe lấy chi tiết"}}, "ml9": {"cau": "According to the daughter, what is the most important reason this digital story is a story?", "dung": "D · The girl in the story solves her problem.", "nhieu": "B · There is a problem.", "buoc": ["Chữ khoá <b>most important<\/b> — chờ cụm đánh dấu.", "Nghe lại: «And most important, she finds a solution and solves her problem!»", "Cụm ngay sau \"most important\" là đáp án."], "vi_sao_sai": "Nhiều em chọn <b>B · There is a problem<\/b> vì \"problem\" cũng được nêu như một yếu tố của truyện. Nhưng người con xếp việc GIẢI QUYẾT vấn đề lên trên — có vấn đề mà không có lối thoát thì chưa thành truyện.", "the": {"en": "Listen for details", "vi": "nghe lấy chi tiết"}}};
+
+  function oCua(ma) { return document.querySelectorAll('.qopt[data-q="' + ma + '"]'); }
+  function daChon(ma) {
+    var os = oCua(ma);
+    for (var i = 0; i < os.length; i++) if (os[i].classList.contains('sel')) return os[i];
+    return null;
+  }
+  /* ══ VA-LGREV-06-09 · CHẤM QUA MỘT CỬA __chamNhom ═══════════════════════
+     Bản đầu tự chấm bằng `chon[0].hasAttribute('data-ok')` — đúng với câu
+     một-đáp-án, SAI với câu "tap all that apply". Họ ÔN TẬP có 7 câu như thế
+     (các slide `Skill check` ở RW L3): em bấm 1 ô đúng trong 4 ô đúng thì
+     lối cũ khen "✓ Em làm đúng câu này", trong khi bộ chấm của deck tính là
+     SAI. Hai con số cãi nhau ngay trên một màn hình.
+     Cửa chung __chamNhom (VA-CHONNHIEU-25-08) đã có sẵn luật đúng: tập ô
+     chọn phải TRÙNG KHÍT tập ô data-ok. Gọi nó; lối cũ chỉ còn là đường lùi
+     cho trang nào chưa có cửa ấy. */
+  function dung(ma) {
+    var os = oCua(ma);
+    if (!os.length) return null;
+    try {
+      if (typeof window.__chamNhom === 'function') {
+        var kq = window.__chamNhom(os);
+        if (kq === 'chua' || kq === 'khong') return null;
+        return kq === 'dung';
+      }
+    } catch (_) {}
+    var o = daChon(ma);
+    return o ? o.hasAttribute('data-ok') : null;   /* null = chưa chọn */
+  }
+
+  /* ══ NHÓM THEO SLIDE — đo lúc chạy, không có bảng tay ═══════════════════
+     "Làm hết bài trên một slide" (chữ thầy): mọi câu CÓ LỜI GIẢI nằm cùng
+     <section class="slide"> với câu này. Câu không có lời giải không tính —
+     nút 💡 chỉ mọc ở câu có lời giải, nên cổng cũng chỉ đếm những câu ấy. */
+  var _id = 0;
+  function secCua(ma) {
+    var o = oCua(ma)[0]; if (!o || !o.closest) return null;
+    var sec = o.closest('section.slide'); if (!sec) return null;
+    if (!sec.__viSaoId) sec.__viSaoId = ++_id;
+    return sec;
+  }
+  function cungSlide(ma) {
+    var sec = secCua(ma); if (!sec) return [ma];
+    return Object.keys(VI).filter(function (m) { return secCua(m) === sec; });
+  }
+  function xongSlide(ma) {
+    var ds = cungSlide(ma);
+    if (!ds.length) return false;
+    for (var i = 0; i < ds.length; i++) if (!daChon(ds[i])) return false;
+    return true;
+  }
+
+  /* ══ CỔNG (thầy chốt 03/09): ở nhà · làm hết slide · đã bấm nộp ═════════ */
+  function maBai() {
+    return (document.body && document.body.getAttribute('data-lesson')) || '';
+  }
+  function oNha() {
+    try { if (window.__oNha) return true; } catch (_) {}
+    try { if (/[?&]nha=1/.test(location.search || '')) return true; } catch (_) {}
+    return false;
+  }
+  function daBamNop() {
+    try { return !!localStorage.getItem('hs:danop:' + maBai()); } catch (_) { return false; }
+  }
+  function moDuoc(ma) {
+    if (!oNha()) return false;
+    try { if (document.body.classList.contains('ans')) return true; } catch (_) {}
+    try {
+      if (typeof window.__dangLuyenLai === 'function' && window.__dangLuyenLai()) return true;
+    } catch (_) {}
+    return daBamNop() && xongSlide(ma);
+  }
+
+  var hop = null;
+  function dong() { if (hop) { hop.remove(); hop = null; } }
+  function moHop(noi) {
+    dong();
+    hop = document.createElement('div');
+    hop.setAttribute('data-visao-hop', '1');
+    hop.style.cssText = 'position:fixed;inset:8% 6%;z-index:2147483600;overflow:auto;'
+      + 'background:rgba(14,26,42,.985);border:3px solid #3ee8d3;border-radius:22px;'
+      + 'padding:22px 26px;color:#eaf6ff;font:17px/1.6 Calibri,Arial,sans-serif;'
+      + 'box-shadow:0 24px 70px rgba(0,0,0,.6)';
+    hop.innerHTML = noi
+      + '<button data-visao-dong="1" style="display:block;width:100%;margin-top:18px;'
+      + 'padding:11px 16px;border-radius:999px;border:2px solid rgba(255,255,255,.35);'
+      + 'background:transparent;color:#eaf6ff;font:900 17px Calibri,Arial,sans-serif;'
+      + 'cursor:pointer">✕ Đóng</button>';
+    hop.addEventListener('click', function (ev) {
+      ev.stopPropagation();
+      if (ev.target.closest('[data-visao-dong]')) dong();
+    });
+    document.body.appendChild(hop);
+  }
+
+  /* thẻ song ngữ: EN chữ lớn, vi chữ nhỏ (thầy chốt 03/09) */
+  function chuThe(t) {
+    return '<span style="display:inline-block;margin:2px 6px 2px 0;padding:4px 12px;'
+      + 'border-radius:999px;background:rgba(62,232,211,.16);border:1px solid #3ee8d3;'
+      + 'color:#3ee8d3;line-height:1.25"><b style="font-size:15px">' + t.en + '</b>'
+      + '<span style="display:block;font-size:12px;opacity:.85">' + t.vi + '</span></span>';
+  }
+  function tenThe(t) { return t.en + ' · ' + t.vi; }
+
+  function nhac(ma, viec) {
+    var thieu = !xongSlide(ma);
+    moHop('<div style="text-align:center;font-size:44px">' + (thieu ? '✍' : '📤') + '</div>'
+      + '<div style="text-align:center;font-size:22px;font-weight:800;margin-top:6px">'
+      + (thieu ? 'Em làm hết các câu trong phần này đã nhé'
+               : 'Em bấm 📤 Nộp bài rồi ' + viec + ' nhé') + '</div>'
+      + '<div style="text-align:center;color:#9fc4bd;margin-top:8px">'
+      + (thieu ? 'Làm xong cả phần rồi bấm 📤 Nộp bài — lúc đó thầy mở lời giải cho em.'
+               : 'Nộp xong là xem được ngay.') + '</div>');
+  }
+
+  function moCau(ma) {
+    var v = VI[ma]; if (!v) return;
+    if (!moDuoc(ma)) { nhac(ma, 'xem'); return; }
+    var kq = dung(ma);
+    if (kq === null) {
+      moHop('<div style="text-align:center;font-size:44px">⭕</div>'
+        + '<div style="text-align:center;font-size:22px;font-weight:800;margin-top:6px">'
+        + 'Câu này em bỏ trống</div>'
+        + '<div style="text-align:center;color:#9fc4bd;margin-top:8px">'
+        + 'Em thử chọn một đáp án rồi xem lời giải nhé.</div>');
+      return;
+    }
+    moHop(
+      '<div style="font-size:15px;letter-spacing:.12em;text-transform:uppercase;'
+      + 'color:' + (kq ? '#4fdd80' : '#f8c95c') + ';font-weight:800">'
+      + (kq ? '✓ Em làm đúng câu này' : '✗ Câu này em chọn chưa đúng') + '</div>'
+      + '<div style="font-size:21px;font-weight:800;margin:10px 0 4px">' + v.cau + '</div>'
+      + '<div style="margin-bottom:12px">Đáp án: <b style="color:#4fdd80">' + v.dung + '</b></div>'
+      + '<div style="margin-bottom:14px">' + chuThe(v.the) + '</div>'
+      + '<div style="font-weight:800;color:#3ee8d3;margin-bottom:6px">Nghĩ theo ba bước</div>'
+      + v.buoc.map(function (b, i) {
+          return '<div style="margin:6px 0 6px 4px"><b>' + (i + 1) + '.</b> ' + b + '</div>';
+        }).join('')
+      + '<div style="margin-top:16px;padding:12px 14px;border-radius:14px;'
+      + 'background:rgba(248,201,92,.10);border:1px solid rgba(248,201,92,.5)">'
+      + '<div style="font-weight:800;color:#f8c95c;margin-bottom:5px">'
+      /* VA-LGREV-06-09: câu chọn-nhiều mà MỌI ý đều đúng thì không có lựa
+         chọn sai nào để nêu tên — `nhieu` rỗng. Tiêu đề cũ ("Vì sao nhiều em
+         chọn “”?") sẽ thành câu hỏi cụt. Đổi tiêu đề cho đúng cái bẫy thật
+         của loại câu ấy: em bấm thiếu ô. */
+      + (v.nhieu ? 'Vì sao nhiều em chọn “' + v.nhieu + '”?' : 'Em thường hụt ở đâu?')
+      + '</div>' + v.vi_sao_sai + '</div>');
+  }
+
+  /* ── Phiếu "Em hụt ở đâu?" của MỘT slide, gom theo THẺ ──────────────── */
+  function moPhieuThe(ma0) {
+    var theo = {}, chuaLam = 0, mo = 0;
+    var dsMa = cungSlide(ma0);
+    dsMa.forEach(function (ma) {
+      if (!moDuoc(ma)) return;
+      mo++;
+      var kq = dung(ma);
+      if (kq === null) { chuaLam++; return; }
+      var t = tenThe(VI[ma].the);
+      if (!theo[t]) theo[t] = { dung: 0, sai: 0 };
+      theo[t][kq ? 'dung' : 'sai']++;
+    });
+    if (!mo) { nhac(ma0, 'xem phiếu'); return; }
+    var ten = Object.keys(theo);
+    if (!ten.length) {
+      moHop('<div style="text-align:center;font-size:44px">⭕</div>'
+        + '<div style="text-align:center;font-size:22px;font-weight:800;margin-top:6px">'
+        + 'Phần này em bỏ trống hết</div>');
+      return;
+    }
+    ten.sort(function (a, b) { return theo[b].sai - theo[a].sai; });
+    var than = '<div style="text-align:center;font-size:44px">📊</div>'
+      + '<div style="text-align:center;font-size:24px;font-weight:800;color:#3ee8d3;'
+      + 'margin:4px 0 14px">Em hụt ở đâu?</div>';
+    ten.forEach(function (t) {
+      var x = theo[t], tong = x.dung + x.sai;
+      var mau = x.sai === 0 ? '#4fdd80' : (x.sai >= x.dung ? '#ff7a59' : '#f8c95c');
+      var pt = Math.round(x.dung * 100 / tong);
+      than += '<div style="margin:10px 0">'
+        + '<div style="display:flex;justify-content:space-between;font-weight:700">'
+        + '<span>' + t + '</span><span style="color:' + mau + '">' + x.dung + '/' + tong + '</span></div>'
+        + '<div style="height:9px;border-radius:99px;background:rgba(255,255,255,.12);'
+        + 'margin-top:5px;overflow:hidden"><div style="height:100%;width:' + pt + '%;'
+        + 'background:' + mau + '"></div></div></div>';
+    });
+    var yeu = ten.filter(function (t) { return theo[t].sai > 0; });
+    than += '<div style="margin-top:16px;padding:12px 14px;border-radius:14px;'
+      + 'background:rgba(62,232,211,.10);border:1px solid rgba(62,232,211,.45)">'
+      + (yeu.length
+          ? 'Chỗ cần luyện thêm: <b>' + yeu[0] + '</b>. Bấm 💡 ở từng câu sai để xem vì sao nhé.'
+          : 'Các câu đều đúng — em nắm chắc phần này rồi.')
+      + '</div>';
+    if (chuaLam) {
+      than += '<div style="margin-top:10px;color:#9fc4bd;text-align:center">'
+        + 'Còn <b>' + chuaLam + '</b> câu em chưa chọn.</div>';
+    }
+    moHop(than);
+  }
+
+  /* ── Mọc nút, và tự mọc lại (deck ráp lại cây DOM lúc nạp) ────────────── */
+  function dungNut() {
+    if (!oNha()) return;                       /* trên lớp: không mọc gì */
+    var secs = {};
+    Object.keys(VI).forEach(function (ma) {
+      var o = document.querySelector('.qopt[data-q="' + ma + '"]');
+      if (!o) return;
+      var sec = secCua(ma);
+      if (sec && !secs[sec.__viSaoId]) secs[sec.__viSaoId] = { sec: sec, ma: ma };
+      var hang = o.closest('.crow') || o.parentNode; if (!hang) return;
+      if (hang.querySelector('[data-visao="' + ma + '"]')) return;
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.setAttribute('data-visao', ma);
+      b.textContent = '💡';
+      b.title = 'Vì sao đáp án này đúng? (mở sau khi em nộp bài)';
+      b.style.cssText = 'margin-left:9px;border-radius:999px;width:34px;height:34px;'
+        + 'border:2px solid rgba(62,232,211,.55);background:rgba(62,232,211,.12);'
+        + 'color:#3ee8d3;font-size:16px;cursor:pointer;vertical-align:middle';
+      hang.appendChild(b);
+    });
+    Object.keys(secs).forEach(function (id) {
+      var sec = secs[id].sec;
+      if (sec.querySelector('[data-visao-phieu]')) return;
+      var p = document.createElement('button');
+      p.type = 'button';
+      p.setAttribute('data-visao-phieu', secs[id].ma);
+      p.textContent = '📊 Em hụt ở đâu?';
+      p.style.cssText = 'margin-top:12px;padding:9px 18px;border-radius:999px;'
+        + 'border:2px solid #3ee8d3;background:rgba(62,232,211,.14);color:#3ee8d3;'
+        + 'font:800 17px Calibri,Arial,sans-serif;cursor:pointer';
+      sec.appendChild(p);
+    });
+  }
+
+  document.addEventListener('click', function (ev) {
+    if (!ev.target || !ev.target.closest) return;
+    var b = ev.target.closest('[data-visao]');
+    if (b) { ev.stopPropagation(); moCau(b.getAttribute('data-visao')); return; }
+    var q = ev.target.closest('[data-visao-phieu]');
+    if (q) { ev.stopPropagation(); moPhieuThe(q.getAttribute('data-visao-phieu')); }
+  }, true);
+
+  dungNut();
+  setInterval(dungNut, 700);
+  window.__viSaoThu = { moCau: moCau, moPhieuThe: moPhieuThe, dung: dung, moDuoc: moDuoc,
+                        oNha: oNha, daBamNop: daBamNop, xongSlide: xongSlide,
+                        cungSlide: cungSlide, dungNut: dungNut, VI: VI };
+})();
+</script>
 </body>
 </html>
 <!-- VA-NENNGUON-23-09 -->

@@ -644,7 +644,7 @@
         "Chỗ trống cần một từ có nghĩa là “môn Mĩ thuật, nghệ thuật” → <b>art</b>."
        ],
        "vi_sao_sai": {
-        "help": "help nghĩa là “sự giúp đỡ”, còn chỗ trống cần nghĩa “giúp đỡ”.",
+        "help": "help nghĩa là “sự giúp đỡ” hoặc “giúp đỡ” — không khớp với câu này.",
         "swimming pool": "swimming pool nghĩa là bể bơi — không khớp với câu này.",
         "boarding school": "boarding school nghĩa là trường nội trú — không khớp với câu này."
        },
@@ -691,7 +691,7 @@
        "vi_sao_sai": {
         "interview": "interview nghĩa là “cuộc phỏng vấn” — không khớp với câu này.",
         "art": "art nghĩa là môn Mĩ thuật, nghệ thuật — không khớp với câu này.",
-        "help": "help nghĩa là “sự giúp đỡ”, còn chỗ trống cần nghĩa “giúp đỡ”."
+        "help": "help nghĩa là “sự giúp đỡ” hoặc “giúp đỡ” — không khớp với câu này."
        },
        "nghe": [
         "calculator",
@@ -826,7 +826,7 @@
        "vi_sao_sai": {
         "activity": "activity nghĩa là hoạt động.",
         "calculator": "calculator nghĩa là máy tính bỏ túi.",
-        "help": "help nghĩa là “sự giúp đỡ”, còn chỗ trống cần nghĩa “giúp đỡ”."
+        "help": "help nghĩa là “sự giúp đỡ” hoặc “giúp đỡ” — không khớp với câu này."
        },
        "nghe": [
         "interview"
@@ -2960,7 +2960,7 @@
         "This is house of James."
        ],
        "buoc": [
-        "Tên riêng dù đã tận cùng bằng s vẫn thêm <b>'s</b>.",
+        "Theo mẫu đang học, tên riêng tận cùng bằng s vẫn thêm <b>'s</b>.",
         "James → James's, đọc thành hai âm tiết ở cuối: /ˈdʒeɪmzɪz/.",
         "This is James's house."
        ],
@@ -4846,7 +4846,7 @@
        ]
       },
       "G6U3|np2": {
-       "cau": "Những từ <i>now</i>, <i>at the moment</i>, <i>look!</i> báo hiệu thì nào?",
+       "cau": "Những từ <i>now</i>, <i>at the moment</i>, <i>look!</i> thường gợi ý thì nào?",
        "dung": "Hiện tại tiếp diễn",
        "nhieu": [
         "Hiện tại đơn",
@@ -6758,7 +6758,7 @@
         "most famous"
        ],
        "buoc": [
-        "Tính từ từ ba âm tiết trở lên không thêm -er.",
+        "Tính từ dài (và nhiều tính từ hai âm tiết như famous) không thêm -er.",
         "Thay vào đó đặt more ở trước.",
         "more famous than…"
        ],
@@ -6786,7 +6786,7 @@
        ],
        "vi_sao_sai": {
         "busyer": "Phải đổi y thành i trước.",
-        "more busy": "Tính từ hai âm tiết kết thúc bằng y thì thêm -er.",
+        "more busy": "Theo quy tắc đang học, busy (phụ âm + y) đổi thành busier.",
         "busiest": "Đó là so sánh nhất."
        },
        "nghe": [
@@ -14433,7 +14433,7 @@
        ],
        "buoc": [
         "Shoot at the goal! · Put on your goggles!",
-        "Câu mệnh lệnh không có chủ ngữ.",
+        "Câu mệnh lệnh thường không có chủ ngữ.",
         "Nó bắt đầu ngay bằng động từ dạng gốc."
        ],
        "vi_sao_sai": {
@@ -14452,8 +14452,8 @@
        ],
        "buoc": [
         "Don't run beside the pool!",
-        "Phủ định của câu mệnh lệnh luôn mở đầu bằng Don't.",
-        "Sau đó là động từ dạng gốc."
+        "Mẫu câu mệnh lệnh phủ định đang học: Don't + động từ dạng gốc.",
+        "Ở câu trên: Don't + run."
        ],
        "vi_sao_sai": {
         "Not": "Not run là sai.",
@@ -14484,7 +14484,7 @@
        }
       },
       "G6U8|np6": {
-       "cau": "Những từ <i>last year</i>, <i>yesterday</i>, <i>two days ago</i> đi với thì nào?",
+       "cau": "Những từ <i>last year</i>, <i>yesterday</i>, <i>two days ago</i> thường gợi ý thì nào?",
        "dung": "Quá khứ đơn",
        "nhieu": [
         "Hiện tại đơn",
@@ -16236,7 +16236,7 @@
       },
       "G6U9|pa6": {
        "cau": "Nếu đọc nhầm <b>/əʊ/</b> thành <b>/aʊ/</b> thì <i>so</i> nghe ra từ nào?",
-       "dung": "sow như trong sow the seeds",
+       "dung": "sow (con lợn nái)",
        "nhieu": [
         "saw",
         "sew",
@@ -16245,7 +16245,7 @@
        "buoc": [
         "Giữ nguyên phụ âm đầu, chỉ đổi nguyên âm đôi.",
         "/səʊ/ đổi thành /saʊ/.",
-        "Đó là một từ khác hẳn về nghĩa."
+        "Đó là sow /saʊ/ (con lợn nái); còn sow the seeds đọc /səʊ/."
        ],
        "vi_sao_sai": {
         "saw": "saw có nguyên âm /ɔː/.",
@@ -16295,7 +16295,7 @@
         "This city map is mine."
        ],
        "vi_sao_sai": {
-        "my": "my phải có danh từ đi ngay sau.",
+        "my": "my phải có danh từ (hoặc cụm danh từ) theo sau.",
         "me": "me là tân ngữ.",
         "I": "I là chủ ngữ."
        },
@@ -16306,20 +16306,20 @@
       },
       "G6U9|np3": {
        "cau": "TÍNH TỪ sở hữu khác ĐẠI TỪ sở hữu ở chỗ nào?",
-       "dung": "Tính từ sở hữu luôn có danh từ đi ngay sau, đại từ thì không",
+       "dung": "Tính từ sở hữu đứng trước danh từ hoặc cụm danh từ; đại từ sở hữu đứng một mình",
        "nhieu": [
         "Hai loại giống hệt nhau",
         "Đại từ sở hữu luôn có danh từ đi sau",
         "Tính từ sở hữu chỉ dùng cho người"
        ],
        "buoc": [
-        "my book — my có book đi sau.",
-        "This book is mine. — mine đứng một mình.",
-        "Đó là điểm khác duy nhất cần nhớ."
+        "my old map — my đứng đầu cụm danh từ old map.",
+        "This map is mine. — mine đứng một mình, không có danh từ theo sau.",
+        "Khác nhau ở chỗ có danh từ theo sau hay không."
        ],
        "vi_sao_sai": {
         "Hai loại giống hệt nhau": "Chúng khác nhau về cách dùng.",
-        "Đại từ sở hữu luôn có danh từ đi sau": "Ngược lại.",
+        "Đại từ sở hữu luôn có danh từ đi sau": "Ngược lại: đại từ sở hữu đứng một mình, không có danh từ theo sau.",
         "Tính từ sở hữu chỉ dùng cho người": "Dùng được cho cả vật."
        }
       },
@@ -18310,7 +18310,7 @@
        ],
        "buoc": [
         "Sau might không có to.",
-        "Ba câu kia đều theo đúng luật ấy.",
+        "Câu đúng: Houses might float on the ocean.",
         "Vậy might to float là sai."
        ],
        "vi_sao_sai": {
@@ -18320,7 +18320,7 @@
        }
       },
       "G6U10|np6": {
-       "cau": "Những cụm <i>in the future</i>, <i>next year</i>, <i>in twenty years</i> đi với thì nào?",
+       "cau": "Những cụm <i>in the future</i>, <i>next year</i>, <i>in twenty years</i> thường gợi ý thì nào?",
        "dung": "Tương lai đơn",
        "nhieu": [
         "Quá khứ đơn",
@@ -18522,7 +18522,7 @@
       ],
       "cau": [
        {
-        "cau": "What is missing from the girl's drawing?",
+        "cau": "Which three things does the boy say are missing?",
         "dung": "A robot, a helicopter and a UFO",
         "nhieu": [
          "A kitchen",
@@ -20247,7 +20247,7 @@
         "If we recycle paper, we will save trees."
        ],
        "vi_sao_sai": {
-        "will recycle": "Vế If không bao giờ dùng will.",
+        "will recycle": "Trong mẫu điều kiện loại 1 đang học, vế If không dùng will.",
         "recycled": "Quá khứ không hợp với câu điều kiện loại 1.",
         "recycling": "Thiếu trợ động từ thì -ing không đứng một mình được."
        },
@@ -20276,7 +20276,7 @@
        }
       },
       "G6U11|np5": {
-       "cau": "Vế chính của câu điều kiện loại 1 dùng gì?",
+       "cau": "Trong mẫu câu điều kiện loại 1 đang học, vế kết quả thường dùng gì?",
        "dung": "will + động từ gốc",
        "nhieu": [
         "would + động từ gốc",
@@ -22244,22 +22244,22 @@
        }
       },
       "G6U12|np5": {
-       "cau": "Vì sao so sánh nhất luôn đi với <b>the</b>?",
-       "dung": "Vì chỉ có MỘT cái đứng đầu, ai cũng biết là cái nào",
+       "cau": "Lan is ___ tallest girl in my class. — chọn từ điền vào chỗ trống.",
+       "dung": "the",
        "nhieu": [
-        "Vì the làm câu dài hơn",
-        "Vì tính từ nào cũng cần the",
-        "Vì đó là thói quen không có lí do"
+        "a",
+        "an",
+        "(không điền)"
        ],
        "buoc": [
-        "the tallest robot — trong cả nhóm chỉ có một cái cao nhất.",
-        "Đã xác định được duy nhất một cái thì dùng the.",
-        "Đó chính là công dụng của the."
+        "tallest là so sánh nhất: chọn ra một bạn cao nhất lớp.",
+        "Trong mẫu này, trước so sánh nhất dùng the.",
+        "Lan is the tallest girl in my class."
        ],
        "vi_sao_sai": {
-        "Vì the làm câu dài hơn": "Độ dài không phải lí do ngữ pháp.",
-        "Vì tính từ nào cũng cần the": "a big robot không có the.",
-        "Vì đó là thói quen không có lí do": "Có lí do rất rõ: nó chỉ ra cái duy nhất."
+        "a": "a dùng khi chưa xác định là ai.",
+        "an": "an dùng trước âm nguyên âm, và cũng chưa xác định.",
+        "(không điền)": "Trong mẫu này cần the trước so sánh nhất."
        }
       },
       "G6U12|np6": {
@@ -28828,7 +28828,7 @@
        }
       },
       "G7U3|np5": {
-       "cau": "Những từ <i>yesterday</i>, <i>last week</i>, <i>two days ago</i> đi với thì nào?",
+       "cau": "Những từ <i>yesterday</i>, <i>last week</i>, <i>two days ago</i> thường gợi ý thì nào?",
        "dung": "Quá khứ đơn",
        "nhieu": [
         "Hiện tại đơn",
@@ -38743,7 +38743,7 @@
        }
       },
       "G7U8|np3": {
-       "cau": "Sau <b>however</b> thường có dấu gì?",
+       "cau": "Khi <b>However</b> đứng đầu câu để chuyển ý, thường đặt dấu gì sau nó?",
        "dung": "Dấu phẩy",
        "nhieu": [
         "Dấu chấm hỏi",
@@ -38789,8 +38789,8 @@
         "The film was long, but we enjoyed it."
        ],
        "buoc": [
-        "Dùng although rồi thì không dùng thêm however hay but.",
-        "Một quan hệ chỉ cần MỘT từ nối.",
+        "Trong câu này, although đã nối hai vế và báo ý trái ngược.",
+        "Vế sau không cần thêm however nữa.",
         "Vậy câu có cả although lẫn however là sai."
        ],
        "vi_sao_sai": {
@@ -39032,7 +39032,7 @@
        },
        {
         "cau": "Does the boy think the survey was wrong?",
-        "dung": "No — it only asked the wrong question",
+        "dung": "No — it only asked what they already liked",
         "nhieu": [
          "Yes, completely",
          "Yes, because Lucy lied",
@@ -39041,7 +39041,7 @@
         "buoc": [
          "Nghe dòng thứ sáu.",
          "Bạn nam nói 'Not wrong. It only asked what we already like.'",
-         "Vậy khảo sát không sai, chỉ hỏi chưa đúng chỗ."
+         "Vậy khảo sát không sai, chỉ hỏi những gì cả lớp đã thích."
         ],
         "vi_sao_sai": {
          "Yes, completely": "Bạn ấy mở đầu bằng 'Not wrong.'",
@@ -40760,7 +40760,7 @@
        ]
       },
       "G7U9|np4": {
-       "cau": "Câu hỏi Yes / No đọc với ngữ điệu nào ở cuối?",
+       "cau": "Trong cách đọc trung tính, cuối câu hỏi Yes / No thường dùng ngữ điệu nào?",
        "dung": "Giọng đi LÊN",
        "nhieu": [
         "Giọng đi xuống",
@@ -40788,7 +40788,7 @@
        ],
        "buoc": [
         "Chủ ngữ they là số nhiều nên đi với Do.",
-        "Does chỉ đi với he, she, it.",
+        "Ở hiện tại đơn, Does đi với he, she, it và danh từ số ít.",
         "Vậy Does they take part…? là sai."
        ],
        "vi_sao_sai": {
@@ -40979,7 +40979,7 @@
       ],
       "cau": [
        {
-        "cau": "What was the question the boy asked?",
+        "cau": "What did a boy ask the girl?",
         "dung": "Why the moon means prosperity",
         "nhieu": [
          "How the float was built",
@@ -40988,7 +40988,7 @@
         ],
         "buoc": [
          "Nghe dòng đầu tiên.",
-         "Bạn nữ kể ông ấy hỏi 'why the moon means prosperity'.",
+         "Bạn nữ kể một cậu bé hỏi 'why the moon means prosperity'.",
          "Vậy câu hỏi là về ý nghĩa của mặt trăng."
         ],
         "vi_sao_sai": {
@@ -46690,8 +46690,8 @@
        }
       },
       "G7U12|np2": {
-       "cau": "Khi nào dùng <b>the</b> trước tên nước?",
-       "dung": "Khi tên nước có chữ chỉ liên hiệp, hợp chúng quốc hay ở số nhiều",
+       "cau": "Trường hợp thường gặp nào có <b>the</b> trước tên nước?",
+       "dung": "Tên nước có chữ chỉ liên hiệp, hợp chúng quốc hoặc ở số nhiều",
        "nhieu": [
         "Luôn luôn dùng the trước mọi tên nước",
         "Không bao giờ dùng the trước tên nước",
@@ -46759,8 +46759,8 @@
         "She lives on an island."
        ],
        "buoc": [
-        "Tên nước gồm một từ như Canada thì KHÔNG có the.",
-        "Chỉ những tên kiểu liên hiệp, hợp chúng quốc mới có the.",
+        "Canada là tên nước một từ, không có the.",
+        "Các tên có chữ liên hiệp, hợp chúng quốc hoặc ở số nhiều mới thường có the.",
         "Vậy in the Canada là sai."
        ],
        "vi_sao_sai": {
@@ -48504,7 +48504,7 @@
        ],
        "buoc": [
         "Mỗi tính từ chỉ sự yêu thích đi với một giới từ riêng — phải nhớ từng cặp.",
-        "keen luôn đi với <b>on</b>.",
+        "keen đi với <b>on</b>: be keen on.",
         "be keen on + V-ing hoặc danh từ."
        ],
        "vi_sao_sai": {
@@ -48868,7 +48868,7 @@
        ],
        "vi_sao_sai": {
         "resort": "resort nghĩa là khu nghỉ dưỡng.",
-        "message": "message nghĩa là “tin nhắn”, còn chỗ trống cần nghĩa “gửi tin nhắn”.",
+        "message": "message nghĩa là “tin nhắn” hoặc “gửi tin nhắn” — không khớp với câu này.",
         "puzzle": "puzzle nghĩa là trò chơi câu đố, trò ghép hình."
        },
        "nghe": [
@@ -49001,7 +49001,7 @@
         "Từ đúng là <b>snowboarding</b>."
        ],
        "vi_sao_sai": {
-        "message": "message nghĩa là “tin nhắn”, còn chỗ trống cần nghĩa “gửi tin nhắn”.",
+        "message": "message nghĩa là “tin nhắn” hoặc “gửi tin nhắn” — không khớp với câu này.",
         "resort": "resort nghĩa là khu nghỉ dưỡng.",
         "leisure": "leisure nghĩa là thời gian rảnh rỗi."
        },
@@ -50730,7 +50730,7 @@
        ],
        "vi_sao_sai": {
         "crop": "crop nghĩa là vụ mùa, cây trồng.",
-        "harvest": "harvest nghĩa là “vụ thu hoạch”, còn chỗ trống cần nghĩa “thu hoạch”.",
+        "harvest": "harvest nghĩa là “vụ thu hoạch” hoặc “thu hoạch” — không khớp với câu này.",
         "combine harvester": "combine harvester nghĩa là máy gặt đập liên hợp."
        },
        "nghe": [
@@ -51185,22 +51185,22 @@
        ]
       },
       "G8U2|np7": {
-       "cau": "Trạng từ khác tính từ ở chỗ nào?",
-       "dung": "Trạng từ bổ nghĩa cho động từ; tính từ bổ nghĩa cho danh từ",
+       "cau": "Trong câu <i>The driver drives a car carefully on the road</i>, từ <i>carefully</i> bổ nghĩa cho từ nào?",
+       "dung": "drives",
        "nhieu": [
-        "Trạng từ luôn có đuôi -ly, tính từ thì không",
-        "Trạng từ luôn đứng cuối câu",
-        "Không khác nhau, chỉ khác cách viết"
+        "the road",
+        "a car",
+        "the driver"
        ],
        "buoc": [
-        "<i>a quick bus</i> — quick tả cái xe, nên là tính từ.",
-        "<i>the bus goes quickly</i> — quickly tả CÁCH ĐI, nên là trạng từ.",
-        "Nhìn xem nó tả cái gì là biết ngay phải dùng dạng nào."
+        "carefully tả CÁCH LÁI xe.",
+        "Nó bổ nghĩa cho động từ drives, nên là trạng từ.",
+        "Tính từ thì bổ nghĩa cho danh từ: a careful driver."
        ],
        "vi_sao_sai": {
-        "Trạng từ luôn có đuôi -ly, tính từ thì không": "Không đúng cả hai chiều: hard và fast là trạng từ không có -ly; friendly là tính từ CÓ -ly.",
-        "Trạng từ luôn đứng cuối câu": "Trạng từ đứng được nhiều chỗ.",
-        "Không khác nhau, chỉ khác cách viết": "Khác hẳn về vai trò trong câu."
+        "the road": "Câu không tả con đường.",
+        "a car": "Câu không tả cái xe.",
+        "the driver": "Muốn tả người lái thì dùng tính từ: a careful driver."
        }
       },
       "G8U2|np8": {
@@ -61291,7 +61291,7 @@
       },
       "G8U7|np4": {
        "cau": "Câu PHỨC khác câu GHÉP ở chỗ nào?",
-       "dung": "Câu phức có một mệnh đề KHÔNG đứng riêng được",
+       "dung": "Câu phức có ít nhất một mệnh đề phụ thuộc (không đứng riêng được)",
        "nhieu": [
         "Câu phức luôn dài hơn",
         "Câu phức có nhiều dấu phẩy hơn",
@@ -63471,7 +63471,7 @@
        "buoc": [
         "The train leaves at six tomorrow.",
         "Giờ tàu chạy do lịch quyết định, không ai đổi được.",
-        "Còn dự định riêng thì dùng will hoặc be going to."
+        "Còn kế hoạch, dự định riêng thì thường dùng be going to hoặc will."
        ],
        "vi_sao_sai": {
         "Vì nói cho ngắn gọn": "Độ dài không phải lý do.",
@@ -63480,7 +63480,7 @@
        }
       },
       "G8U8|np5": {
-       "cau": "Câu nào SAI?",
+       "cau": "Câu nào đặt always ở vị trí KHÁC THƯỜNG trong câu kể thông thường?",
        "dung": "She always is at the market on Sunday.",
        "nhieu": [
         "She is always at the market on Sunday.",
@@ -63488,14 +63488,14 @@
         "The market opens at five tomorrow."
        ],
        "buoc": [
-        "Với động từ be, trạng từ tần suất đứng SAU.",
-        "always phải đứng sau is.",
-        "Vậy She always is… là sai vị trí."
+        "Trong câu kể thông thường, trạng từ tần suất thường đứng SAU động từ be.",
+        "Câu She always is… lại đặt always TRƯỚC is.",
+        "Vậy câu ấy đặt always ở vị trí khác thường."
        ],
        "vi_sao_sai": {
-        "She is always at the market on Sunday.": "Câu này đúng.",
-        "She always goes to the market on Sunday.": "Câu này đúng.",
-        "The market opens at five tomorrow.": "Câu này đúng."
+        "She is always at the market on Sunday.": "always đứng sau is — vị trí thông thường.",
+        "She always goes to the market on Sunday.": "always đứng trước động từ thường — vị trí thông thường.",
+        "The market opens at five tomorrow.": "Câu này không có always."
        }
       }
      },
@@ -63769,7 +63769,7 @@
        },
        {
         "cau": "What does the boy's line 'So we pay for the roof' mean?",
-        "dung": "The extra money buys convenience, not better goods",
+        "dung": "The extra money pays for convenience",
         "nhieu": [
          "The building costs a lot to repair",
          "Shoppers should stay outside",
@@ -65572,7 +65572,7 @@
        ]
       },
       "G8U9|np4": {
-       "cau": "Hai việc CÙNG kéo dài trong quá khứ thì chia thế nào?",
+       "cau": "Muốn diễn tả hai việc CÙNG đang diễn ra tại một lúc trong quá khứ thì chia thế nào?",
        "dung": "Cả hai đều ở quá khứ tiếp diễn",
        "nhieu": [
         "Cả hai đều ở quá khứ đơn",
@@ -65877,8 +65877,8 @@
         ],
         "buoc": [
          "Câu suy luận thì nối dòng cuối với dòng đầu.",
-         "Bố bạn nữ đã thôi nói chữ 'waste' — nhưng bạn nam nói ông sẽ nói lại 'in eleven years, if nothing happens again'.",
-         "Mười một năm yên ổn chính là quãng đã làm người ta quên."
+         "Bạn nam nói ông sẽ nói lại 'in eleven years, if nothing happens again'.",
+         "Lâu không có sự cố, người ta dễ quên giá trị của cảnh báo."
         ],
         "vi_sao_sai": {
          "The father will move away in eleven years": "Bài nghe không nhắc chuyện chuyển nhà.",
@@ -67650,7 +67650,7 @@
        ],
        "buoc": [
         "our là tính từ sở hữu, phải có danh từ đi ngay sau.",
-        "Đứng một mình sau be thì phải dùng ours.",
+        "Với we, đứng thay cho cụm danh từ thì dùng ours.",
         "Vậy This tablet is our. là sai."
        ],
        "vi_sao_sai": {
@@ -69820,7 +69820,7 @@
         "shall"
        ],
        "buoc": [
-        "Tường thuật ở quá khứ thì mọi động từ lùi một bậc.",
+        "Theo quy tắc lùi thì, động từ trong lời thuật lùi một bậc.",
         "will lùi thành would.",
         "He said he would come."
        ],
@@ -69834,7 +69834,7 @@
        ]
       },
       "G8U11|np3": {
-       "cau": "Từ chỉ thời gian <b>today</b> khi tường thuật đổi thành gì?",
+       "cau": "Thuật lại vào một ngày khác, từ chỉ thời gian <b>today</b> đổi thành gì?",
        "dung": "that day",
        "nhieu": [
         "this day",
@@ -69875,7 +69875,7 @@
        }
       },
       "G8U11|np5": {
-       "cau": "Câu nào SAI?",
+       "cau": "Theo quy tắc lùi thì đang học, câu nào SAI?",
        "dung": "He said that he will help us the next day.",
        "nhieu": [
         "He said that he would help us the next day.",
@@ -69883,7 +69883,7 @@
         "They said they had finished the experiment."
        ],
        "buoc": [
-        "said ở quá khứ thì lời được thuật phải lùi một bậc.",
+        "Theo quy tắc lùi thì đang học, lời được thuật lùi một bậc.",
         "will phải lùi thành would.",
         "Vậy said that he will help là sai."
        ],
@@ -73272,7 +73272,10 @@
        ]
       },
       "G9U1|np4": {
-       "cau": "She has ___ pottery as a new hobby since last year.",
+       "cau": "She has recently ___ pottery as a new hobby.",
+       "nghe": [
+        "taken up"
+       ],
        "dung": "taken up",
        "nhieu": [
         "taken off",
@@ -73288,11 +73291,7 @@
         "taken off": "take off là cởi ra / cất cánh — không dùng cho sở thích.",
         "taken after": "take after là giống người trong nhà, và nó không đi với một sở thích.",
         "taken over": "take over là tiếp quản, nắm quyền — ví dụ tiếp quản công ty."
-       },
-       "nghe": [
-        "taken up",
-        "She has taken up pottery as a new hobby since last year."
-       ]
+       }
       },
       "G9U1|np5": {
        "cau": "___ the word in a dictionary if you don't know it.",
@@ -73613,7 +73612,7 @@
         "She gets on with well her neighbours."
        ],
        "buoc": [
-        "Cụm cố định là <b>get on with</b> — ba từ đi liền, không tách.",
+        "Cụm cố định là <b>get on with</b>.",
         "Trạng từ <b>well</b> chen vào giữa on và with: get on well with.",
         "Vậy câu đúng là: She gets on well with her neighbours."
        ],
@@ -86830,7 +86829,7 @@
        }
       },
       "G9U7|np4": {
-       "cau": "Khi tường thuật, thì của động từ thay đổi thế nào?",
+       "cau": "Khi tường thuật với động từ giới thiệu ở quá khứ (như said, asked), thì của động từ thường thay đổi thế nào?",
        "dung": "Lùi lại một thì",
        "nhieu": [
         "Giữ nguyên như câu gốc",
@@ -88938,19 +88937,19 @@
       },
       "G9U8|np5": {
        "cau": "Câu nào SAI?",
-       "dung": "The agent which booked our trip was very kind.",
+       "dung": "The woman which booked our trip was very kind.",
        "nhieu": [
-        "The agent who booked our trip was very kind.",
+        "The woman who booked our trip was very kind.",
         "The brochure which came yesterday is useful.",
         "The homestay that we booked is near the beach."
        ],
        "buoc": [
-        "agent là NGƯỜI.",
+        "the woman là NGƯỜI.",
         "Thay cho người thì dùng who hoặc that, không dùng which.",
-        "Vậy The agent which… là sai."
+        "Vậy The woman which… là sai."
        ],
        "vi_sao_sai": {
-        "The agent who booked our trip was very kind.": "Câu này đúng.",
+        "The woman who booked our trip was very kind.": "Câu này đúng.",
         "The brochure which came yesterday is useful.": "Câu này đúng.",
         "The homestay that we booked is near the beach.": "Câu này đúng."
        }
@@ -89108,7 +89107,7 @@
       }
      },
      "nghe_hieu": {
-      "ten": "Seven guests, then a full season",
+      "ten": "The owner's first season",
       "thoai": [
        {
         "ai": "mai",
@@ -89158,9 +89157,9 @@
          "Vậy có bảy khách."
         ],
         "vi_sao_sai": {
-         "Twenty": "Hai mươi là số NĂM của cái hang.",
+         "Twenty": "Hai mươi là số năm ('Twenty years of the cave'), không phải số khách.",
          "Three": "Bài nghe không có con số ba.",
-         "None": "Bà chủ nói rõ 'seven people is not nobody'."
+         "None": "Người chủ nói rõ 'seven people is not nobody'."
         },
         "neo_dong": 0,
         "neo_cum": "Seven"
@@ -89175,7 +89174,7 @@
         ],
         "buoc": [
          "Nghe dòng thứ ba.",
-         "Bạn nữ nói 'Ruinous, I heard.' và bà đáp 'That one.'",
+         "Bạn nữ nói 'Ruinous, I heard.' và người chủ đáp 'That one.'",
          "Vậy hàng xóm dùng chữ ấy."
         ],
         "vi_sao_sai": {
@@ -89188,21 +89187,21 @@
        },
        {
         "cau": "What did the owner do with the seven guests?",
-        "dung": "She asked them all why they came",
+        "dung": "The owner asked them all why they came",
         "nhieu": [
-         "She gave them a discount",
-         "She took them to the cave",
-         "She asked them to come again"
+         "The owner gave them a discount",
+         "The owner took them to the cave",
+         "The owner asked them to come again"
         ],
         "buoc": [
          "Nghe dòng thứ tư.",
-         "Bà nói 'I asked all seven why they came.'",
-         "Vậy bà hỏi lý do từng người."
+         "Người chủ nói 'I asked all seven why they came.'",
+         "Vậy người chủ hỏi lý do từng người."
         ],
         "vi_sao_sai": {
-         "She gave them a discount": "Bài nghe không nhắc giảm giá.",
-         "She took them to the cave": "Họ đã đi hang TRƯỚC khi tới chỗ bà.",
-         "She asked them to come again": "Bài nghe không nói thế."
+         "The owner gave them a discount": "Bài nghe không nhắc giảm giá.",
+         "The owner took them to the cave": "Họ đã xem hang TRƯỚC khi tới ('They had already seen the cave').",
+         "The owner asked them to come again": "Bài nghe không nói thế."
         },
         "neo_dong": 3,
         "neo_cum": "they came"
@@ -89213,17 +89212,17 @@
         "nhieu": [
          "The cave should be closed",
          "The water is more beautiful than the cave",
-         "Her neighbours were right"
+         "The neighbours were right"
         ],
         "buoc": [
-         "Câu suy luận thì đọc dòng cuối cùng.",
-         "Hai mươi năm chỉ có hang; khách của bà đều ĐÃ đi hang rồi.",
-         "Nên họ cần một thứ chưa ai bán — chính là nước lụt."
+         "Câu suy luận thì nối hai dòng cuối của người chủ.",
+         "Người chủ nói 'They had already seen the cave' — cả bảy khách đều ĐÃ xem hang.",
+         "Rồi 'nobody had thought to sell them the water' — khách cần một thứ mới mà chưa ai bán."
         ],
         "vi_sao_sai": {
-         "The cave should be closed": "Bà không nói thế; hang chính là thứ đưa khách tới.",
-         "The water is more beautiful than the cave": "Bà không so đẹp xấu.",
-         "Her neighbours were right": "Mùa lụt về sau kín chỗ — hàng xóm đã đoán sai."
+         "The cave should be closed": "Người chủ không nói thế; hang chính là thứ đưa khách tới.",
+         "The water is more beautiful than the cave": "Người chủ không so đẹp xấu.",
+         "The neighbours were right": "Bài nghe không cho biết hàng xóm đúng; người chủ vẫn hỏi khách và tìm hướng mới."
         },
         "neo_dong": 7,
         "neo_cum": "the cave"
@@ -91004,7 +91003,7 @@
        "buoc": [
         "The word I looked up was new. — bỏ which được vì nó là tân ngữ.",
         "The word which means peace is short. — không bỏ được vì which là chủ ngữ.",
-        "Đó là luật duy nhất cần nhớ."
+        "Đó là điều cần nhớ."
        ],
        "vi_sao_sai": {
         "Khi nó làm chủ ngữ": "Làm chủ ngữ thì phải giữ lại.",
@@ -91266,7 +91265,7 @@
         "neo_cum": "first five minutes"
        },
        {
-        "cau": "What did the class think about his English?",
+        "cau": "What did the girl and others think of his English?",
         "dung": "That it was the standard",
         "nhieu": [
          "That it was too fast",
@@ -91276,7 +91275,7 @@
         "buoc": [
          "Nghe dòng thứ ba.",
          "Bạn nữ nói 'We thought your English was the standard.'",
-         "Vậy cả lớp coi tiếng Anh của bạn ấy là chuẩn."
+         "Vậy họ đã coi tiếng Anh của bạn nam là chuẩn."
         ],
         "vi_sao_sai": {
          "That it was too fast": "Người nói nhanh là CÔ GIÁO Singapore.",
@@ -92936,7 +92935,7 @@
       },
       "G9U10|np2": {
        "cau": "Trong mệnh đề quan hệ KHÔNG XÁC ĐỊNH, có được dùng <b>that</b> không?",
-       "dung": "Không, phải dùng who hoặc which",
+       "dung": "Không dùng that trong mệnh đề không xác định",
        "nhieu": [
         "Có, dùng thoải mái",
         "Có, nhưng chỉ với người",
@@ -92949,8 +92948,8 @@
        ],
        "vi_sao_sai": {
         "Có, dùng thoải mái": "Đó là lỗi phổ biến.",
-        "Có, nhưng chỉ với người": "Với người vẫn phải dùng who.",
-        "Có, nhưng chỉ với vật": "Với vật vẫn phải dùng which."
+        "Có, nhưng chỉ với người": "Với người dùng who (hoặc whom), không dùng that.",
+        "Có, nhưng chỉ với vật": "Với vật dùng which, không dùng that."
        }
       },
       "G9U10|np3": {
@@ -92963,11 +92962,11 @@
        ],
        "buoc": [
         "Mệnh đề nói về một NƠI, được coi như vật.",
-        "Có dấu phẩy nên không dùng that.",
+        "Đây là mệnh đề quan hệ không xác định — không dùng that.",
         "Vậy dùng which."
        ],
        "vi_sao_sai": {
-        "that": "that không dùng trong mệnh đề có dấu phẩy.",
+        "that": "that không dùng trong mệnh đề quan hệ không xác định.",
         "who": "who thay cho người.",
         "where": "where thay cho nơi chốn khi làm trạng ngữ, không phải chủ ngữ."
        },
@@ -93200,7 +93199,7 @@
       ],
       "cau": [
        {
-        "cau": "What is missing from the reserve's list?",
+        "cau": "At the start, what does the girl say the list leaves out?",
         "dung": "The birds' droppings",
         "nhieu": [
          "The birds",
@@ -93231,7 +93230,7 @@
         "buoc": [
          "Nghe dòng thứ năm.",
          "Bạn nữ nói 'For two seasons.'",
-         "Vậy bà đo trong hai mùa."
+         "Vậy bạn nữ đo trong hai mùa."
         ],
         "vi_sao_sai": {
          "Two years": "Bài nghe nói MÙA, không nói năm.",
@@ -93251,7 +93250,7 @@
         ],
         "buoc": [
          "Nghe hai dòng liền nhau ở giữa.",
-         "Sinh vật nhỏ ăn phân chim, cá ăn sinh vật nhỏ, và cá là thứ làng bán.",
+         "Bài nghe nói 'And the fish are what the village sells.'",
          "Vậy đầu trên của chuỗi là con cá."
         ],
         "vi_sao_sai": {
@@ -97006,7 +97005,7 @@
        "buoc": [
         "She chose nursing because she likes helping people.",
         "Vế ấy trả lời câu hỏi VÌ SAO.",
-        "since và as dùng được y như because."
+        "since và as cũng nêu lí do như because."
        ],
        "vi_sao_sai": {
         "although · though": "Hai từ ấy nêu sự nhượng bộ.",
@@ -97038,7 +97037,7 @@
        ]
       },
       "G9U12|np4": {
-       "cau": "Dùng <b>such</b> thay cho <b>so</b> thì viết thế nào?",
+       "cau": "Với danh từ đếm được số ít, dùng <b>such</b> thay cho <b>so</b> thì viết thế nào?",
        "dung": "such + a/an + tính từ + danh từ + that",
        "nhieu": [
         "such + tính từ + that",
@@ -97047,7 +97046,7 @@
        ],
        "buoc": [
         "It was such a demanding job that she quit.",
-        "such luôn đi kèm danh từ, còn so chỉ đi với tính từ trần.",
+        "such đi với cụm có danh từ; so đi với tính từ hoặc trạng từ đứng một mình.",
         "So sánh: It was so demanding that she quit."
        ],
        "vi_sao_sai": {
@@ -97066,7 +97065,7 @@
        ],
        "buoc": [
         "Đã có Although thì KHÔNG dùng thêm but.",
-        "Một ý trái ngược chỉ cần MỘT từ nối.",
+        "Trong câu này, chỉ dùng MỘT từ nối cho ý trái ngược.",
         "Dùng cả hai là thừa và sai."
        ],
        "vi_sao_sai": {
@@ -103652,7 +103651,7 @@
         "động từ thêm -ed"
        ],
        "buoc": [
-        "want luôn đi với to.",
+        "want đi với to + động từ: want to go.",
         "She wants to sing at the concert.",
         "Vậy sau want là to-infinitive."
        ],
@@ -113903,7 +113902,7 @@
       },
       "G10U8|np2": {
        "cau": "Trong mệnh đề quan hệ KHÔNG XÁC ĐỊNH, có được dùng <b>that</b> không?",
-       "dung": "Không, phải dùng who hoặc which",
+       "dung": "Không dùng that trong mệnh đề không xác định",
        "nhieu": [
         "Có, dùng thoải mái",
         "Có, nhưng chỉ với người",
@@ -113916,8 +113915,8 @@
        ],
        "vi_sao_sai": {
         "Có, dùng thoải mái": "Đó là lỗi phổ biến.",
-        "Có, nhưng chỉ với người": "Với người vẫn phải dùng who.",
-        "Có, nhưng chỉ với vật": "Với vật vẫn phải dùng which."
+        "Có, nhưng chỉ với người": "Với người dùng who (hoặc whom), không dùng that.",
+        "Có, nhưng chỉ với vật": "Với vật dùng which, không dùng that."
        }
       },
       "G10U8|np3": {
@@ -114198,11 +114197,11 @@
         "buoc": [
          "Nghe hai dòng liền nhau ở đầu.",
          "Bạn nam nói đó là 'the bit a classroom gives you free', và bạn nữ diễn giải: quay ghế lại.",
-         "Vậy cái miễn phí ấy là việc quay sang nói chuyện."
+         "Ý là: quay ghế lại nói chuyện với nhau mà không phải xếp lịch."
         ],
         "vi_sao_sai": {
          "Faster internet": "Bài nghe không nhắc đường truyền.",
-         "A shared schedule": "Lịch chung là thứ phải TỰ sắp khi học online.",
+         "A shared schedule": "Học online thì việc ấy phải xếp lịch ('Online you have to schedule that'); bạn nam không nói lớp học cho lịch chung.",
          "A flow chart": "Sơ đồ được nhắc ở cuối, như thứ còn thiếu."
         },
         "neo_dong": 2
@@ -114241,7 +114240,7 @@
          "Vậy nó thiếu đúng phần con người."
         ],
         "vi_sao_sai": {
-         "The flow chart was not finished in time": "Sơ đồ đã treo trên tường ngay từ đầu.",
+         "The flow chart was not finished in time": "Bạn nam nói 'Not wrong. Incomplete' vì sơ đồ thiếu con người, không phải vì làm chưa kịp.",
          "Some lessons were missing from the timetable": "Bài nghe không nói thiếu tiết nào.",
          "The school needed more teachers": "Bài nghe không nhắc chuyện thiếu giáo viên."
         },
@@ -115983,22 +115982,22 @@
        }
       },
       "G10U9|np5": {
-       "cau": "Câu nào SAI?",
-       "dung": "He said that he will protect the forest.",
+       "cau": "Theo quy tắc lùi thì đang học, chuyển câu “I will protect the forest,” he said. sang lời gián tiếp thế nào?",
+       "dung": "He said that he would protect the forest.",
        "nhieu": [
-        "He said that he would protect the forest.",
-        "He said he protected the forest.",
-        "She told me that she was tired."
+        "He said that I would protect the forest.",
+        "He said that he would protected the forest.",
+        "He said that he will protects the forest."
        ],
        "buoc": [
-        "Khi tường thuật, will phải lùi thành would.",
-        "Ba câu kia đều đã lùi thì đúng cách.",
-        "Vậy said that he will… là sai."
+        "Lùi thì: will → would.",
+        "Lùi will → would, đổi I → he.",
+        "Sau would dùng động từ nguyên mẫu: would protect."
        ],
        "vi_sao_sai": {
-        "He said that he would protect the forest.": "Câu này đúng.",
-        "He said he protected the forest.": "Câu này đúng.",
-        "She told me that she was tired.": "Câu này đúng."
+        "He said that I would protect the forest.": "Chưa đổi đại từ: người hứa là anh ấy nên I → he.",
+        "He said that he would protected the forest.": "Sau would phải là động từ nguyên mẫu protect.",
+        "He said that he will protects the forest.": "Chưa lùi will → would, và sau will không thêm -s."
        }
       }
      },
@@ -117943,7 +117942,7 @@
         "have been"
        ],
        "buoc": [
-        "Đây là câu điều kiện loại 2: điều KHÔNG có thật ở hiện tại.",
+        "Đây là câu điều kiện loại 2: giả định trái thực tế ở hiện tại.",
         "Vế If dùng quá khứ đơn, và với be thì dùng were cho mọi ngôi.",
         "If I were rich, I would build a nature reserve."
        ],
@@ -117959,7 +117958,7 @@
       },
       "G10U10|np3": {
        "cau": "Câu điều kiện loại 1 và loại 2 khác nhau ở điểm nào?",
-       "dung": "Loại 1 nói điều CÓ THỂ xảy ra, loại 2 nói điều KHÔNG có thật",
+       "dung": "Loại 1: điều có thể xảy ra; loại 2: giả định trái thực tế hoặc khó xảy ra",
        "nhieu": [
         "Loại 1 dài hơn loại 2",
         "Loại 2 chỉ dùng cho quá khứ",
@@ -118000,18 +117999,18 @@
        "dung": "If we will protect the forest, animals will survive.",
        "nhieu": [
         "If we protect the forest, animals will survive.",
-        "If I were rich, I would build a reserve.",
+        "If she had time, she would join the trip.",
         "If it rains, we will stay at the lodge."
        ],
        "buoc": [
-        "Vế If KHÔNG dùng will, dù nói về tương lai.",
+        "Trong câu điều kiện loại 1 đang học, vế If không dùng will.",
         "Nó chia ở hiện tại đơn.",
         "Vậy If we will protect… là sai."
        ],
        "vi_sao_sai": {
         "If we protect the forest, animals will survive.": "Câu này đúng.",
-        "If I were rich, I would build a reserve.": "Câu này đúng.",
-        "If it rains, we will stay at the lodge.": "Câu này đúng."
+        "If it rains, we will stay at the lodge.": "Câu này đúng.",
+        "If she had time, she would join the trip.": "Câu này đúng."
        }
       }
      },
@@ -119755,7 +119754,7 @@
        "buoc": [
         "for đo ĐỘ DÀI (for three years); since đo MỐC BẮT ĐẦU (since 2019).",
         "Cả hai đều kéo từ quá khứ tới tận bây giờ.",
-        "Thì duy nhất nối được hai đầu ấy là hiện tại hoàn thành."
+        "Thì thường dùng để nối hai đầu ấy là hiện tại hoàn thành."
        ],
        "vi_sao_sai": {
         "Vì cả hai đều là giới từ": "Nhiều giới từ khác (in, at, on) lại đi với quá khứ đơn — nên loại từ không quyết định.",
@@ -122023,7 +122022,7 @@
        "vi_sao_sai": {
         "freedom": "freedom nghĩa là sự tự do.",
         "influence": "influence nghĩa là gây ảnh hưởng.",
-        "value": "value nghĩa là “giá trị”, còn chỗ trống cần nghĩa “coi trọng”."
+        "value": "value nghĩa là “giá trị” hoặc “coi trọng” — không khớp với câu này."
        },
        "nghe": [
         "conflict"
@@ -122133,7 +122132,7 @@
        ],
        "vi_sao_sai": {
         "influence": "influence nghĩa là gây ảnh hưởng.",
-        "value": "value nghĩa là “giá trị”, còn chỗ trống cần nghĩa “coi trọng”.",
+        "value": "value nghĩa là “giá trị” hoặc “coi trọng” — không khớp với câu này.",
         "conflict": "conflict nghĩa là sự xung đột, va chạm."
        },
        "nghe": [
@@ -122242,7 +122241,7 @@
         "Từ đúng là <b>influence</b>."
        ],
        "vi_sao_sai": {
-        "value": "value nghĩa là “giá trị”, còn chỗ trống cần nghĩa “coi trọng”.",
+        "value": "value nghĩa là “giá trị” hoặc “coi trọng” — không khớp với câu này.",
         "conflict": "conflict nghĩa là sự xung đột, va chạm.",
         "freedom": "freedom nghĩa là sự tự do."
        },
@@ -122562,8 +122561,8 @@
         "might"
        ],
        "buoc": [
-        "Vế sau nói rõ: đó là LUẬT.",
-        "Việc bắt buộc theo luật hoặc quy định thì dùng must.",
+        "Đề cần động từ diễn đạt sự BẮT BUỘC.",
+        "Trong bốn lựa chọn, chỉ must diễn đạt bắt buộc (quy định bên ngoài thường nói have to, nhưng ở đây không có).",
         "should chỉ là lời khuyên, nhẹ hơn nhiều."
        ],
        "vi_sao_sai": {
@@ -127098,7 +127097,7 @@
         "travelled"
        ],
        "buoc": [
-        "enjoy luôn đi với danh động từ.",
+        "Khi theo sau là một động từ, enjoy dùng danh động từ (V-ing).",
         "Không dùng enjoy to do.",
         "She enjoys travelling to other countries."
        ],
@@ -135362,7 +135361,7 @@
       },
       "G11U8|np4": {
        "cau": "Khi phần được nhấn mạnh là một VẬT thì dùng từ nào?",
-       "dung": "that hoặc which",
+       "dung": "that",
        "nhieu": [
         "who hoặc whom",
         "where",
@@ -135375,8 +135374,8 @@
        ],
        "vi_sao_sai": {
         "who hoặc whom": "Hai từ ấy chỉ dùng cho người.",
-        "where": "where dùng cho nơi chốn.",
-        "when": "when dùng cho thời gian."
+        "where": "Trong câu chẻ, nhấn mạnh vật, nơi chốn hay thời gian đều dùng that, không dùng where.",
+        "when": "Trong câu chẻ, nhấn mạnh vật, nơi chốn hay thời gian đều dùng that, không dùng when."
        }
       },
       "G11U8|np5": {
@@ -135611,7 +135610,7 @@
         "vi_sao_sai": {
          "In the first week": "Bài nghe nói tuần thứ sáu.",
          "In week two": "Bạn ấy nói tuần thứ SÁU, không phải tuần thứ hai.",
-         "He never used it": "Bạn ấy có dùng sáu tuần."
+         "He never used it": "Bạn ấy có dùng rồi mới dừng ở tuần thứ sáu."
         },
         "neo_dong": 1,
         "neo_cum": "week six"
@@ -139515,18 +139514,18 @@
         "Không phần nào"
        ],
        "buoc": [
-        "FOOD chain · CORAL reef · NATIONAL park.",
+        "FOOD chain · BUS stop · TOOTHbrush.",
         "Từ đứng trước mang trọng âm chính.",
         "Đó là dấu hiệu phân biệt danh từ ghép với cụm tính từ cộng danh từ."
        ],
        "vi_sao_sai": {
         "Phần cuối": "Đọc food CHAIN nghe như hai từ rời.",
-        "Cả hai như nhau": "Luôn có một phần mạnh hơn.",
+        "Cả hai như nhau": "Thường có một phần mạnh hơn.",
         "Không phần nào": "Cụm nào cũng có trọng âm."
        }
       },
       "G11U10|np4": {
-       "cau": "Khi chuyển sang SỐ NHIỀU, danh từ ghép thêm s ở đâu?",
+       "cau": "Trong danh từ ghép kiểu <i>national park</i>, khi chuyển sang SỐ NHIỀU thì thêm s ở đâu?",
        "dung": "Ở từ CUỐI của cụm",
        "nhieu": [
         "Ở từ đầu của cụm",
@@ -139752,12 +139751,12 @@
       ],
       "cau": [
        {
-        "cau": "How long did it take for poaching to almost stop?",
+        "cau": "After how long does the girl say poaching has almost stopped?",
         "dung": "A year",
         "nhieu": [
          "A decade",
          "Two years",
-         "It has not stopped"
+         "Six months"
         ],
         "buoc": [
          "Nghe dòng đầu tiên.",
@@ -139766,7 +139765,7 @@
         ],
         "vi_sao_sai": {
          "A decade": "Bài nghe không nhắc mười năm; bạn nữ nói «A year in».",
-         "It has not stopped": "Bài nghe nói gần như đã dừng.",
+         "Six months": "Bạn nữ nói «A year in» — một năm, không phải sáu tháng.",
          "Two years": "Bạn nữ nói «A year in» — mới một năm."
         },
         "neo_dong": 0,
@@ -141109,7 +141108,7 @@
         "He read a book yesterday."
        ],
        "buoc": [
-        "Nhóm động từ chỉ TRẠNG THÁI (know, like, want) không dùng ở thể tiếp diễn.",
+        "Nhóm động từ chỉ TRẠNG THÁI (like, want, believe) thường không dùng ở thể tiếp diễn.",
         "know thuộc nhóm ấy — biết là một trạng thái, không phải việc đang làm.",
         "Phải nói <b>He knew the answer</b>."
        ],
@@ -141324,7 +141323,7 @@
        ]
       },
       "G12U1|np11": {
-       "cau": "Câu nào dùng SAI quá khứ tiếp diễn?",
+       "cau": "Khi chỉ nêu năm ông ấy qua đời, câu nào dùng SAI quá khứ tiếp diễn?",
        "dung": "He was passing away in 1969.",
        "nhieu": [
         "He passed away in 1969.",
@@ -141393,7 +141392,7 @@
         "read"
        ],
        "buoc": [
-        "Nhóm động từ chỉ TRẠNG THÁI không dùng ở thể tiếp diễn.",
+        "Nhóm động từ chỉ TRẠNG THÁI thường không dùng ở thể tiếp diễn.",
         "know (biết) là một trạng thái, không phải việc đang làm.",
         "write · study · read đều là hành động nên tiếp diễn được."
        ],
@@ -141931,7 +141930,7 @@
        ],
        "vi_sao_sai": {
         "resistance war": "resistance war nghĩa là cuộc kháng chiến.",
-        "attack": "attack nghĩa là “cuộc tấn công”, còn chỗ trống cần nghĩa “tấn công”.",
+        "attack": "attack nghĩa là “cuộc tấn công” hoặc “tấn công” — không khớp với câu này.",
         "childhood": "childhood nghĩa là tuổi thơ."
        },
        "nghe": [
@@ -142132,7 +142131,7 @@
        "vi_sao_sai": {
         "death": "death nghĩa là cái chết.",
         "resistance war": "resistance war nghĩa là cuộc kháng chiến.",
-        "attack": "attack nghĩa là “cuộc tấn công”, còn chỗ trống cần nghĩa “tấn công”."
+        "attack": "attack nghĩa là “cuộc tấn công” hoặc “tấn công” — không khớp với câu này."
        },
        "nghe": [
         "rule"
@@ -149997,7 +149996,7 @@
        ],
        "vi_sao_sai": {
         "bonus": "bonus nghĩa là tiền thưởng — không khớp với câu này.",
-        "footstep": "footstep nghĩa là “bước chân”, còn chỗ trống cần nghĩa “nếp nhà”.",
+        "footstep": "footstep nghĩa là “bước chân” hoặc “nếp nhà” — không khớp với câu này.",
         "vacancy": "vacancy nghĩa là vị trí còn trống — không khớp với câu này."
        },
        "nghe": [
@@ -150019,7 +150018,7 @@
         "Chỗ trống cần một từ có nghĩa là “tiền thưởng” → <b>bonus</b>."
        ],
        "vi_sao_sai": {
-        "footstep": "footstep nghĩa là “bước chân”, còn chỗ trống cần nghĩa “nếp nhà”.",
+        "footstep": "footstep nghĩa là “bước chân” hoặc “nếp nhà” — không khớp với câu này.",
         "vacancy": "vacancy nghĩa là vị trí còn trống — không khớp với câu này.",
         "shift": "shift nghĩa là ca làm việc — không khớp với câu này."
        },
@@ -150364,7 +150363,7 @@
        ],
        "vi_sao_sai": {
         "bonus": "bonus nghĩa là tiền thưởng — không khớp với câu này.",
-        "footstep": "footstep nghĩa là “bước chân”, còn chỗ trống cần nghĩa “nếp nhà”.",
+        "footstep": "footstep nghĩa là “bước chân” hoặc “nếp nhà” — không khớp với câu này.",
         "wage": "wage nghĩa là tiền công — không khớp với câu này."
        },
        "nghe": [
@@ -150388,7 +150387,7 @@
        "vi_sao_sai": {
         "shift": "shift nghĩa là ca làm việc — không khớp với câu này.",
         "application letter": "application letter nghĩa là thư xin việc — không khớp với câu này.",
-        "footstep": "footstep nghĩa là “bước chân”, còn chỗ trống cần nghĩa “nếp nhà”."
+        "footstep": "footstep nghĩa là “bước chân” hoặc “nếp nhà” — không khớp với câu này."
        },
        "nghe": [
         "wage",
@@ -152660,7 +152659,7 @@
         "I had the robot checked."
        ],
        "buoc": [
-        "Sau have + người thì KHÔNG có to.",
+        "Trong mẫu sai khiến have + người + V, không có to.",
         "Trong nghĩa sai khiến: had the engineer check — không thêm to.",
         "Vậy had the engineer to check là sai."
        ],
@@ -156940,22 +156939,22 @@
        }
       },
       "G12U8|np3": {
-       "cau": "Câu nào SAI?",
+       "cau": "Câu nào KHÁC NGHĨA với ba câu còn lại?",
        "dung": "Unless we do not act, the species will disappear.",
        "nhieu": [
         "Unless we act, the species will disappear.",
-        "If we do not act, the species will disappear.",
-        "As long as we protect them, they will survive."
+        "The species will disappear unless we act.",
+        "The species will disappear if we do not act."
        ],
        "buoc": [
-        "unless đã mang sẵn nghĩa phủ định.",
-        "Thêm not nữa thành phủ định hai lần, đảo ngược ý.",
-        "Vậy Unless we do not act… là sai."
+        "unless nghĩa là «nếu không / trừ khi».",
+        "If we do not act = Unless we act.",
+        "Unless we do not act… lại thành «nếu ta hành động» — ngược nghĩa câu gốc."
        ],
        "vi_sao_sai": {
-        "Unless we act, the species will disappear.": "Câu này đúng.",
-        "If we do not act, the species will disappear.": "Câu này đúng.",
-        "As long as we protect them, they will survive.": "Câu này đúng."
+        "Unless we act, the species will disappear.": "Cùng nghĩa với câu gốc.",
+        "The species will disappear unless we act.": "Cùng nghĩa với câu gốc (đảo vị trí hai vế).",
+        "The species will disappear if we do not act.": "Cùng nghĩa với câu gốc (đảo vị trí hai vế)."
        }
       },
       "G12U8|np4": {
@@ -156978,7 +156977,7 @@
        }
       },
       "G12U8|np5": {
-       "cau": "The more forest we lose, ___ animals survive. — chọn cụm điền vào chỗ trống.",
+       "cau": "The more forest we lose, ___ animals survive. — Chọn từ điền vào chỗ trống.",
        "dung": "the fewer",
        "nhieu": [
         "the less",
@@ -157219,7 +157218,7 @@
          "Vậy lý do là không nhìn thấy con vật nào."
         ],
         "vi_sao_sai": {
-         "Because the centre was closed": "Ông đã vào được bên trong.",
+         "Because the centre was closed": "Bạn nữ nói lý do là ông 'saw no animals', không nhắc chuyện đóng cửa.",
          "Because the guide was late": "Bài nghe không nhắc người hướng dẫn.",
          "Because the ticket was expensive": "Bài nghe không nhắc giá vé."
         },
@@ -157236,7 +157235,7 @@
         ],
         "buoc": [
          "Nghe dòng thứ ba.",
-         "Bạn nữ nói 'The two numbers' rồi nêu tỉ lệ con vật được thả về rừng: dưới một phần ba, rồi hơn hai phần ba.",
+         "Bạn nữ nói 'The two numbers' rồi nêu hai tỉ lệ voọc về được rừng.",
          "Vậy bạn ấy đưa ra hai con số."
         ],
         "vi_sao_sai": {
@@ -157270,7 +157269,7 @@
        },
        {
         "cau": "Why is the man pleased with the visitor's last question?",
-        "dung": "Because it shows the visitor now thinks like the centre does",
+        "dung": "Because the visitor had started asking about how the centre protects the animals",
         "nhieu": [
          "Because the visitor offered to pay for a screen",
          "Because it means the visitor will not come back",
@@ -157278,7 +157277,7 @@
         ],
         "buoc": [
          "Câu suy luận thì nối câu hỏi của khách với lời người kia.",
-         "Ông khách chuyển từ 'cho tôi xem một con' sang 'một tấm che giá bao nhiêu'.",
+         "Lúc đầu khách đòi 'show at least one', sau lại hỏi 'how much a screen costs'.",
          "Người kia nói đó chính là câu hỏi ông muốn khách mang về."
         ],
         "vi_sao_sai": {
@@ -159090,20 +159089,20 @@
        }
       },
       "G12U9|np2": {
-       "cau": "Tân ngữ của cụm động từ ba từ đặt ở đâu?",
-       "dung": "Luôn đứng SAU cả ba từ",
+       "cau": "Với các cụm động từ ba từ trong bài (put up with, catch up with), tân ngữ đặt ở đâu?",
+       "dung": "Đứng SAU cả ba từ",
        "nhieu": [
         "Chen vào giữa động từ và tiểu từ",
         "Chen vào giữa tiểu từ và giới từ",
         "Đứng trước cả cụm"
        ],
        "buoc": [
-        "I cannot put up with the noise.",
-        "Không viết put the noise up with.",
-        "Cụm ba từ không tách rời được."
+        "I'm looking forward to the trip.",
+        "Không viết looking the trip forward to.",
+        "Các cụm ba từ trong bài không tách rời được."
        ],
        "vi_sao_sai": {
-        "Chen vào giữa động từ và tiểu từ": "Cụm ba từ không tách được.",
+        "Chen vào giữa động từ và tiểu từ": "Các cụm ba từ trong bài không tách được.",
         "Chen vào giữa tiểu từ và giới từ": "Cũng không tách được.",
         "Đứng trước cả cụm": "Tân ngữ đứng sau."
        }
@@ -159129,7 +159128,7 @@
       },
       "G12U9|np4": {
        "cau": "<b>live up to</b> nghĩa là gì?",
-       "dung": "làm theo được sự mong đợi của ai",
+       "dung": "đáp ứng được kỳ vọng của ai",
        "nhieu": [
         "sống ở tầng trên",
         "sống tới một độ tuổi",
@@ -159156,7 +159155,7 @@
        ],
        "buoc": [
         "Cụm động từ ba từ không tách rời được.",
-        "Tân ngữ phải đứng sau cả ba từ.",
+        "Với put up with, tân ngữ đứng sau cả ba từ.",
         "Vậy put the noise up with là sai."
        ],
        "vi_sao_sai": {
@@ -161173,7 +161172,7 @@
        ]
       },
       "G12U10|np4": {
-       "cau": "Tường thuật một LỜI MỜI hoặc LỜI ĐỀ NGHỊ GIÚP thường dùng động từ nào?",
+       "cau": "Tường thuật một LỜI ĐỀ NGHỊ GIÚP ĐỠ thường dùng động từ nào?",
        "dung": "offered",
        "nhieu": [
         "ordered",
@@ -161403,7 +161402,7 @@
       ],
       "cau": [
        {
-        "cau": "How long does she read before each shift?",
+        "cau": "How long does the learner read before each shift?",
         "dung": "Two hours",
         "nhieu": [
          "One hour",
@@ -161412,19 +161411,19 @@
         ],
         "buoc": [
          "Nghe dòng thứ hai.",
-         "Bà nói 'I read two hours before every shift.'",
+         "Người học nói 'I read two hours before every shift.'",
          "Vậy là hai tiếng."
         ],
         "vi_sao_sai": {
          "One hour": "Bài nghe nói hai tiếng.",
          "Half an hour": "Bài nghe nói hai tiếng.",
-         "All evening": "Bà đọc TRƯỚC ca làm, không nói buổi tối."
+         "All evening": "Người học đọc TRƯỚC ca làm, không nói buổi tối."
         },
         "neo_dong": 1,
         "neo_cum": "two hours"
        },
        {
-        "cau": "What was the hardest part for her?",
+        "cau": "What was the hardest part for the learner?",
         "dung": "Being the worst one in a room of much younger people",
         "nhieu": [
          "The reading",
@@ -161433,11 +161432,11 @@
         ],
         "buoc": [
          "Nghe dòng thứ tư.",
-         "Bà nói 'No' về chuyện đọc, rồi kể chuyện ngồi trong lớp toàn người bằng nửa tuổi mình.",
+         "Người học nói 'No' về chuyện đọc, rồi kể chuyện ngồi giữa người bằng nửa tuổi mình và kém nhất ở đó.",
          "Vậy cái khó là chấp nhận mình kém nhất ở đó."
         ],
         "vi_sao_sai": {
-         "The reading": "Bà trả lời thẳng là 'No'.",
+         "The reading": "Người học trả lời thẳng là 'No'.",
          "The travel": "Bài nghe không nhắc chuyện đi lại.",
          "The examinations": "Bài nghe không nhắc thi cử."
         },
@@ -161450,38 +161449,38 @@
         "nhieu": [
          "A week",
          "The whole course",
-         "She did not say"
+         "The talk does not say"
         ],
         "buoc": [
          "Nghe dòng thứ sáu.",
-         "Bà đáp 'Most of the first year.'",
+         "Người học đáp 'Most of the first year.'",
          "Vậy gần trọn năm đầu."
         ],
         "vi_sao_sai": {
          "A week": "Bài nghe nói gần cả năm đầu.",
-         "The whole course": "Bà nói phần lớn NĂM ĐẦU.",
-         "She did not say": "Bà trả lời rất rõ."
+         "The whole course": "Người học nói phần lớn NĂM ĐẦU.",
+         "The talk does not say": "Người học trả lời rất rõ."
         },
         "neo_dong": 5,
         "neo_cum": "Most of the first year"
        },
        {
-        "cau": "What does she mean by 'That is the whole thing'?",
+        "cau": "What does the learner mean by 'That is the whole thing'?",
         "dung": "Staying despite being the worst is what the learning really requires",
         "nhieu": [
          "The course was short",
          "Reading was the main task",
-         "Her children were right"
+         "The children were right"
         ],
         "buoc": [
          "Nghe hai dòng cuối cùng.",
-         "Bạn kia nói 'And you stayed'; bà đáp đó mới là tất cả, và không ai dạy được phần ấy.",
+         "Bạn kia nói 'And you stayed'; người học đáp đó mới là tất cả, và không ai dạy được phần ấy.",
          "Vậy việc ở lại chính là điều khó nhất và cần nhất."
         ],
         "vi_sao_sai": {
          "The course was short": "Bài nghe không nói độ dài khoá học.",
-         "Reading was the main task": "Bà đã nói đọc KHÔNG phải chỗ khó.",
-         "Her children were right": "Bà không nhắc lại ý kiến các con ở dòng này."
+         "Reading was the main task": "Người học đã nói đọc KHÔNG phải chỗ khó.",
+         "The children were right": "Người học không nhắc lại ý kiến các con ở dòng này."
         },
         "neo_dong": 7
        }
@@ -166899,7 +166898,7 @@
        "vi_sao_sai": {
         "This is duck.": "Thiếu chữ a.",
         "This a duck.": "Thiếu chữ is.",
-        "This is an duck.": "an chỉ dùng trước nguyên âm."
+        "This is an duck.": "an dùng trước âm nguyên âm; duck bắt đầu bằng âm d."
        },
        "nghe": [
         "This is a duck."
@@ -166926,7 +166925,7 @@
       },
       "G1U4|np4": {
        "cau": "Khi nào dùng <b>an</b> thay cho <b>a</b>?",
-       "dung": "Khi từ sau bắt đầu bằng nguyên âm",
+       "dung": "Khi từ sau bắt đầu bằng âm nguyên âm (như a, e, i, o, u)",
        "nhieu": [
         "Khi từ sau dài hơn ba chữ",
         "Khi từ sau chỉ con vật",
@@ -166935,7 +166934,7 @@
        "buoc": [
         "a apple đọc rất khó, hai nguyên âm dính nhau.",
         "Nên tiếng Anh đổi thành an apple.",
-        "Vậy an dùng trước nguyên âm."
+        "Vậy an dùng trước âm nguyên âm."
        ],
        "vi_sao_sai": {
         "Khi từ sau dài hơn ba chữ": "Độ dài không quyết định.",
@@ -172277,7 +172276,7 @@
         "Đó là đặc điểm của câu sai bảo."
        ],
        "vi_sao_sai": {
-        "Có, luôn cần You ở đầu": "You touch your hair là câu kể, không phải sai bảo.",
+        "Có, luôn cần You ở đầu": "You touch your hair là câu kể; câu sai bảo trong bài không có You.",
         "Có, luôn cần I ở đầu": "I là người nói, không phải người nghe.",
         "Có, nhưng chỉ khi câu dài": "Độ dài không đổi luật này."
        }
@@ -177557,7 +177556,7 @@
        }
       },
       "G1U12|np2": {
-       "cau": "Sau <b>Look</b> phải có từ nào?",
+       "cau": "Muốn bảo NHÌN VÀO một vật, sau <b>Look</b> dùng từ nào?",
        "dung": "at",
        "nhieu": [
         "to",
@@ -177642,7 +177641,7 @@
        ]
       },
       "G1U12|np6": {
-       "cau": "<i>Look at the lake</i> và <i>Look at the lemons</i> khác nhau ở chỗ nào?",
+       "cau": "<i>the lake</i> và <i>the lemons</i> khác nhau ở chỗ nào?",
        "dung": "Một cái chỉ MỘT vật, một cái chỉ NHIỀU vật",
        "nhieu": [
         "Một câu đúng, một câu sai",
@@ -177652,7 +177651,7 @@
        "buoc": [
         "lake không có s — một cái hồ.",
         "lemons có s — nhiều quả chanh.",
-        "Đuôi s là chỗ duy nhất báo số lượng."
+        "Ở đây, đuôi s cho biết có nhiều vật."
        ],
        "vi_sao_sai": {
         "Một câu đúng, một câu sai": "Cả hai câu đều đúng.",
@@ -179027,7 +179026,7 @@
        ]
       },
       "G1U13|np8": {
-       "cau": "Trong <i>She's having noodles</i>, dấu <b>'</b> thay cho chữ nào?",
+       "cau": "Trong <i>She's having noodles</i>, <b>'s</b> là viết gọn của từ nào?",
        "dung": "is",
        "nhieu": [
         "has",
@@ -181606,10 +181605,10 @@
        }
       },
       "G1U15|np2": {
-       "cau": "Sau <b>Point</b> phải có từ nào?",
+       "cau": "Muốn bảo CHỈ VÀO một vật, sau <b>Point</b> dùng từ nào?",
        "dung": "to",
        "nhieu": [
-        "at",
+        "of",
         "on",
         "in"
        ],
@@ -181619,7 +181618,7 @@
         "Bỏ to đi là câu sai."
        ],
        "vi_sao_sai": {
-        "at": "point at cũng có nhưng thường mang ý chỉ trỏ thiếu lịch sự.",
+        "of": "point of không phải cụm tiếng Anh.",
         "on": "point on không phải cụm tiếng Anh.",
         "in": "point in không phải cụm tiếng Anh."
        },
@@ -191670,7 +191669,7 @@
       },
       "G2U6|np4": {
        "cau": "Vì sao viết <b>an ox</b> mà không viết <b>a ox</b>?",
-       "dung": "Vì ox bắt đầu bằng nguyên âm",
+       "dung": "Vì ox bắt đầu bằng âm nguyên âm",
        "nhieu": [
         "Vì ox chỉ có hai chữ cái",
         "Vì ox là con vật lớn",
@@ -191678,33 +191677,33 @@
        ],
        "buoc": [
         "a apple và a ox đều khó đọc, hai nguyên âm dính nhau.",
-        "Nên tiếng Anh đổi a thành an trước nguyên âm.",
+        "Nên tiếng Anh đổi a thành an trước âm nguyên âm.",
         "Vậy viết an ox."
        ],
        "vi_sao_sai": {
         "Vì ox chỉ có hai chữ cái": "Số chữ cái không quyết định.",
         "Vì ox là con vật lớn": "Nghĩa không quyết định.",
-        "Vì ox kết thúc bằng chữ x": "Chữ cuối không quyết định, chữ đầu mới quyết định."
+        "Vì ox kết thúc bằng chữ x": "Chữ cuối không quyết định; âm đầu mới quyết định."
        }
       },
       "G2U6|np5": {
-       "cau": "Câu nào SAI?",
-       "dung": "Is there a ox?",
+       "dung": "Is there a orange?",
        "nhieu": [
-        "Is there an ox?",
+        "Is there an orange?",
         "Is there a fox?",
         "Is there a box?"
        ],
        "buoc": [
-        "Trước nguyên âm phải dùng an.",
-        "ox bắt đầu bằng o nên viết an ox.",
-        "Vậy Is there a ox? là sai."
+        "Trước âm nguyên âm dùng an.",
+        "orange bắt đầu bằng âm nguyên âm nên viết an orange.",
+        "Vậy Is there a orange? là sai."
        ],
        "vi_sao_sai": {
-        "Is there an ox?": "Câu này đúng.",
+        "Is there an orange?": "Câu này đúng.",
         "Is there a fox?": "Câu này đúng.",
         "Is there a box?": "Câu này đúng."
-       }
+       },
+       "cau": "Câu nào SAI?"
       },
       "G2U6|np6": {
        "cau": "Muốn hỏi về NHIỀU cái hộp thì nói thế nào?",
@@ -193062,7 +193061,7 @@
        ]
       },
       "G2U7|np3": {
-       "cau": "Từ <b>please</b> đặt ở đâu trong câu đề nghị?",
+       "cau": "Trong mẫu câu đề nghị của bài, từ <b>please</b> đặt ở đâu?",
        "dung": "Ở cuối câu, sau dấu phẩy",
        "nhieu": [
         "Ngay đầu câu, trước động từ",
@@ -193103,23 +193102,23 @@
        ]
       },
       "G2U7|np5": {
-       "cau": "Câu nào SAI?",
-       "dung": "Pass me jelly, please.",
+       "dung": "Pass the jelly me, please.",
        "nhieu": [
         "Pass me the jelly, please.",
         "Pass me the jam, please.",
         "Pass me the juice, please."
        ],
        "buoc": [
-        "Trước tên món ăn trong mẫu câu này phải có the.",
-        "Ba câu kia đều có the.",
-        "Vậy câu thiếu the là câu sai."
+        "Mẫu câu: Pass me the + món ăn, please.",
+        "me đứng ngay sau Pass.",
+        "Vậy Pass the jelly me, please. là sai."
        ],
        "vi_sao_sai": {
         "Pass me the jelly, please.": "Câu này đúng.",
         "Pass me the jam, please.": "Câu này đúng.",
         "Pass me the juice, please.": "Câu này đúng."
-       }
+       },
+       "cau": "Câu nào SAI?"
       },
       "G2U7|np6": {
        "cau": "Nhận đồ xong thì nói gì cho lịch sự?",
@@ -193192,7 +193191,7 @@
        "buoc": [
         "Pass me the jam. nghe như một mệnh lệnh.",
         "Thêm please thì thành lời nhờ nhã nhặn.",
-        "Đó là tác dụng duy nhất của nó ở đây."
+        "Đó là tác dụng của nó ở đây."
        ],
        "vi_sao_sai": {
         "Để câu dài hơn": "Độ dài không phải mục đích.",
@@ -195872,7 +195871,7 @@
        ],
        "buoc": [
         "Chủ ngữ I nên động từ giữ nguyên want.",
-        "Trước danh từ số nhiều dùng some, không dùng a.",
+        "Trước danh từ số nhiều không dùng a; ở đây dùng some.",
         "I want some yams."
        ],
        "vi_sao_sai": {
@@ -213255,7 +213254,7 @@
        ]
       },
       "G3U5|np3": {
-       "cau": "Sau động từ <b>like</b> thì động từ kia ở dạng nào?",
+       "cau": "Trong mẫu nói sở thích của bài này, sau <b>like</b> động từ ở dạng nào?",
        "dung": "Thêm -ing",
        "nhieu": [
         "Dạng gốc",
@@ -213264,7 +213263,7 @@
        ],
        "buoc": [
         "I like swimming. · She likes drawing.",
-        "Sau like luôn là dạng thêm -ing trong bài này.",
+        "Trong bài này, sau like dùng dạng thêm -ing.",
         "Vậy I like swim là sai."
        ],
        "vi_sao_sai": {
@@ -213282,7 +213281,7 @@
         "My hobby is painting."
        ],
        "buoc": [
-        "Sau like phải thêm -ing.",
+        "Trong mẫu này, sau like dùng dạng -ing.",
         "swim phải thành swimming.",
         "Vậy I like swim. là sai."
        ],
@@ -220782,7 +220781,7 @@
        ],
        "buoc": [
         "play football · play chess · play badminton.",
-        "Tên môn thể thao để trần, không có mạo từ.",
+        "Khi nói chơi một môn thể thao nói chung, không dùng mạo từ.",
         "Khác với nhạc cụ: play the piano có the."
        ],
        "vi_sao_sai": {
@@ -238576,7 +238575,7 @@
         "I having breakfast at six thirty."
        ],
        "buoc": [
-        "Bữa ăn trong ngày KHÔNG có mạo từ: have breakfast, have lunch.",
+        "Nói bữa ăn hằng ngày thường không dùng mạo từ: have breakfast, have lunch.",
         "Trước giờ thì dùng at, không có the.",
         "I have breakfast at six thirty."
        ],
@@ -238590,23 +238589,23 @@
        ]
       },
       "G4U2|np6": {
-       "cau": "Câu nào SAI?",
-       "dung": "I go to the school at seven.",
+       "dung": "I goes to school at seven.",
        "nhieu": [
         "I go to school at seven.",
         "I go to bed at nine.",
         "I get up at six."
        ],
        "buoc": [
-        "go to school và go to bed là cụm cố định, KHÔNG có mạo từ.",
-        "Thêm the vào là nói về toà nhà, không phải việc đi học.",
-        "Ở đây đang nói thói quen hằng ngày nên bỏ the."
+        "Chủ ngữ I đi với go, không thêm -es.",
+        "goes dùng với he / she / it và danh từ số ít.",
+        "Vậy I goes to school at seven. là sai."
        ],
        "vi_sao_sai": {
-        "I go to school at seven.": "Đúng — không mạo từ.",
-        "I go to bed at nine.": "Đúng — cũng không mạo từ.",
-        "I get up at six.": "Đúng — get up không cần gì thêm."
-       }
+        "I go to school at seven.": "Đúng.",
+        "I go to bed at nine.": "Đúng.",
+        "I get up at six.": "Đúng."
+       },
+       "cau": "Câu nào SAI?"
       }
      },
      "tu_nghia": {
@@ -240162,7 +240161,7 @@
        ]
       },
       "G4U3|np5": {
-       "cau": "Câu nào SAI?",
+       "cau": "Câu nào KHÔNG hợp lý (câu đáp lệch câu hỏi)?",
        "dung": "What do you do on Saturday and on Sunday? It's Saturday.",
        "nhieu": [
         "I study at school from Monday to Friday.",
@@ -247996,7 +247995,7 @@
         "I like art because I want to be a painter."
        ],
        "buoc": [
-        "Câu hỏi Wh- ở hiện tại đơn cần trợ động từ do.",
+        "Câu hỏi Why + chủ ngữ + động từ thường ở hiện tại đơn cần trợ động từ do/does (với you dùng do).",
         "«Why you like maths?» thiếu hẳn chữ do.",
         "Vậy Why you like maths? là sai."
        ],
@@ -249398,7 +249397,7 @@
        ]
       },
       "G4U9|np2": {
-       "cau": "“Is your sports day in June?” — trả lời PHỦ ĐỊNH kèm thông tin đúng thế nào?",
+       "cau": "“Is your sports day in June?” — ngày hội vào tháng Bảy. Trả lời PHỦ ĐỊNH kèm thông tin đúng thế nào?",
        "dung": "No, it isn't. It's in July.",
        "nhieu": [
         "No, it isn't. It's on July.",
@@ -249485,16 +249484,16 @@
       },
       "G4U9|np6": {
        "cau": "Trong cụm <b>sports day</b>, vì sao chữ <i>sports</i> có s?",
-       "dung": "Vì nó nói về nhiều môn thể thao cùng lúc",
+       "dung": "Vì sports day là tên gọi cố định, học thuộc cả cụm",
        "nhieu": [
         "Vì đó là danh từ số nhiều làm chủ ngữ",
         "Vì mọi từ ghép đều thêm s",
         "Vì viết nhầm nhưng vẫn chấp nhận"
        ],
        "buoc": [
-        "Ngày hội ấy có nhiều môn: chạy, nhảy, kéo co.",
-        "Nên phần đầu của cụm giữ dạng số nhiều: sports.",
-        "Nhưng cả cụm sports day vẫn là MỘT sự kiện, chia số ít."
+        "sports day là tên gọi cố định của ngày hội thể thao.",
+        "Chữ s ở sports thuộc cụm ấy, học thuộc cả cụm.",
+        "Cả cụm sports day vẫn là MỘT sự kiện, chia số ít."
        ],
        "vi_sao_sai": {
         "Vì đó là danh từ số nhiều làm chủ ngữ": "Cả cụm vẫn chia số ít.",
@@ -253918,7 +253917,7 @@
        ],
        "buoc": [
         "Tiếng Anh có những chỗ đi với giới từ cố định.",
-        "Làm việc ở nông trại luôn là <b>work on a farm</b>.",
+        "Làm việc ở nông trại nói là <b>work on a farm</b>.",
         "Đáp án là <b>on</b>."
        ],
        "vi_sao_sai": {
@@ -255403,7 +255402,7 @@
         "are"
        ],
        "buoc": [
-        "Nói về BỘ PHẬN mình có thì dùng have / has.",
+        "Nói về tóc, mắt, khuôn mặt mình có thì dùng have / has.",
         "She là ngôi thứ ba số ít → has.",
         "Đáp án là <b>has</b>."
        ],
@@ -255427,7 +255426,7 @@
        ],
        "buoc": [
         "Sau chỗ trống là TÍNH TỪ <b>tall</b>.",
-        "Tả bằng tính từ thì dùng is; has chỉ dùng khi tả bộ phận (has long hair).",
+        "Tả bằng tính từ thì dùng is; tả tóc, mắt, khuôn mặt thì dùng has (has big eyes).",
         "Đáp án là <b>is</b>."
        ],
        "vi_sao_sai": {
@@ -255450,12 +255449,12 @@
        ],
        "buoc": [
         "Tóc là thứ mình CÓ → dùng has.",
-        "hair là danh từ không đếm được, không thêm s.",
+        "Nói cả mái tóc thì hair không thêm s.",
         "Câu đúng là <b>She has short hair.</b>"
        ],
        "vi_sao_sai": {
         "She is short hair.": "Tả bộ phận thì dùng has, không dùng is.",
-        "She has short hairs.": "hair không thêm s.",
+        "She has short hairs.": "Nói cả mái tóc thì hair không thêm s.",
         "She have short hair.": "She đi với has."
        },
        "nghe": [
@@ -261582,7 +261581,7 @@
         "Go straight and turning left."
        ],
        "buoc": [
-        "Câu ra lệnh / chỉ đường bắt đầu bằng động từ dạng GỐC.",
+        "Câu chỉ đường thường bắt đầu bằng động từ dạng GỐC.",
         "turn left không có the ở giữa.",
         "Câu đúng là <b>Go straight and turn left.</b>"
        ],
@@ -263044,7 +263043,7 @@
        ]
       },
       "G4U18|np3": {
-       "cau": "___ is the skirt? – It's two hundred thousand dong.",
+       "cau": "___ is the skirt? – It's one hundred thousand dong.",
        "dung": "How much",
        "nhieu": [
         "How many",
@@ -263075,7 +263074,7 @@
        ],
        "buoc": [
         "hundred và thousand đứng NGAY SAU một con số.",
-        "Trong trường hợp ấy chúng không bao giờ thêm s.",
+        "Trong trường hợp ấy chúng không thêm s.",
         "Đáp án là <b>two hundred thousand dong</b>."
        ],
        "vi_sao_sai": {
@@ -264678,11 +264677,11 @@
        ],
        "buoc": [
         "Trạng từ tả CÁCH làm thì đứng SAU động từ.",
-        "Và phải dùng dạng -ly: loudly, không phải loud.",
+        "Và ở đây dùng dạng -ly: loudly, không phải loud.",
         "Câu đúng là <b>Lions roar loudly.</b>"
        ],
        "vi_sao_sai": {
-        "Lions loudly roar.": "Trạng từ phải đứng sau động từ.",
+        "Lions loudly roar.": "Ở câu này, loudly đứng sau roar.",
         "Lions roar loud.": "loud là tính từ; ở đây cần loudly.",
         "Lions are roar loudly.": "Thừa are."
        },
@@ -267750,7 +267749,7 @@
        ],
        "buoc": [
         "Câu hỏi dùng động từ <b>live</b>, nên câu trả lời cũng dùng live.",
-        "Sau live phải có giới từ <b>in</b> rồi mới tới nơi chốn.",
+        "Ở đây, sau live dùng <b>in</b> rồi mới tới nơi chốn.",
         "I live in the city."
        ],
        "vi_sao_sai": {
@@ -267763,7 +267762,7 @@
        ]
       },
       "G5U1|np7": {
-       "cau": "Câu nào hỏi về SỞ THÍCH?",
+       "cau": "Câu nào hỏi về thứ em thích NHẤT?",
        "dung": "What's your favourite food?",
        "nhieu": [
         "Where are you from?",
@@ -267771,8 +267770,8 @@
         "What's your name?"
        ],
        "buoc": [
-        "Sở thích là thứ mình thích nhất — tiếng Anh là favourite.",
-        "Câu có chữ favourite chính là câu hỏi sở thích.",
+        "Thứ mình thích nhất — tiếng Anh dùng favourite.",
+        "Câu có chữ favourite là câu hỏi thứ thích nhất.",
         "Ba câu kia hỏi nơi ở, tuổi và tên."
        ],
        "vi_sao_sai": {
@@ -272625,7 +272624,7 @@
        ]
       },
       "G5U4|np2": {
-       "cau": "Trạng từ tần suất như <i>always</i> đứng ở đâu trong câu?",
+       "cau": "Trong câu có động từ thường như <i>I always brush my teeth</i>, <i>always</i> đứng ở đâu?",
        "dung": "Trước động từ thường",
        "nhieu": [
         "Ở cuối câu, luôn luôn",
@@ -272715,7 +272714,7 @@
         "không có từ nào"
        ],
        "buoc": [
-        "Chơi nhạc cụ thì luôn có the: play the piano, play the guitar.",
+        "Nói chơi nhạc cụ, bài này dùng the: play the piano, play the guitar.",
         "Chơi thể thao thì lại không có: play football.",
         "Vậy ở đây dùng the."
        ],
@@ -277480,7 +277479,7 @@
        }
       },
       "G5U7|np6": {
-       "cau": "Sau cụm <b>he thinks it's</b> thì cần từ loại gì?",
+       "cau": "Trong <i>Because he thinks it's interesting</i>, từ <b>interesting</b> thuộc từ loại gì?",
        "dung": "Một tính từ",
        "nhieu": [
         "Một danh từ số nhiều",
@@ -277489,7 +277488,7 @@
        ],
        "buoc": [
         "Because he thinks it's fun. · … it's interesting.",
-        "Chỗ ấy luôn là một từ tả tính chất.",
+        "Trong câu này, chỗ ấy là một từ tả tính chất.",
         "Vậy đó là tính từ."
        ],
        "vi_sao_sai": {
@@ -278953,7 +278952,7 @@
       },
       "G5U8|np4": {
        "cau": "<b>Whose</b> và <b>Who's</b> khác nhau thế nào?",
-       "dung": "Whose hỏi của ai, Who's là Who is",
+       "dung": "Whose hỏi của ai; Who's thường là Who is",
        "nhieu": [
         "Hai từ giống hệt nhau",
         "Whose là Who is, Who's hỏi của ai",
@@ -280360,7 +280359,7 @@
        ]
       },
       "G5U9|np2": {
-       "cau": "“Were you at the campsite yesterday?” — trả lời KHẲNG ĐỊNH thế nào?",
+       "cau": "“Were you at the campsite yesterday?” (hỏi cả nhóm) — trả lời KHẲNG ĐỊNH thế nào?",
        "dung": "Yes, we were.",
        "nhieu": [
         "Yes, we was.",
@@ -280382,7 +280381,7 @@
        ]
       },
       "G5U9|np3": {
-       "cau": "“Were you at the theatre?” — trả lời PHỦ ĐỊNH thế nào?",
+       "cau": "“Were you at the theatre?” (hỏi cả nhóm) — trả lời PHỦ ĐỊNH thế nào?",
        "dung": "No, we weren't.",
        "nhieu": [
         "No, we wasn't.",
@@ -286407,7 +286406,7 @@
        ]
       },
       "G5U13|np2": {
-       "cau": "Điền giới từ: We eat moon cakes ___ Mid-Autumn Festival.",
+       "cau": "Điền giới từ: We eat moon cakes ___ the Mid-Autumn Festival.",
        "dung": "at",
        "nhieu": [
         "on",
@@ -286416,7 +286415,7 @@
        ],
        "buoc": [
         "Mid-Autumn Festival là một DỊP LỄ, không phải một ngày cụ thể.",
-        "Với festival thì dùng at; với ngày có chữ Day thì dùng on.",
+        "Ở đây nói cả dịp lễ nên dùng at; ngày có chữ Day thì dùng on.",
         "Đáp án là <b>at</b>."
        ],
        "vi_sao_sai": {
@@ -289533,13 +289532,13 @@
         "I have a sore throat. I shoulds drink warm water."
        ],
        "buoc": [
-        "Nói bệnh thì dùng have, không dùng am.",
+        "Với tên triệu chứng như a sore throat, dùng have, không dùng am.",
         "Sau should thì động từ giữ dạng gốc: drink.",
         "Câu đúng là <b>I have a sore throat. I should drink warm water.</b>"
        ],
        "vi_sao_sai": {
         "I have a sore throat. I should drinking warm water.": "Sau should không thêm -ing.",
-        "I am a sore throat. I should drink warm water.": "Nói bệnh phải dùng have.",
+        "I am a sore throat. I should drink warm water.": "Với a sore throat phải dùng have.",
         "I have a sore throat. I shoulds drink warm water.": "should không thêm s."
        },
        "nghe": [
@@ -291178,7 +291177,7 @@
         "It's cool in autumn, so I wears a blouse."
        ],
        "buoc": [
-        "Thời tiết thì dùng It’s; jeans thì không có a.",
+        "Thời tiết dùng It's (có dấu nháy); jeans là số nhiều nên không đi với a.",
         "Chủ ngữ I đi với wear, không phải wears.",
         "Câu đúng là <b>It's cool in autumn, so I wear a blouse.</b>"
        ],
@@ -294204,7 +294203,7 @@
         "Đáp án là <b>by</b>."
        ],
        "vi_sao_sai": {
-        "on": "on chỉ dùng trong on foot (đi bộ).",
+        "on": "on không đứng ngay trước bus khi không có mạo từ (nói by bus hoặc on the bus).",
         "in": "in dùng khi nói in a car, nhưng mẫu của unit là by bus.",
         "with": "with là “cùng với”, không chỉ phương tiện."
        },
@@ -294222,7 +294221,7 @@
        ],
        "buoc": [
         "Đây là ngoại lệ phải nhớ.",
-        "Đi bộ luôn là <b>on foot</b> — dùng on, và foot ở số ít.",
+        "Đi bộ nói là <b>on foot</b> — dùng on, và foot ở số ít.",
         "Đáp án là <b>on foot</b>."
        ],
        "vi_sao_sai": {
@@ -295727,7 +295726,7 @@
         "they're"
        ],
        "buoc": [
-        "Sau think cần một câu đầy đủ: chủ ngữ + động từ.",
+        "Ở đây sau think là một mệnh đề: chủ ngữ + động từ.",
         "Chủ ngữ là it, động từ là is → it's.",
         "Đáp án là <b>it's</b>."
        ],

@@ -1,5 +1,150 @@
 <!DOCTYPE html>
 <html lang="en"><head><script>/* ==VA-DUPHONGGH-05-12== ban du phong GitHub: tieng -> kho tieng-1/tieng-2 */(function(){var T1="https://xuancongspk4d-cmd.github.io/tieng-1/",T2="https://xuancongspk4d-cmd.github.io/tieng-2/";function map(u){try{if(!u||typeof u!=="string")return u;var x=new URL(u,location.href),k=null;if(x.hostname==="audio.thaycong.com")k=x.pathname.slice(1);else if(x.origin===location.origin&&/^\/audio\//i.test(x.pathname))k=x.pathname.slice(7);if(k===null)return u;var d=decodeURIComponent(k);if(/^(USA1|USA2|USOC|assess)/i.test(d.split("/").pop()))return u;if(d.indexOf("/")<0)return T1+k+x.search;if(d.indexOf("luyen-noi/")===0)return "https://audio.thaycong.com/"+k;return T2+k+x.search;}catch(e){return u;}}window.__duPhongTieng=map;function boc(P){var d=Object.getOwnPropertyDescriptor(P,"src");if(d&&d.set)Object.defineProperty(P,"src",{get:d.get,set:function(v){d.set.call(this,map(v));},configurable:true});}boc(HTMLMediaElement.prototype);boc(HTMLSourceElement.prototype);var sa=Element.prototype.setAttribute;Element.prototype.setAttribute=function(n,v){if((this instanceof HTMLMediaElement||this instanceof HTMLSourceElement)&&String(n).toLowerCase()==="src")v=map(v);return sa.call(this,n,v);};var A=window.Audio;if(A){var N=function(s){return arguments.length?new A(map(s)):new A();};N.prototype=A.prototype;window.Audio=N;}var f=window.fetch;if(f)window.fetch=function(i,o){try{if(typeof i==="string")i=map(i);else if(i instanceof URL)i=map(String(i));else if(typeof Request!=="undefined"&&i instanceof Request){var m=map(i.url);if(m!==i.url)i=new Request(m,i);}}catch(_){}return f.call(this,i,o);};var xo=XMLHttpRequest.prototype.open;XMLHttpRequest.prototype.open=function(m,u){arguments[1]=map(u);return xo.apply(this,arguments);};function quet(){try{var e=document.querySelectorAll("audio[src],source[src],video[src]");for(var i=0;i<e.length;i++){var s=e[i].getAttribute("src"),m=map(s);if(m!==s)sa.call(e[i],"src",m);}}catch(_){}}var n=0,t=setInterval(function(){quet();if(++n>40)clearInterval(t);},500);document.addEventListener("DOMContentLoaded",quet);})();</script><meta name="robots" content="noindex,nofollow"><meta charset="utf-8"><!--VA-LAMNHE-25-09 · trang làm bài nhẹ — SINH TỪ trang học bằng sinh_lam_nhe.py, đừng sửa tay-->
+<script id="VA-HANGCHONOP-09-12">
+/* ==VA-HANGCHONOP-09-12== · HÀNG CHỜ NỘP BÀI KHI SUPABASE / MẠNG HỎNG (thầy 09/12: «làm thêm lớp đó cho khi supabase hỏng»).
+   Bọc window.fetch, CHỈ nhìn POST tới /rest/v1/submissions (bài làm). Gửi hỏng vì MẠNG (fetch ném lỗi) hoặc MÁY CHỦ 5xx / 408 / 429
+   → cất nguyên yêu cầu vào localStorage['hangChoNop'] + báo em «bài đã giữ trên máy, sẽ tự gửi lại».
+   KHÔNG đổi kết quả trả về: mã nộp vẫn nhận đúng lỗi như cũ (vẫn hiện nút nộp lại, sổ lỗi VA-SOLOI vẫn ghi).
+   Tự gửi lại: 4 giây sau khi mở trang · khi có mạng lại (online) · khi quay lại tab · mỗi 60 giây khi còn bài chờ.
+   2xx → xoá khỏi hàng · 4xx (409 trùng, 400 hồ sơ không còn…) → bỏ (gửi lại cũng vô ích) · mạng/5xx → giữ, thử sau. Quá 7 ngày → bỏ.
+   Chống trùng: cùng nội dung (body) chỉ giữ một bản; em bấm nộp lại mà lần ấy vào được → xoá bản đang chờ trùng nội dung.
+   Không giữ: BOARD-… (tín hiệu trên lớp), GAME-…, phiếu bình chọn (poll) — gửi muộn vô nghĩa.
+   Chèn ở VÙNG NGOÀI gói, ngay sau <head>, TRƯỚC mọi lớp bọc fetch khác → thấy body cuối cùng; gửi lại bằng fetch gốc. Nguồn: va_hangchonop.py */
+(function () {
+  var W = window;
+  if (W.__hangChoNop) return; W.__hangChoNop = 1;
+  var goc = W.fetch;
+  if (typeof goc !== 'function') return;
+  var KHOA = 'hangChoNop', TOI_DA = 40, HAN = 7 * 864e5, CO_BAN = 300000;
+  function doc() {
+    try { var a = JSON.parse(W.localStorage.getItem(KHOA) || '[]'); return Array.isArray(a) ? a : []; } catch (_) { return []; }
+  }
+  function luu(a) {
+    try {
+      if (!a.length) W.localStorage.removeItem(KHOA);
+      else W.localStorage.setItem(KHOA, JSON.stringify(a));
+      return true;
+    } catch (_) { return false; }
+  }
+  function laNop(u, o) {
+    try {
+      if (typeof u !== 'string' || !o || typeof o.body !== 'string') return false;
+      if (String(o.method || '').toUpperCase() !== 'POST') return false;
+      return /\/rest\/v1\/submissions(\?|$)/.test(u);
+    } catch (_) { return false; }
+  }
+  function nenGiu(body) {
+    try {
+      var g = JSON.parse(body); if (!g || typeof g !== 'object' || Array.isArray(g)) return false;
+      var ls = String(g.lesson || '');
+      if (/^(BOARD|GAME)-/.test(ls)) return false;
+      var it = g.items;
+      if (Array.isArray(it) && it[0] && (it[0].q === 'poll' || it[0].q === 'here')) return false;
+      return true;
+    } catch (_) { return false; }
+  }
+  function layDau(o) {
+    var h = {}, src = o.headers;
+    try {
+      if (src && typeof src.forEach === 'function' && !Array.isArray(src)) src.forEach(function (v, k) { h[k] = v; });
+      else if (Array.isArray(src)) src.forEach(function (p) { h[p[0]] = p[1]; });
+      else if (src) for (var k in src) if (Object.prototype.hasOwnProperty.call(src, k)) h[k] = src[k];
+    } catch (_) {}
+    return h;
+  }
+  function loiTam(st) { return st >= 500 || st === 408 || st === 429; }
+  var hop = null, hen = 0;
+  function bao(chu, mau) {
+    try {
+      var D = W.document; if (!D || !D.body) return;
+      if (!hop) {
+        hop = D.createElement('div'); hop.id = 'hangChoNopBao';
+        hop.style.cssText = 'position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:2147482000;max-width:92vw;'
+          + 'box-sizing:border-box;padding:12px 16px;border-radius:12px;font:600 15px/1.4 system-ui,sans-serif;'
+          + 'box-shadow:0 6px 24px rgba(0,0,0,.35);text-align:center;';
+        D.body.appendChild(hop);
+      }
+      hop.style.background = mau || '#7a4b00'; hop.style.color = '#fff'; hop.textContent = chu; hop.style.display = 'block';
+      clearTimeout(hen); hen = setTimeout(function () { if (hop) hop.style.display = 'none'; }, 9000);
+    } catch (_) {}
+  }
+  function giu(u, o) {
+    var a = doc(), b = o.body;
+    if (b.length > CO_BAN) return false;
+    for (var i = 0; i < a.length; i++) if (a[i].b === b) return true;
+    a.push({ luc: Date.now(), u: u, h: layDau(o), b: b, n: 0 });
+    while (a.length > TOI_DA) a.shift();
+    return luu(a);
+  }
+  function boTrung(b) {
+    var a = doc(), c = a.filter(function (x) { return x.b !== b; });
+    if (c.length !== a.length) luu(c);
+  }
+  var dangGui = false;
+  function guiLai() {
+    if (dangGui) return;
+    var a = doc(); if (!a.length) return;
+    var bay = Date.now();
+    a = a.filter(function (x) { return x && x.u && typeof x.b === 'string' && bay - (x.luc || 0) < HAN; });
+    luu(a);
+    var x = null;
+    for (var i = 0; i < a.length; i++) if (!a[i].dang || bay - a[i].dang > 30000) { x = a[i]; break; }
+    if (!x) return;
+    x.dang = bay; luu(a);
+    dangGui = true;
+    var xong = function (bo) {
+      dangGui = false;
+      var c = doc(), con = [];
+      for (var j = 0; j < c.length; j++) {
+        if (c[j].b === x.b) { if (!bo) { c[j].dang = 0; c[j].n = (c[j].n || 0) + 1; con.push(c[j]); } }
+        else con.push(c[j]);
+      }
+      luu(con);
+      if (bo === 'ok') {
+        if (!con.length) bao('✅ Đã gửi xong bài đang chờ lên máy chủ.', '#1f6b3a');
+        setTimeout(guiLai, 300);
+      }
+    };
+    try {
+      goc.call(W, x.u, { method: 'POST', headers: x.h, body: x.b }).then(function (r) {
+        var st = (r && r.status) || 0;
+        if (r && r.ok) xong('ok');
+        else if (st && !loiTam(st)) xong('bo');
+        else xong(false);
+      }, function () { xong(false); });
+    } catch (_) { xong(false); }
+  }
+  W.fetch = function (u, o) {
+    var nop = laNop(u, o);
+    var p = goc.apply(this, arguments);
+    if (!nop) return p;
+    var b = o.body;
+    return p.then(function (r) {
+      try {
+        if (r && r.ok) boTrung(b);
+        else if (r && loiTam(r.status) && nenGiu(b) && giu(u, o))
+          bao('📶 Máy chủ đang trục trặc — bài của em đã được GIỮ TRÊN MÁY và sẽ tự gửi lại. Đừng xoá dữ liệu trình duyệt nhé.');
+      } catch (_) {}
+      return r;
+    }, function (e) {
+      try {
+        if (nenGiu(b) && giu(u, o))
+          bao('📶 Mạng đang trục trặc — bài của em đã được GIỮ TRÊN MÁY và sẽ tự gửi lại khi có mạng.');
+      } catch (_) {}
+      throw e;
+    });
+  };
+  W.fetch.__daBocHangCho = 1;
+  W.__hangChoNopXem = function () { return doc(); };
+  W.__hangChoNopGui = guiLai;
+  try {
+    setTimeout(guiLai, 4000);
+    setInterval(function () { if (doc().length) guiLai(); }, 60000);
+    W.addEventListener('online', function () { setTimeout(guiLai, 1500); });
+    W.document.addEventListener('visibilitychange', function () { if (!W.document.hidden) setTimeout(guiLai, 1000); });
+  } catch (_) {}
+})();
+</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>B1-C7L1 · Wildlife Watch: tigers and sea turtles · làm bài</title>
 <style>
@@ -64,7 +209,7 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <div class="vi">Trang này dùng khi trang học trên máy không mở được. Số câu giống hệt trang học. Làm xong phần nào bấm «📤 Nộp phần này» — biết điểm ngay.</div>
 <div id="vao"></div>
 <section class="phan" data-si="7" data-p="1">
-<div class="phead"><span class="pso">Phần 1/5</span> · ✍ Skill check · checkable or opinion? · câu 1–3</div>
+<div class="phead"><span class="pso">Phần 1/6</span> · ✍ Skill check · checkable or opinion? · câu 1–3</div>
 <details class="hoc"><summary>📘 Học trước khi làm · Today&#x27;s plan</summary><div class="kick k-sky"><span class="dot"></span>Lesson 1 · Listening</div>
   <h2>Today’s plan · 60 minutes</h2>
 <div class="vi">Các chặng của buổi hôm nay.</div>
@@ -121,7 +266,7 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
 <section class="phan" data-si="8" data-p="2">
-<div class="phead"><span class="pso">Phần 2/5</span> · 🎧 Listen 1 · the news · câu 4–8</div>
+<div class="phead"><span class="pso">Phần 2/6</span> · 🎧 Listen 1 · the news · câu 4–8</div>
 
 <div class="cham"><div class="rws-body">
     <div class="rws-left">
@@ -143,27 +288,27 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
           <div class="qhead">Questions 4–8 · Multiple choice</div>
           <span class="qrule">Choose the correct answer, <b>A</b>, <b>B</b> or <b>C</b></span>
           <div class="qvi-vi">👉 Nghe toàn bộ bản tin. Chọn đáp án đúng A, B hoặc C.</div>
-          <div class="qitem" data-qn="4" id="rq4" data-loi="2" data-loi-tay="1" data-cum="2:Today we have two stories, one about tigers and one about sea turtles."><div class="qt"><span class="qno">4</span>What are today’s two stories about?</div>
+          <div class="qitem" data-qn="4" id="rq4" data-loi="2" data-loi-tay="1" data-cum="2:Today we have two stories, one about tigers and one about sea turtles." data-cum-t="7.55-17.36"><div class="qt"><span class="qno">4</span>What are today’s two stories about?</div>
             <div class="qopt" data-q="q4">A · tigers and bees</div>
             <div class="qopt" data-q="q4" data-ok="">B · tigers and sea turtles</div>
             <div class="qopt" data-q="q4">C · elephants and sea turtles</div>
           </div>
-          <div class="qitem" data-qn="5" id="rq5" data-loi="5" data-loi-tay="1" data-cum="5:part of the increase came from better ways of counting tigers, such as camera traps. But in some countries, protection has also helped tiger numbers to grow."><div class="qt"><span class="qno">5</span>Why was the 2022 estimate higher than the earlier one?</div>
+          <div class="qitem" data-qn="5" id="rq5" data-loi="5" data-loi-tay="1" data-cum="5:part of the increase came from better ways of counting tigers, such as camera traps. But in some countries, protection has also helped tiger numbers to grow." data-cum-t="47.69-60.83"><div class="qt"><span class="qno">5</span>Why was the 2022 estimate higher than the earlier one?</div>
             <div class="qopt" data-q="q5">A · Tigers moved into new countries.</div>
             <div class="qopt" data-q="q5">B · Many more tigers were born that year.</div>
             <div class="qopt" data-q="q5" data-ok="">C · Counting got better, and protection also helped in some places.</div>
           </div>
-          <div class="qitem" data-qn="6" id="rq6" data-loi="10" data-loi-tay="1" data-cum="10:Côn Đảo National Park is the main place in Việt Nam where green turtles lay their eggs."><div class="qt"><span class="qno">6</span>Why is Côn Đảo important for green turtles in Việt Nam?</div>
+          <div class="qitem" data-qn="6" id="rq6" data-loi="10" data-loi-tay="1" data-cum="10:Côn Đảo National Park is the main place in Việt Nam where green turtles lay their eggs." data-cum-t="115.59-135.71"><div class="qt"><span class="qno">6</span>Why is Côn Đảo important for green turtles in Việt Nam?</div>
             <div class="qopt" data-q="q6" data-ok="">A · It is a major nesting site for green turtles.</div>
             <div class="qopt" data-q="q6">B · It is where they spend the winter.</div>
             <div class="qopt" data-q="q6">C · It is the only place they can find food.</div>
           </div>
-          <div class="qitem" data-qn="7" id="rq7" data-loi="10" data-loi-tay="1" data-cum="10:The nesting season runs from April to November."><div class="qt"><span class="qno">7</span>When do the turtles come to nest on Côn Đảo?</div>
+          <div class="qitem" data-qn="7" id="rq7" data-loi="10" data-loi-tay="1" data-cum="10:The nesting season runs from April to November." data-cum-t="115.59-135.71"><div class="qt"><span class="qno">7</span>When do the turtles come to nest on Côn Đảo?</div>
             <div class="qopt" data-q="q7">A · only in October</div>
             <div class="qopt" data-q="q7">B · from November to April</div>
             <div class="qopt" data-q="q7" data-ok="">C · from April to November</div>
           </div>
-          <div class="qitem" data-qn="8" id="rq8" data-loi="12" data-loi-tay="1" data-cum="12:They move the nests to safe places on the beach"><div class="qt"><span class="qno">8</span>What do the rangers do with the nests?</div>
+          <div class="qitem" data-qn="8" id="rq8" data-loi="12" data-loi-tay="1" data-cum="12:They move the nests to safe places on the beach" data-cum-t="139.99-151.01"><div class="qt"><span class="qno">8</span>What do the rangers do with the nests?</div>
             <div class="qopt" data-q="q8" data-ok="">A · They carry them to safer spots on the beach.</div>
             <div class="qopt" data-q="q8">B · They leave them where they are.</div>
             <div class="qopt" data-q="q8">C · They take the eggs to a zoo.</div>
@@ -176,7 +321,7 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
 <section class="phan" data-si="9" data-p="3">
-<div class="phead"><span class="pso">Phần 3/5</span> · 🎧 Listen 2 · checkable or opinion? · câu 9–14</div>
+<div class="phead"><span class="pso">Phần 3/6</span> · 🎧 Listen 2 · checkable or opinion? · câu 9–14</div>
 
 <div class="cham"><div class="rws-body">
     <div class="rws-left">
@@ -196,27 +341,27 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
       <div class="rqs">
         <div class="qgroup">
           <div class="qhead">Questions 9–14 · Checkable or opinion? · Notes</div>
-          <span class="qrule">Questions 9–11: choose <b>A</b>, <b>B</b> or <b>C</b>. Questions 12–14: complete the notes.</span>
+          <span class="qrule">Questions 9–14: choose <b>A</b>, <b>B</b> or <b>C</b>. Questions 9–14: complete the notes.</span>
           <div class="qvi-vi">👉 Nghe lại. Câu 9–11: chọn câu kiểm chứng được / câu ý kiến. Câu 12–14: điền MỘT TỪ VÀ/HOẶC MỘT SỐ lấy từ bài nghe.</div>
-          <div class="qitem" data-qn="9" id="rq9" data-loi="3" data-loi-tay="1" data-cum="3:That's around forty percent more than the number in the IUCN's earlier estimate."><div class="qt"><span class="qno">9</span>Which sentence from the news is <b>checkable</b>?</div>
+          <div class="qitem" data-qn="9" id="rq9" data-loi="3" data-loi-tay="1" data-cum="3:That's around forty percent more than the number in the IUCN's earlier estimate." data-cum-t="17.43-42.06"><div class="qt"><span class="qno">9</span>Which sentence from the news is <b>checkable</b>?</div>
             <div class="qopt" data-q="q9">A · “That’s wonderful news!”</div>
             <div class="qopt" data-q="q9" data-ok="">B · “That’s around forty percent more than the number in the IUCN’s earlier estimate.”</div>
             <div class="qopt" data-q="q9">C · “It’s the best job in the world, in my opinion.”</div>
           </div>
-          <div class="qitem" data-qn="10" id="rq10" data-loi="6" data-loi-tay="1" data-cum="6:I think that's really encouraging."><div class="qt"><span class="qno">10</span>Which sentence is an <b>opinion</b>?</div>
+          <div class="qitem" data-qn="10" id="rq10" data-loi="6" data-loi-tay="1" data-cum="6:I think that's really encouraging." data-cum-t="60.93-69.79"><div class="qt"><span class="qno">10</span>Which sentence is an <b>opinion</b>?</div>
             <div class="qopt" data-q="q10">A · “The IUCN published a tiger population estimate in 2022.”</div>
             <div class="qopt" data-q="q10">B · “WWF says that tigers have probably died out in the wild in Việt Nam, Cambodia and Laos.”</div>
             <div class="qopt" data-q="q10" data-ok="">C · “I think that’s really encouraging.”</div>
           </div>
-          <div class="qitem" data-qn="11" id="rq11" data-loi="10" data-loi-tay="1" data-cum="10:In October 2025, the park reported that it had released about one hundred and twenty thousand hatchlings into the sea that season."><div class="qt"><span class="qno">11</span>Which sentence is <b>checkable</b>?</div>
+          <div class="qitem" data-qn="11" id="rq11" data-loi="10" data-loi-tay="1" data-cum="10:In October 2025, the park reported that it had released about one hundred and twenty thousand hatchlings into the sea that season." data-cum-t="115.59-135.71"><div class="qt"><span class="qno">11</span>Which sentence is <b>checkable</b>?</div>
             <div class="qopt" data-q="q11">A · “Personally, I find that amazing.”</div>
             <div class="qopt" data-q="q11">B · “To me, that makes every nest worth protecting.”</div>
             <div class="qopt" data-q="q11" data-ok="">C · “In October 2025, the park reported that it had released about one hundred and twenty thousand hatchlings into the sea that season.”</div>
           </div>
-          <div class="qt">Questions 12–14 · Complete the notes using ONE WORD AND/OR A NUMBER from the recording.</div>
-          <div class="qitem" data-qn="12" id="rq12" data-loi="5" data-loi-tay="1" data-cum="5:such as camera traps"><div class="qt"><span class="qno">12</span>Part of the rise came from new ways of counting, for example <input class="gap" data-a="camera" placeholder="ONE WORD"> traps.</div></div>
-          <div class="qitem" data-qn="13" id="rq13" data-loi="7" data-loi-tay="1" data-cum="7:less than five percent of the area where they had lived in the past"><div class="qt"><span class="qno">13</span>According to WWF, wild tigers lived in under <input class="gap" data-a="5|five" placeholder="ONE WORD"> percent of the area they once occupied.</div></div>
-          <div class="qitem" data-qn="14" id="rq14" data-loi="12" data-loi-tay="1" data-cum="12:protected from animals and big waves"><div class="qt"><span class="qno">14</span>On the beach, the eggs need protection from animals and from big <input class="gap" data-a="waves" placeholder="ONE WORD"> .</div></div>
+          <div class="qt">Questions 9–14 · Complete the notes using ONE WORD AND/OR A NUMBER from the recording.</div>
+          <div class="qitem" data-qn="12" id="rq12" data-loi="5" data-loi-tay="1" data-cum="5:such as camera traps" data-cum-t="47.69-60.83"><div class="qt"><span class="qno">12</span>Part of the rise came from new ways of counting, for example <input class="gap" data-a="camera" placeholder="ONE WORD"> traps.</div></div>
+          <div class="qitem" data-qn="13" id="rq13" data-loi="7" data-loi-tay="1" data-cum="7:less than five percent of the area where they had lived in the past" data-cum-t="69.93-104.39"><div class="qt"><span class="qno">13</span>According to WWF, wild tigers lived in under <input class="gap" data-a="5|five" placeholder="ONE WORD"> percent of the area they once occupied.</div></div>
+          <div class="qitem" data-qn="14" id="rq14" data-loi="12" data-loi-tay="1" data-cum="12:protected from animals and big waves" data-cum-t="139.99-151.01"><div class="qt"><span class="qno">14</span>On the beach, the eggs need protection from animals and from big <input class="gap" data-a="waves" placeholder="ONE WORD"> .</div></div>
         </div>
       </div>
     </div>
@@ -224,8 +369,8 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
-<section class="phan" data-si="16" data-p="4" id="extra">
-<div class="phead"><span class="pso">Phần 4/5 · EXTRA</span> · ✍ Vocabulary · fill the gap · câu 15–20</div>
+<section class="phan" data-si="12" data-p="4">
+<div class="phead"><span class="pso">Phần 4/6</span> · 🎧 Dictation · câu 15–19</div>
 <details class="hoc"><summary>📘 Học trước khi làm · 🖍 Underline the attitude words</summary><div class="kick k-amber"><span class="dot"></span>🖍 Attitude words · not graded</div>
   <h2>Underline the attitude words 🖍</h2>
   <div class="sub">Find the word or words that show the speaker’s feeling. Type them in the chat.</div>
@@ -247,6 +392,24 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
   <div class="card"><div class="big">🐼 Model</div>
     <div class="sub">“Pandas spend about twelve hours a day eating bamboo. It’s <b>amazing</b> that they eat for so long!”</div></div>
   <div class="bigq">⏱ <b>About 40 seconds each</b> · one fact · one attitude word</div></details>
+<div class="cham"><div class="kick k-sky"><span class="dot"></span>🎮 Game cuối buổi · Dictation</div>
+  <h2>Listen twice and fill the gap 🎧</h2>
+<div class="vi">Nghe câu 2 lần, rồi điền 1 từ còn thiếu trước khi hết giờ ⏱. Không phân biệt chữ hoa, chữ thường.</div>
+  <div class="dictBar"><span class="dictSo">Câu tiếp: 1/5</span><span class="dictDem"></span></div>
+  <div class="dictGhi">📌 Bắt buộc ở nhà (5 câu · 1 từ) — Bấm ▶ ở từng câu để nghe lại thoải mái, không giới hạn thời gian.</div>
+  <div class="grid">
+    <div class="crow dictRow" data-qn="120" data-dt-a="9.03" data-dt-b="14.68"><span class="dictDau"><span class="qno">15</span><audio controls preload="none" src="audio/b1/b1-c7-ls1-nghe.mp3#t=9.03,14.68"></audio></span>Today we have two <input class="gap" data-a="stories" placeholder="1 word">, one about tigers and one about sea turtles.</div>
+    <div class="crow dictRow" data-qn="121" data-dt-a="44.21" data-dt-b="47.48"><span class="dictDau"><span class="qno">16</span><audio controls preload="none" src="audio/b1/b1-c7-ls1-nghe.mp3#t=44.21,47.48"></audio></span>Does it mean there are <input class="gap" data-a="suddenly" placeholder="1 word"> many more tigers?</div>
+    <div class="crow dictRow" data-qn="122" data-dt-a="82.17" data-dt-b="85.58"><span class="dictDau"><span class="qno">17</span><audio controls preload="none" src="audio/b1/b1-c7-ls1-nghe.mp3#t=82.17,85.58"></audio></span>Farms and cities have taken much of their <input class="gap" data-a="habitat" placeholder="1 word">.</div>
+    <div class="crow dictRow" data-qn="123" data-dt-a="106.27" data-dt-b="110.72"><span class="dictDau"><span class="qno">18</span><audio controls preload="none" src="audio/b1/b1-c7-ls1-nghe.mp3#t=106.27,110.72"></audio></span>I really hope other <input class="gap" data-a="countries" placeholder="1 word"> can protect the tigers they still have.</div>
+    <div class="crow dictRow" data-qn="124" data-dt-a="147.15" data-dt-b="151.02"><span class="dictDau"><span class="qno">19</span><audio controls preload="none" src="audio/b1/b1-c7-ls1-nghe.mp3#t=147.15,151.02"></audio></span>When the babies hatch, <input class="gap" data-a="rangers" placeholder="1 word"> help them reach the water.</div>
+  </div></div>
+<div class="ket"></div>
+<div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
+</section>
+<section class="phan" data-si="17" data-p="5" id="extra">
+<div class="phead"><span class="pso">Phần 5/6 · EXTRA</span> · ✍ Vocabulary · fill the gap · câu 20–25</div>
+
 <div class="cham"><div class="kick k-green"><span class="dot"></span>✍ Vocabulary · 8 words, 6 gaps</div>
   <h2>Fill the gap 🗂</h2>
   <div class="sub wbLenh">Tap a word, then tap a gap. Use each word once. 2 words are extra.</div>
@@ -255,27 +418,27 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
     <span class="tuchip">endangered</span><span class="tuchip">extinct</span><span class="tuchip">habitat</span><span class="tuchip">poacher</span><span class="tuchip">estimate</span><span class="tuchip">hatchling</span><span class="tuchip">ranger</span><span class="tuchip">die out</span>
   </div>
   <div class="grid">
-    <div class="qitem card" data-qn="15"><div class="sub"><span class="qno">15</span> The dodo is a bird that is now <select class="blank" data-w="extinct"><option value="">— chọn —</option><option>endangered</option><option>extinct</option><option>habitat</option><option>poacher</option><option>estimate</option><option>hatchling</option><option>ranger</option><option>die out</option></select> — there are none left.</div></div>
-    <div class="qitem card" data-qn="16"><div class="sub"><span class="qno">16</span> Forests are the natural <select class="blank" data-w="habitat"><option value="">— chọn —</option><option>endangered</option><option>extinct</option><option>habitat</option><option>poacher</option><option>estimate</option><option>hatchling</option><option>ranger</option><option>die out</option></select> of many monkeys.</div></div>
-    <div class="qitem card" data-qn="17"><div class="sub"><span class="qno">17</span> The police caught a <select class="blank" data-w="poacher"><option value="">— chọn —</option><option>endangered</option><option>extinct</option><option>habitat</option><option>poacher</option><option>estimate</option><option>hatchling</option><option>ranger</option><option>die out</option></select> who was hunting rhinos illegally.</div></div>
-    <div class="qitem card" data-qn="18"><div class="sub"><span class="qno">18</span> Scientists made an <select class="blank" data-w="estimate"><option value="">— chọn —</option><option>endangered</option><option>extinct</option><option>habitat</option><option>poacher</option><option>estimate</option><option>hatchling</option><option>ranger</option><option>die out</option></select> of how many birds live on the island.</div></div>
-    <div class="qitem card" data-qn="19"><div class="sub"><span class="qno">19</span> The tiny <select class="blank" data-w="hatchling"><option value="">— chọn —</option><option>endangered</option><option>extinct</option><option>habitat</option><option>poacher</option><option>estimate</option><option>hatchling</option><option>ranger</option><option>die out</option></select> came out of its egg this morning.</div></div>
-    <div class="qitem card" data-qn="20"><div class="sub"><span class="qno">20</span> A <select class="blank" data-w="ranger"><option value="">— chọn —</option><option>endangered</option><option>extinct</option><option>habitat</option><option>poacher</option><option>estimate</option><option>hatchling</option><option>ranger</option><option>die out</option></select> in the national park checks the turtle nests every night.</div></div>
+    <div class="qitem card" data-qn="15"><div class="sub"><span class="qno">20</span> The dodo is a bird that is now <select class="blank" data-w="extinct"><option value="">— chọn —</option><option>endangered</option><option>extinct</option><option>habitat</option><option>poacher</option><option>estimate</option><option>hatchling</option><option>ranger</option><option>die out</option></select> — there are none left.</div></div>
+    <div class="qitem card" data-qn="16"><div class="sub"><span class="qno">21</span> Forests are the natural <select class="blank" data-w="habitat"><option value="">— chọn —</option><option>endangered</option><option>extinct</option><option>habitat</option><option>poacher</option><option>estimate</option><option>hatchling</option><option>ranger</option><option>die out</option></select> of many monkeys.</div></div>
+    <div class="qitem card" data-qn="17"><div class="sub"><span class="qno">22</span> The police caught a <select class="blank" data-w="poacher"><option value="">— chọn —</option><option>endangered</option><option>extinct</option><option>habitat</option><option>poacher</option><option>estimate</option><option>hatchling</option><option>ranger</option><option>die out</option></select> who was hunting rhinos illegally.</div></div>
+    <div class="qitem card" data-qn="18"><div class="sub"><span class="qno">23</span> Scientists made an <select class="blank" data-w="estimate"><option value="">— chọn —</option><option>endangered</option><option>extinct</option><option>habitat</option><option>poacher</option><option>estimate</option><option>hatchling</option><option>ranger</option><option>die out</option></select> of how many birds live on the island.</div></div>
+    <div class="qitem card" data-qn="19"><div class="sub"><span class="qno">24</span> The tiny <select class="blank" data-w="hatchling"><option value="">— chọn —</option><option>endangered</option><option>extinct</option><option>habitat</option><option>poacher</option><option>estimate</option><option>hatchling</option><option>ranger</option><option>die out</option></select> came out of its egg this morning.</div></div>
+    <div class="qitem card" data-qn="20"><div class="sub"><span class="qno">25</span> A <select class="blank" data-w="ranger"><option value="">— chọn —</option><option>endangered</option><option>extinct</option><option>habitat</option><option>poacher</option><option>estimate</option><option>hatchling</option><option>ranger</option><option>die out</option></select> in the national park checks the turtle nests every night.</div></div>
   </div></div>
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
-<section class="phan" data-si="17" data-p="5">
-<div class="phead"><span class="pso">Phần 5/5 · EXTRA</span> · ✍ Checkable or opinion? · câu 21–24</div>
+<section class="phan" data-si="18" data-p="6">
+<div class="phead"><span class="pso">Phần 6/6 · EXTRA</span> · ✍ Checkable or opinion? · câu 26–29</div>
 
 <div class="cham"><div class="kick k-green"><span class="dot"></span>✍ Checkable or opinion? · 4 questions</div>
   <h2>Checkable or opinion? ✍</h2>
 <div class="vi">Câu nào kiểm chứng được (A), câu nào là ý kiến (B)? 🔑 chấm điểm.</div>
   <div class="grid">
-    <div class="crow" data-qn="21"><span class="qno">21</span> “The Mekong flows through six countries.”<span class="qopt inline" data-q="k21" data-ok="">A · checkable</span><span class="qopt inline" data-q="k21">B · opinion</span></div>
-    <div class="crow" data-qn="22"><span class="qno">22</span> “Football is more exciting than basketball.”<span class="qopt inline" data-q="k22">A · checkable</span><span class="qopt inline" data-q="k22" data-ok="">B · opinion</span></div>
-    <div class="crow" data-qn="23"><span class="qno">23</span> “Pandas are the cutest animals in the world.”<span class="qopt inline" data-q="k23">A · checkable</span><span class="qopt inline" data-q="k23" data-ok="">B · opinion</span></div>
-    <div class="crow" data-qn="24"><span class="qno">24</span> “Our school has 1,200 students.”<span class="qopt inline" data-q="k24" data-ok="">A · checkable</span><span class="qopt inline" data-q="k24">B · opinion</span></div>
+    <div class="crow" data-qn="21"><span class="qno">26</span> “The Mekong flows through six countries.”<span class="qopt inline" data-q="k21" data-ok="">A · checkable</span><span class="qopt inline" data-q="k21">B · opinion</span></div>
+    <div class="crow" data-qn="22"><span class="qno">27</span> “Football is more exciting than basketball.”<span class="qopt inline" data-q="k22">A · checkable</span><span class="qopt inline" data-q="k22" data-ok="">B · opinion</span></div>
+    <div class="crow" data-qn="23"><span class="qno">28</span> “Pandas are the cutest animals in the world.”<span class="qopt inline" data-q="k23">A · checkable</span><span class="qopt inline" data-q="k23" data-ok="">B · opinion</span></div>
+    <div class="crow" data-qn="24"><span class="qno">29</span> “Our school has 1,200 students.”<span class="qopt inline" data-q="k24" data-ok="">A · checkable</span><span class="qopt inline" data-q="k24">B · opinion</span></div>
   </div></div>
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>

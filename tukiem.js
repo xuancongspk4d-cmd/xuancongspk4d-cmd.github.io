@@ -129,7 +129,7 @@
 
   function pCau() {
     return anToan('Số câu', function () {
-      var qn = [].map.call(D.querySelectorAll('[data-qn]'), function (x) {
+      var qn = [].map.call(D.querySelectorAll('[data-qn]:not(.whDoan)'), function (x) {   /* ==VA-TUKIEMWH-06-12== đoạn trích Word Hunt .whDoan mang data-qn của câu → không tính là trùng */
         return x.getAttribute('data-qn'); }).filter(function (x) { return /^\d+$/.test(x); });
       var dem = {}, trung = [];
       qn.forEach(function (q) { dem[q] = (dem[q] || 0) + 1; });

@@ -1,5 +1,150 @@
 <!DOCTYPE html>
 <html lang="en"><head><script>/* ==VA-DUPHONGGH-05-12== ban du phong GitHub: tieng -> kho tieng-1/tieng-2 */(function(){var T1="https://xuancongspk4d-cmd.github.io/tieng-1/",T2="https://xuancongspk4d-cmd.github.io/tieng-2/";function map(u){try{if(!u||typeof u!=="string")return u;var x=new URL(u,location.href),k=null;if(x.hostname==="audio.thaycong.com")k=x.pathname.slice(1);else if(x.origin===location.origin&&/^\/audio\//i.test(x.pathname))k=x.pathname.slice(7);if(k===null)return u;var d=decodeURIComponent(k);if(/^(USA1|USA2|USOC|assess)/i.test(d.split("/").pop()))return u;if(d.indexOf("/")<0)return T1+k+x.search;if(d.indexOf("luyen-noi/")===0)return "https://audio.thaycong.com/"+k;return T2+k+x.search;}catch(e){return u;}}window.__duPhongTieng=map;function boc(P){var d=Object.getOwnPropertyDescriptor(P,"src");if(d&&d.set)Object.defineProperty(P,"src",{get:d.get,set:function(v){d.set.call(this,map(v));},configurable:true});}boc(HTMLMediaElement.prototype);boc(HTMLSourceElement.prototype);var sa=Element.prototype.setAttribute;Element.prototype.setAttribute=function(n,v){if((this instanceof HTMLMediaElement||this instanceof HTMLSourceElement)&&String(n).toLowerCase()==="src")v=map(v);return sa.call(this,n,v);};var A=window.Audio;if(A){var N=function(s){return arguments.length?new A(map(s)):new A();};N.prototype=A.prototype;window.Audio=N;}var f=window.fetch;if(f)window.fetch=function(i,o){try{if(typeof i==="string")i=map(i);else if(i instanceof URL)i=map(String(i));else if(typeof Request!=="undefined"&&i instanceof Request){var m=map(i.url);if(m!==i.url)i=new Request(m,i);}}catch(_){}return f.call(this,i,o);};var xo=XMLHttpRequest.prototype.open;XMLHttpRequest.prototype.open=function(m,u){arguments[1]=map(u);return xo.apply(this,arguments);};function quet(){try{var e=document.querySelectorAll("audio[src],source[src],video[src]");for(var i=0;i<e.length;i++){var s=e[i].getAttribute("src"),m=map(s);if(m!==s)sa.call(e[i],"src",m);}}catch(_){}}var n=0,t=setInterval(function(){quet();if(++n>40)clearInterval(t);},500);document.addEventListener("DOMContentLoaded",quet);})();</script><meta name="robots" content="noindex,nofollow"><meta charset="utf-8"><!--VA-LAMNHE-25-09 · trang làm bài nhẹ — SINH TỪ trang học bằng sinh_lam_nhe.py, đừng sửa tay-->
+<script id="VA-HANGCHONOP-09-12">
+/* ==VA-HANGCHONOP-09-12== · HÀNG CHỜ NỘP BÀI KHI SUPABASE / MẠNG HỎNG (thầy 09/12: «làm thêm lớp đó cho khi supabase hỏng»).
+   Bọc window.fetch, CHỈ nhìn POST tới /rest/v1/submissions (bài làm). Gửi hỏng vì MẠNG (fetch ném lỗi) hoặc MÁY CHỦ 5xx / 408 / 429
+   → cất nguyên yêu cầu vào localStorage['hangChoNop'] + báo em «bài đã giữ trên máy, sẽ tự gửi lại».
+   KHÔNG đổi kết quả trả về: mã nộp vẫn nhận đúng lỗi như cũ (vẫn hiện nút nộp lại, sổ lỗi VA-SOLOI vẫn ghi).
+   Tự gửi lại: 4 giây sau khi mở trang · khi có mạng lại (online) · khi quay lại tab · mỗi 60 giây khi còn bài chờ.
+   2xx → xoá khỏi hàng · 4xx (409 trùng, 400 hồ sơ không còn…) → bỏ (gửi lại cũng vô ích) · mạng/5xx → giữ, thử sau. Quá 7 ngày → bỏ.
+   Chống trùng: cùng nội dung (body) chỉ giữ một bản; em bấm nộp lại mà lần ấy vào được → xoá bản đang chờ trùng nội dung.
+   Không giữ: BOARD-… (tín hiệu trên lớp), GAME-…, phiếu bình chọn (poll) — gửi muộn vô nghĩa.
+   Chèn ở VÙNG NGOÀI gói, ngay sau <head>, TRƯỚC mọi lớp bọc fetch khác → thấy body cuối cùng; gửi lại bằng fetch gốc. Nguồn: va_hangchonop.py */
+(function () {
+  var W = window;
+  if (W.__hangChoNop) return; W.__hangChoNop = 1;
+  var goc = W.fetch;
+  if (typeof goc !== 'function') return;
+  var KHOA = 'hangChoNop', TOI_DA = 40, HAN = 7 * 864e5, CO_BAN = 300000;
+  function doc() {
+    try { var a = JSON.parse(W.localStorage.getItem(KHOA) || '[]'); return Array.isArray(a) ? a : []; } catch (_) { return []; }
+  }
+  function luu(a) {
+    try {
+      if (!a.length) W.localStorage.removeItem(KHOA);
+      else W.localStorage.setItem(KHOA, JSON.stringify(a));
+      return true;
+    } catch (_) { return false; }
+  }
+  function laNop(u, o) {
+    try {
+      if (typeof u !== 'string' || !o || typeof o.body !== 'string') return false;
+      if (String(o.method || '').toUpperCase() !== 'POST') return false;
+      return /\/rest\/v1\/submissions(\?|$)/.test(u);
+    } catch (_) { return false; }
+  }
+  function nenGiu(body) {
+    try {
+      var g = JSON.parse(body); if (!g || typeof g !== 'object' || Array.isArray(g)) return false;
+      var ls = String(g.lesson || '');
+      if (/^(BOARD|GAME)-/.test(ls)) return false;
+      var it = g.items;
+      if (Array.isArray(it) && it[0] && (it[0].q === 'poll' || it[0].q === 'here')) return false;
+      return true;
+    } catch (_) { return false; }
+  }
+  function layDau(o) {
+    var h = {}, src = o.headers;
+    try {
+      if (src && typeof src.forEach === 'function' && !Array.isArray(src)) src.forEach(function (v, k) { h[k] = v; });
+      else if (Array.isArray(src)) src.forEach(function (p) { h[p[0]] = p[1]; });
+      else if (src) for (var k in src) if (Object.prototype.hasOwnProperty.call(src, k)) h[k] = src[k];
+    } catch (_) {}
+    return h;
+  }
+  function loiTam(st) { return st >= 500 || st === 408 || st === 429; }
+  var hop = null, hen = 0;
+  function bao(chu, mau) {
+    try {
+      var D = W.document; if (!D || !D.body) return;
+      if (!hop) {
+        hop = D.createElement('div'); hop.id = 'hangChoNopBao';
+        hop.style.cssText = 'position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:2147482000;max-width:92vw;'
+          + 'box-sizing:border-box;padding:12px 16px;border-radius:12px;font:600 15px/1.4 system-ui,sans-serif;'
+          + 'box-shadow:0 6px 24px rgba(0,0,0,.35);text-align:center;';
+        D.body.appendChild(hop);
+      }
+      hop.style.background = mau || '#7a4b00'; hop.style.color = '#fff'; hop.textContent = chu; hop.style.display = 'block';
+      clearTimeout(hen); hen = setTimeout(function () { if (hop) hop.style.display = 'none'; }, 9000);
+    } catch (_) {}
+  }
+  function giu(u, o) {
+    var a = doc(), b = o.body;
+    if (b.length > CO_BAN) return false;
+    for (var i = 0; i < a.length; i++) if (a[i].b === b) return true;
+    a.push({ luc: Date.now(), u: u, h: layDau(o), b: b, n: 0 });
+    while (a.length > TOI_DA) a.shift();
+    return luu(a);
+  }
+  function boTrung(b) {
+    var a = doc(), c = a.filter(function (x) { return x.b !== b; });
+    if (c.length !== a.length) luu(c);
+  }
+  var dangGui = false;
+  function guiLai() {
+    if (dangGui) return;
+    var a = doc(); if (!a.length) return;
+    var bay = Date.now();
+    a = a.filter(function (x) { return x && x.u && typeof x.b === 'string' && bay - (x.luc || 0) < HAN; });
+    luu(a);
+    var x = null;
+    for (var i = 0; i < a.length; i++) if (!a[i].dang || bay - a[i].dang > 30000) { x = a[i]; break; }
+    if (!x) return;
+    x.dang = bay; luu(a);
+    dangGui = true;
+    var xong = function (bo) {
+      dangGui = false;
+      var c = doc(), con = [];
+      for (var j = 0; j < c.length; j++) {
+        if (c[j].b === x.b) { if (!bo) { c[j].dang = 0; c[j].n = (c[j].n || 0) + 1; con.push(c[j]); } }
+        else con.push(c[j]);
+      }
+      luu(con);
+      if (bo === 'ok') {
+        if (!con.length) bao('✅ Đã gửi xong bài đang chờ lên máy chủ.', '#1f6b3a');
+        setTimeout(guiLai, 300);
+      }
+    };
+    try {
+      goc.call(W, x.u, { method: 'POST', headers: x.h, body: x.b }).then(function (r) {
+        var st = (r && r.status) || 0;
+        if (r && r.ok) xong('ok');
+        else if (st && !loiTam(st)) xong('bo');
+        else xong(false);
+      }, function () { xong(false); });
+    } catch (_) { xong(false); }
+  }
+  W.fetch = function (u, o) {
+    var nop = laNop(u, o);
+    var p = goc.apply(this, arguments);
+    if (!nop) return p;
+    var b = o.body;
+    return p.then(function (r) {
+      try {
+        if (r && r.ok) boTrung(b);
+        else if (r && loiTam(r.status) && nenGiu(b) && giu(u, o))
+          bao('📶 Máy chủ đang trục trặc — bài của em đã được GIỮ TRÊN MÁY và sẽ tự gửi lại. Đừng xoá dữ liệu trình duyệt nhé.');
+      } catch (_) {}
+      return r;
+    }, function (e) {
+      try {
+        if (nenGiu(b) && giu(u, o))
+          bao('📶 Mạng đang trục trặc — bài của em đã được GIỮ TRÊN MÁY và sẽ tự gửi lại khi có mạng.');
+      } catch (_) {}
+      throw e;
+    });
+  };
+  W.fetch.__daBocHangCho = 1;
+  W.__hangChoNopXem = function () { return doc(); };
+  W.__hangChoNopGui = guiLai;
+  try {
+    setTimeout(guiLai, 4000);
+    setInterval(function () { if (doc().length) guiLai(); }, 60000);
+    W.addEventListener('online', function () { setTimeout(guiLai, 1500); });
+    W.document.addEventListener('visibilitychange', function () { if (!W.document.hidden) setTimeout(guiLai, 1000); });
+  } catch (_) {}
+})();
+</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>A2 RW Ch6 L3 · The Green Olympics 🏅♻️ · làm bài</title>
 <style>
@@ -63,49 +208,8 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <h1>A2 RW Ch6 L3 · The Green Olympics 🏅♻️</h1>
 <div class="vi">Trang này dùng khi trang học trên máy không mở được. Số câu giống hệt trang học. Làm xong phần nào bấm «📤 Nộp phần này» — biết điểm ngay.</div>
 <div id="vao"></div>
-<section class="phan" data-si="4" data-p="1">
-<div class="phead"><span class="pso">Phần 1/8</span> · Review · Lessons 1 &amp; 2 · câu 1</div>
-
-<div class="cham"><div class="kick k-coral"><span class="dot"></span>Review · 🔄 What do you remember?</div>
-  <h2>Lessons 1 &amp; 2 — quick review</h2>
-<div class="vi">Ôn nhanh hai bài trước — nhớ lại rồi mới đi tiếp.</div>
-  <div class="grid twocol">
-    <div class="card"><div class="big"><span class="qno">1</span>What are the <b>two kinds</b> of process writing?</div><div data-qn="1"><span class="qopt inline" data-q="rv631" data-ok="">instructional (how to do) · informational (how it was done)</span><span class="qopt inline" data-q="rv631">formal · informal</span><span class="qopt inline" data-q="rv631">spoken · written</span></div></div>
-    <div class="card"><div class="big">💬 Name <b>four</b> sequence words.</div>
-      </div>
-    <div class="card"><div class="big">💬 How do you form the <b>comparative</b>?</div>
-      </div>
-    <div class="card"><div class="big">💬 What does a <b>prefix</b> do?</div>
-      </div>
-  </div></div>
-<div class="ket"></div>
-<div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
-</section>
-<section class="phan" data-si="8" data-p="2">
-<div class="phead"><span class="pso">Phần 2/8</span> · Skill check · Following a process · câu 2</div>
-<details class="hoc"><summary>📘 Học trước khi làm · Before you read</summary><div class="kick k-lav"><span class="dot"></span>Before you read · 💬 discuss</div>
-  <h2>Two questions</h2>
-  <div class="grid">
-    <div class="bigq">♻️ <b>Sustainable building</b> — also called <b>green building</b> — is when engineers design and build a structure that does not hurt the environment. What are some things <b>you</b> can do to be more green?</div>
-    <div class="bigq">🏟 The Olympics are held every four years in a different host country. What <b>structures</b> do host countries need to build to prepare for the Olympics?</div>
-  </div>
-  <div class="sub">💭 Think of <b>one</b> thing you can do to be more green. <b>Think for 30 seconds</b> — the teacher will call 2–3 students.</div>
-  <div class="vi">Nghĩ một việc em làm được để sống xanh hơn trong 30 giây — thầy gọi 2–3 em.</div></details>
-<div class="cham"><div class="kick"><span class="dot"></span>Skill check · before we read</div>
-  <h2>How do you <b>follow a process</b>? 🔎</h2>
-<div class="vi">Kiểm tra xem em đã nắm kỹ năng chưa, trước khi dùng nó vào bài thật.</div>
-  <div class="sub"><span class="qno">2</span>What helps you follow the steps of a <b>process</b>?</div>
-  <div class="grid">
-    <div data-qn="5" class="qopt" data-q="e" data-ok="">a · Look for sequence words like first, then, finally.</div> <div data-qn="6" class="qopt" data-q="e">b · Skip the flowcharts — they only decorate the text.</div> <div data-qn="7" class="qopt" data-q="e">c · Stop at every new word and look it up.</div>
-  </div>
-  <div>
-  </div>
-  <div class="note"><div class="nlab">📝 Notes for discussion · not graded</div><div class="sub">Informational writing uses the third person (<i>he, she, it, they</i>), but instructions use <b>imperatives</b>. Why are imperatives better for instructions?</div><textarea class="win" placeholder="Imperatives are better because…"></textarea></div></div>
-<div class="ket"></div>
-<div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
-</section>
-<section class="phan" data-si="9" data-p="3">
-<div class="phead"><span class="pso">Phần 3/8</span> · Predict the text · câu —</div>
+<section class="phan" data-si="6" data-p="1">
+<div class="phead"><span class="pso">Phần 1/8</span> · Predict the text · câu —</div>
 
 <div class="cham"><div class="kick k-lav"><span class="dot"></span>🔮 Predict</div>
   <h2>“How the Olympics Are Going Green”</h2>
@@ -137,8 +241,8 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
-<section class="phan" data-si="10" data-p="4">
-<div class="phead"><span class="pso">Phần 4/8</span> · 💡 Main idea · skim first · câu 3–6</div>
+<section class="phan" data-si="7" data-p="2">
+<div class="phead"><span class="pso">Phần 2/8</span> · 💡 Main idea · skim first · câu 1–4</div>
 
 <div class="cham"><div class="rws-body">
     <div class="rws-left">
@@ -151,17 +255,17 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
       </div>
     </div>
     <div class="rws-right">
-      <div class="rhead">Questions 3–6 · Matching headings</div>
+      <div class="rhead">Questions 1–4 · Matching headings</div>
       <div class="rqs">
       <div class="qgroup">
-        <div class="qhead">Questions 3–6 · Matching headings</div>
+        <div class="qhead">Questions 1–4 · Matching headings</div>
         <span class="qrule">Choose ONE heading for each paragraph, <b>i–vi</b>. Some headings are extra. Do not use the same heading twice.</span>
         <div class="qvi">Skim: read the first and last sentence of each paragraph. Was your prediction right?</div>
         <div class="qvi"><b>i</b> · Tips for visitors to the Games<br><b>ii</b> · How much the Games cost<br><b>iii</b> · The steps engineers followed<br><b>iv</b> · Why green engineering matters<br><b>v</b> · Green medals, travel and homes for athletes<br><b>vi</b> · Famous Japanese athletes</div>
-        <div class="qitem" data-qn="103"><div class="qt"><span class="qno">3</span>Paragraph <b>1</b></div><div class="qopt inline" data-q="k1">i</div><div class="qopt inline" data-q="k1">ii</div><div class="qopt inline" data-q="k1">iii</div><div class="qopt inline" data-q="k1">iv</div><div class="qopt inline" data-q="k1" data-ok="">v</div><div class="qopt inline" data-q="k1">vi</div></div>
-        <div class="qitem" data-qn="104"><div class="qt"><span class="qno">4</span>Paragraph <b>2</b></div><div class="qopt inline" data-q="k2">i</div><div class="qopt inline" data-q="k2">ii</div><div class="qopt inline" data-q="k2" data-ok="">iii</div><div class="qopt inline" data-q="k2">iv</div><div class="qopt inline" data-q="k2">v</div><div class="qopt inline" data-q="k2">vi</div></div>
-        <div class="qitem" data-qn="105"><div class="qt"><span class="qno">5</span>Paragraph <b>3</b></div><div class="qopt inline" data-q="k3">i</div><div class="qopt inline" data-q="k3">ii</div><div class="qopt inline" data-q="k3">iii</div><div class="qopt inline" data-q="k3" data-ok="">iv</div><div class="qopt inline" data-q="k3">v</div><div class="qopt inline" data-q="k3">vi</div></div>
-        <div class="qitem" data-qn="106"><div class="qt"><span class="qno">6</span>Paragraph <b>4</b></div><div class="qopt inline" data-q="k4" data-ok="">i</div><div class="qopt inline" data-q="k4">ii</div><div class="qopt inline" data-q="k4">iii</div><div class="qopt inline" data-q="k4">iv</div><div class="qopt inline" data-q="k4">v</div><div class="qopt inline" data-q="k4">vi</div></div>
+        <div class="qitem" data-qn="103"><div class="qt"><span class="qno">1</span>Paragraph <b>1</b></div><div class="qopt inline" data-q="k1">i</div><div class="qopt inline" data-q="k1">ii</div><div class="qopt inline" data-q="k1">iii</div><div class="qopt inline" data-q="k1">iv</div><div class="qopt inline" data-q="k1" data-ok="">v</div><div class="qopt inline" data-q="k1">vi</div></div>
+        <div class="qitem" data-qn="104"><div class="qt"><span class="qno">2</span>Paragraph <b>2</b></div><div class="qopt inline" data-q="k2">i</div><div class="qopt inline" data-q="k2">ii</div><div class="qopt inline" data-q="k2" data-ok="">iii</div><div class="qopt inline" data-q="k2">iv</div><div class="qopt inline" data-q="k2">v</div><div class="qopt inline" data-q="k2">vi</div></div>
+        <div class="qitem" data-qn="105"><div class="qt"><span class="qno">3</span>Paragraph <b>3</b></div><div class="qopt inline" data-q="k3">i</div><div class="qopt inline" data-q="k3">ii</div><div class="qopt inline" data-q="k3">iii</div><div class="qopt inline" data-q="k3" data-ok="">iv</div><div class="qopt inline" data-q="k3">v</div><div class="qopt inline" data-q="k3">vi</div></div>
+        <div class="qitem" data-qn="106"><div class="qt"><span class="qno">4</span>Paragraph <b>4</b></div><div class="qopt inline" data-q="k4" data-ok="">i</div><div class="qopt inline" data-q="k4">ii</div><div class="qopt inline" data-q="k4">iii</div><div class="qopt inline" data-q="k4">iv</div><div class="qopt inline" data-q="k4">v</div><div class="qopt inline" data-q="k4">vi</div></div>
       </div>
       <div class="note">
         <div class="nlab">📝 Notes for discussion · not graded</div>
@@ -174,8 +278,8 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
-<section class="phan" data-si="11" data-p="5">
-<div class="phead"><span class="pso">Phần 5/8</span> · 📖 Read · Olympics ¶1–2 · câu 7–9</div>
+<section class="phan" data-si="8" data-p="3">
+<div class="phead"><span class="pso">Phần 3/8</span> · 📖 Read · Olympics ¶1–2 · câu 5–6</div>
 
 <div class="cham"><div class="rws-body">
     <div class="rws-left">
@@ -189,28 +293,27 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
       </div>
     </div>
     <div class="rws-right">
-      <div class="rhead">Questions 7–9</div>
+      <div class="rhead">Questions 5–6</div>
       <div class="rqs">
       <div class="qgroup">
-        <div class="qhead">Question 7 · Multiple choice</div>
+        <div class="qhead">Question 5 · Multiple choice</div>
         <span class="qrule">Choose the correct letter, <b>a</b>, <b>b</b>, <b>c</b> or <b>d</b></span>
         <div class="qvi">Read ¶1–2, then choose the best answer.</div>
-        <div class="qitem" data-qn="23"><div class="qt"><span class="qno">7</span>The Sustainability Plan explains the sustainable ___ that must be followed by any building company.</div><div class="qopt" data-q="m3">a · prices</div><div class="qopt" data-q="m3">b · power</div><div class="qopt" data-q="m3">c · leaders</div><div class="qopt" data-q="m3" data-ok="">d · rules</div></div>
+        <div class="qitem" data-qn="23"><div class="qt"><span class="qno">5</span>The Sustainability Plan explains the sustainable ___ that must be followed by any building company.</div><div class="qopt" data-q="m3">a · prices</div><div class="qopt" data-q="m3">b · power</div><div class="qopt" data-q="m3">c · leaders</div><div class="qopt" data-q="m3" data-ok="">d · rules</div></div>
       </div>
       <div class="qgroup">
-        <div class="qhead">Questions 8–9 · Complete the sentences</div>
+        <div class="qhead">Question 6 · Complete the sentence</div>
         <span class="qrule">Write <b>ONE WORD AND/OR A NUMBER</b> from the passage for each answer</span>
         <div class="qvi">Điền <b>một từ và/hoặc một số</b> lấy trong bài.</div>
-        <div class="qitem" data-qn="27"><div class="qline"><span class="qno">8</span>Electronic devices such as <input class="gap" data-a="smartphones|smartphone" placeholder="noun"> will provide metal for the medals.</div></div>
-        <div class="qitem" data-qn="26"><div class="qline"><span class="qno">9</span>The organizers aim to reuse or recycle <input class="gap" data-a="99|ninety-nine" placeholder="number"> percent of the things they buy and use for the 2020 games.</div></div>
+        <div class="qitem" data-qn="27"><div class="qline"><span class="qno">6</span>In the article, electronic devices such as <input class="gap" data-a="smartphones|smartphone" placeholder="noun"> provide metal for the medals.</div></div>
       </div>
       </div>    </div>
   </div></div>
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
-<section class="phan" data-si="12" data-p="6">
-<div class="phead"><span class="pso">Phần 6/8</span> · 📖 Read · Olympics ¶2 · câu 10–12</div>
+<section class="phan" data-si="9" data-p="4">
+<div class="phead"><span class="pso">Phần 4/8</span> · 📖 Read · Olympics ¶2 · câu 7–9</div>
 
 <div class="cham"><div class="rws-body">
     <div class="rws-left">
@@ -224,27 +327,27 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
       </div>
     </div>
     <div class="rws-right">
-      <div class="rhead">Questions 10–12 · ¶2</div>
+      <div class="rhead">Questions 7–9 · ¶2</div>
       <div class="rqs">
       <div class="qgroup">
-        <div class="qhead">Question 10 · Multiple choice</div>
+        <div class="qhead">Question 7 · Multiple choice</div>
         <span class="qrule">Choose the correct letter, <b>a</b>, <b>b</b>, <b>c</b> or <b>d</b></span>
         <div class="qvi">Read ¶2 again, then choose the best answer.</div>
-        <div class="qitem" data-qn="28"><div class="qt"><span class="qno">10</span>The author mentions carbon dioxide emissions and global warming to explain the importance of what step?</div><div class="qopt" data-q="n1">a · designing a sustainable building</div><div class="qopt" data-q="n1">b · finding sustainable materials</div><div class="qopt" data-q="n1" data-ok="">c · looking for the best way to deliver materials</div><div class="qopt" data-q="n1">d · building an energy-efficient structure</div></div>
+        <div class="qitem" data-qn="28"><div class="qt"><span class="qno">7</span>The author mentions carbon dioxide emissions and global warming to explain the importance of what step?</div><div class="qopt" data-q="n1">a · designing a sustainable building</div><div class="qopt" data-q="n1">b · finding sustainable materials</div><div class="qopt" data-q="n1" data-ok="">c · looking for the best way to deliver materials</div><div class="qopt" data-q="n1">d · building an energy-efficient structure</div></div>
       </div>
       <div class="qgroup">
-        <div class="qhead">Questions 11–12 · Complete the flowchart</div>
+        <div class="qhead">Questions 8–9 · Complete the flowchart</div>
         <span class="qrule">Complete the flowchart. Write <b>ONE WORD ONLY</b> from the passage for each answer</span>
         <div class="qvi">Điền <b>một từ</b> lấy trong ¶2 — các bước của kỹ sư, theo đúng thứ tự.</div>
         <div class="qvi">Read and understand the Sustainability Plan</div>
 <div>↓</div>
         <div class="qvi">Come up with a sustainable design for the stadium</div>
 <div>↓</div>
-        <div class="qitem" data-qn="107"><div class="qline"><span class="qno">11</span>Choose places with lots of the materials, and make sure that removing them will not be a <input class="gap" data-a="disadvantage" placeholder="word"> to the local environment</div></div>
+        <div class="qitem" data-qn="107"><div class="qline"><span class="qno">8</span>Choose places with lots of the materials, and make sure that removing them will not be a <input class="gap" data-a="disadvantage" placeholder="word"> to the local environment</div></div>
 <div>↓</div>
         <div class="qvi">Think about how to bring the materials to the building site</div>
 <div>↓</div>
-        <div class="qitem" data-qn="32"><div class="qline"><span class="qno">12</span>Build places that use <input class="gap" data-a="renewable" placeholder="word"> energy and that people can use for many years to come</div></div>
+        <div class="qitem" data-qn="32"><div class="qline"><span class="qno">9</span>Build places that use <input class="gap" data-a="renewable" placeholder="word"> energy and that people can use for many years to come</div></div>
 <div>↓</div>
         <div class="qvi">Report back to the organizing committee</div>
       </div>
@@ -254,8 +357,8 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
-<section class="phan" data-si="13" data-p="7">
-<div class="phead"><span class="pso">Phần 7/8</span> · ✔ True or False · Green Olympics · câu 13–16</div>
+<section class="phan" data-si="10" data-p="5">
+<div class="phead"><span class="pso">Phần 5/8</span> · ✔ True or False · Green Olympics · câu 10–12</div>
 
 <div class="cham"><div class="rws-body">
     <div class="rws-left">
@@ -268,45 +371,99 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
       </div>
     </div>
     <div class="rws-right">
-      <div class="rhead">Questions 13–16 · True / False / Not Given</div>
+      <div class="rhead">Questions 10–12 · True / False / Not Given</div>
       <div class="rqs">
       <div class="qgroup">
-        <div class="qhead">Questions 13–16 · True / False / Not Given</div>
+        <div class="qhead">Questions 10–12 · True / False / Not Given</div>
         <span class="qrule">Choose <b>TRUE</b> if the statement agrees with the passage, <b>FALSE</b> if it disagrees, <b>NOT GIVEN</b> if there is no information.</span>
         <div class="qvi">NOT GIVEN = the article does not say.</div>
         <div class="qvi-vi">👉 NOT GIVEN = bài không nói tới điều này.</div>
-        <div class="qitem" data-qn="34"><div class="tfrow tfcheck" data-qn="92"><div class="qt"><span class="qno">13</span>The 2020 medals will be bigger than the medals of past Olympics.</div><div class="tfwrap"><div class="qopt" data-q="tf24">True</div><div class="qopt" data-q="tf24">False</div><div class="qopt" data-q="tf24" data-ok="">Not Given</div></div><span class="fix">✓ The article does not say how big the medals are.</span></div></div>
-        <div class="qitem" data-qn="35"><div class="tfrow tfcheck" data-qn="93"><div class="qt"><span class="qno">14</span>The wood for the athlete villages was given for free.</div><div class="tfwrap"><div class="qopt" data-q="tf25" data-ok="">True</div><div class="qopt" data-q="tf25">False</div><div class="qopt" data-q="tf25">Not Given</div></div></div></div>
-        <div class="qitem" data-qn="36"><div class="tfrow tfcheck" data-qn="94"><div class="qt"><span class="qno">15</span>Engineers designed the 2020 buildings in the same way as at past Olympics.</div><div class="tfwrap"><div class="qopt" data-q="tf26">True</div><div class="qopt" data-q="tf26" data-ok="">False</div><div class="qopt" data-q="tf26">Not Given</div></div><span class="fix">✓ <b>Unlike</b> past Olympics, this time they had to follow a certain process.</span></div></div>
-        <div class="qitem" data-qn="39"><div class="tfrow tfcheck" data-qn="97"><div class="qt"><span class="qno">16</span>The organizing committee hopes later Olympic Games will copy the 2020 model.</div><div class="tfwrap"><div class="qopt" data-q="tf29" data-ok="">True</div><div class="qopt" data-q="tf29">False</div><div class="qopt" data-q="tf29">Not Given</div></div></div></div>
+        <div class="qitem" data-qn="34"><div class="tfrow tfcheck" data-qn="92"><div class="qt"><span class="qno">10</span>In the article, the Tokyo 2020 medals are bigger than the medals of past Olympics.</div><div class="tfwrap"><div class="qopt" data-q="tf24">True</div><div class="qopt" data-q="tf24">False</div><div class="qopt" data-q="tf24" data-ok="">Not Given</div></div><span class="fix">✓ The article does not say how big the medals are.</span></div></div>
+        <div class="qitem" data-qn="35"><div class="tfrow tfcheck" data-qn="93"><div class="qt"><span class="qno">11</span>The wood for the athlete villages was given for free.</div><div class="tfwrap"><div class="qopt" data-q="tf25" data-ok="">True</div><div class="qopt" data-q="tf25">False</div><div class="qopt" data-q="tf25">Not Given</div></div></div></div>
+        <div class="qitem" data-qn="36"><div class="tfrow tfcheck" data-qn="94"><div class="qt"><span class="qno">12</span>Engineers designed the 2020 buildings in the same way as at past Olympics.</div><div class="tfwrap"><div class="qopt" data-q="tf26">True</div><div class="qopt" data-q="tf26" data-ok="">False</div><div class="qopt" data-q="tf26">Not Given</div></div><span class="fix">✓ <b>Unlike</b> past Olympics, this time they had to follow a certain process.</span></div></div>
       </div>
       </div>    </div>
   </div></div>
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
-<section class="phan" data-si="18" data-p="8" id="extra">
-<div class="phead"><span class="pso">Phần 8/8 · EXTRA</span> · ✍ Vocabulary B · fill the gap · câu 17–22</div>
+<section class="phan" data-si="16" data-p="6" id="extra">
+<div class="phead"><span class="pso">Phần 6/8 · EXTRA</span> · 🔎 Word Hunt · Round 1 · câu 13–17</div>
+<details class="hoc"><summary>📘 Học trước khi làm · ✍ Use the text</summary><div class="kick k-amber"><span class="dot"></span>✍ Use the text · not graded</div>
+  <h2>Green Games 🌿</h2>
+  <div class="vi">Dùng bài đọc. Viết 2 câu, thầy gọi 2–3 em đọc — em khá viết thêm câu ⭐.</div>
+  <div class="sub"><b>Use the text to complete your frame.</b></div>
+  <div class="note"><div class="big">To make the Games green, the organizers ___.</div><div class="big">They also ___.</div><div class="sub">⭐ My school could ___ too.</div></div>
+  <div class="sub goiY">💡 Use the text.</div></details>
+<div class="cham"><div class="kick k-sky"><span class="dot"></span>🎮 Game cuối buổi · Word Hunt · Round 1</div>
+  <h2>Find it fast 🔎</h2>
+<div class="vi">Mỗi lần một từ — chạm thật nhanh đúng từ ấy trong đoạn văn ⏱.</div>
+  <div class="dictBar"><span class="dictSo">Câu tiếp: 1/5</span><span class="dictDem"></span></div>
+  <div class="dictGhi">📌 Bắt buộc ở nhà (5 từ) — mỗi lần một từ: chạm đúng từ ấy trong đoạn văn. Xong cả 5 thì bấm 📤 Nộp bài.</div>
+  <div class="whCho"></div>
+  <div class="grid">
+    <div class="crow dictRow" data-qn="120" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">13</span></span>Find: <b class="whDich">reused</b> <input class="gap" data-a="reused" readonly></div>
+    <div class="crow dictRow" data-qn="121" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">14</span></span>Find: <b class="whDich">stadiums</b> <input class="gap" data-a="stadiums" readonly></div>
+    <div class="crow dictRow" data-qn="122" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">15</span></span>Find: <b class="whDich">electronic</b> <input class="gap" data-a="electronic" readonly></div>
+    <div class="crow dictRow" data-qn="123" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">16</span></span>Find: <b class="whDich">2020</b> <input class="gap" data-a="2020" readonly></div>
+    <div class="crow dictRow" data-qn="124" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">17</span></span>Find: <b class="whDich">Olympics</b> <input class="gap" data-a="Olympics" readonly></div>
+  </div>
+  <div class="whBao"></div>
+    <div class="whDoan" data-qn="120"><p><span class="wh">In</span> <span class="wh">fact,</span> <span class="wh">a</span> <span class="wh">goal</span> <span class="wh">of</span> <span class="wh">the</span> <span class="wh">organizing</span> <span class="wh">committee</span> <span class="wh">is</span> <span class="wh">that</span> <span class="wh">99</span> <span class="wh">percent</span> <span class="wh">of</span> <span class="wh">all</span> <span class="wh">goods</span> <span class="wh">bought</span> <span class="wh">and</span> <span class="wh">used</span> <span class="wh">for</span> <span class="wh">the</span> <span class="wh">2020</span> <span class="wh">games</span> <span class="wh">will</span> <span class="wh">be</span> <span class="wh">reused</span> <span class="wh">or</span> <span class="wh">recycled.</span> <span class="wh">For</span> <span class="wh">the</span> <span class="wh">2020</span> <span class="wh">Olympic</span> <span class="wh">Games,</span> <span class="wh">some</span> <span class="wh">new</span> <span class="wh">buildings</span> <span class="wh">had</span> <span class="wh">to</span> <span class="wh">be</span> <span class="wh">constructed,</span> <span class="wh">like</span> <span class="wh">the</span> <span class="wh">new</span> <span class="wh">stadium.</span> <span class="wh">But</span> <span class="wh">unlike</span> <span class="wh">past</span> <span class="wh">Olympics,</span> <span class="wh">this</span> <span class="wh">time</span> <span class="wh">engineers</span> <span class="wh">had</span> <span class="wh">to</span> <span class="wh">follow</span> <span class="wh">a</span> <span class="wh">certain</span> <span class="wh">process</span> <span class="wh">when</span> <span class="wh">designing</span> <span class="wh">and</span> <span class="wh">planning</span> <span class="wh">those</span> <span class="wh">buildings.</span> <span class="wh">The</span> <span class="wh">first</span> <span class="wh">step</span> <span class="wh">was</span> <span class="wh">to</span> <span class="wh">read</span> <span class="wh">and</span> <span class="wh">understand</span> <span class="wh">the</span> <span class="wh">Tokyo</span> <span class="wh">2020</span> <span class="wh">Olympic</span> <span class="wh">and</span> <span class="wh">Paralympic</span> <span class="wh">Games</span> <span class="wh">Sustainability</span> <span class="wh">Plan.</span> <span class="wh">This</span> <span class="wh">plan</span> <span class="wh">explained</span> <span class="wh">the</span> <span class="wh">sustainable</span> <span class="wh">rules,</span> <span class="wh">goals,</span> <span class="wh">and</span> <span class="wh">measures</span> <span class="wh">that</span> <span class="wh">had</span> <span class="wh">to</span> <span class="wh">be</span> <span class="wh">followed.</span></p></div>
+    <div class="whDoan" data-qn="121"><p><span class="wh">When</span> <span class="wh">athletes</span> <span class="wh">compete</span> <span class="wh">in</span> <span class="wh">the</span> <span class="wh">2020</span> <span class="wh">Olympics</span> <span class="wh">in</span> <span class="wh">Japan,</span> <span class="wh">they</span> <span class="wh">will</span> <span class="wh">compete</span> <span class="wh">in</span> <span class="wh">stadiums</span> <span class="wh">designed</span> <span class="wh">and</span> <span class="wh">built</span> <span class="wh">according</span> <span class="wh">to</span> <span class="wh">sustainable</span> <span class="wh">engineering</span> <span class="wh">practices.</span> <span class="wh">Their</span> <span class="wh">medals</span> <span class="wh">will</span> <span class="wh">be</span> <span class="wh">made</span> <span class="wh">from</span> <span class="wh">precious</span> <span class="wh">metals</span> <span class="wh">repurposed</span> <span class="wh">from</span> <span class="wh">electronic</span> <span class="wh">goods</span> <span class="wh">like</span> <span class="wh">smartphones.</span> <span class="wh">They</span> <span class="wh">will</span> <span class="wh">use</span> <span class="wh">public</span> <span class="wh">transportation</span> <span class="wh">or</span> <span class="wh">fuel-efficient</span> <span class="wh">cars</span> <span class="wh">to</span> <span class="wh">travel</span> <span class="wh">in</span> <span class="wh">and</span> <span class="wh">around</span> <span class="wh">Tokyo.</span></p></div>
+    <div class="whDoan" data-qn="122"><p><span class="wh">When</span> <span class="wh">athletes</span> <span class="wh">compete</span> <span class="wh">in</span> <span class="wh">the</span> <span class="wh">2020</span> <span class="wh">Olympics</span> <span class="wh">in</span> <span class="wh">Japan,</span> <span class="wh">they</span> <span class="wh">will</span> <span class="wh">compete</span> <span class="wh">in</span> <span class="wh">stadiums</span> <span class="wh">designed</span> <span class="wh">and</span> <span class="wh">built</span> <span class="wh">according</span> <span class="wh">to</span> <span class="wh">sustainable</span> <span class="wh">engineering</span> <span class="wh">practices.</span> <span class="wh">Their</span> <span class="wh">medals</span> <span class="wh">will</span> <span class="wh">be</span> <span class="wh">made</span> <span class="wh">from</span> <span class="wh">precious</span> <span class="wh">metals</span> <span class="wh">repurposed</span> <span class="wh">from</span> <span class="wh">electronic</span> <span class="wh">goods</span> <span class="wh">like</span> <span class="wh">smartphones.</span> <span class="wh">They</span> <span class="wh">will</span> <span class="wh">use</span> <span class="wh">public</span> <span class="wh">transportation</span> <span class="wh">or</span> <span class="wh">fuel-efficient</span> <span class="wh">cars</span> <span class="wh">to</span> <span class="wh">travel</span> <span class="wh">in</span> <span class="wh">and</span> <span class="wh">around</span> <span class="wh">Tokyo.</span> <span class="wh">At</span> <span class="wh">night,</span> <span class="wh">they</span> <span class="wh">will</span> <span class="wh">sleep</span> <span class="wh">in</span> <span class="wh">athlete</span> <span class="wh">villages</span> <span class="wh">where</span> <span class="wh">the</span> <span class="wh">lumber,</span> <span class="wh">which</span> <span class="wh">was</span> <span class="wh">donated,</span> <span class="wh">will</span> <span class="wh">later</span> <span class="wh">be</span> <span class="wh">reused</span> <span class="wh">for</span> <span class="wh">other</span> <span class="wh">projects.</span> <span class="wh">In</span> <span class="wh">fact,</span> <span class="wh">a</span> <span class="wh">goal</span> <span class="wh">of</span> <span class="wh">the</span> <span class="wh">organizing</span> <span class="wh">committee</span> <span class="wh">is</span> <span class="wh">that</span> <span class="wh">99</span> <span class="wh">percent</span> <span class="wh">of</span> <span class="wh">all</span> <span class="wh">goods</span> <span class="wh">bought</span> <span class="wh">and</span> <span class="wh">used</span> <span class="wh">for</span> <span class="wh">the</span> <span class="wh">2020</span> <span class="wh">games</span> <span class="wh">will</span> <span class="wh">be</span> <span class="wh">reused</span> <span class="wh">or</span> <span class="wh">recycled.</span></p></div>
+    <div class="whDoan" data-qn="123"><p><span class="wh">After</span> <span class="wh">finding</span> <span class="wh">the</span> <span class="wh">best</span> <span class="wh">way</span> <span class="wh">to</span> <span class="wh">deliver</span> <span class="wh">materials,</span> <span class="wh">they</span> <span class="wh">needed</span> <span class="wh">to</span> <span class="wh">construct</span> <span class="wh">buildings</span> <span class="wh">that</span> <span class="wh">used</span> <span class="wh">renewable</span> <span class="wh">energy</span> <span class="wh">(energy</span> <span class="wh">that</span> <span class="wh">is</span> <span class="wh">easy</span> <span class="wh">to</span> <span class="wh">replace)</span> <span class="wh">and</span> <span class="wh">could</span> <span class="wh">be</span> <span class="wh">used</span> <span class="wh">for</span> <span class="wh">future</span> <span class="wh">generations.</span> <span class="wh">The</span> <span class="wh">final</span> <span class="wh">step</span> <span class="wh">was</span> <span class="wh">to</span> <span class="wh">report</span> <span class="wh">back</span> <span class="wh">to</span> <span class="wh">the</span> <span class="wh">organizing</span> <span class="wh">committee</span> <span class="wh">on</span> <span class="wh">how</span> <span class="wh">the</span> <span class="wh">design</span> <span class="wh">and</span> <span class="wh">construction</span> <span class="wh">did</span> <span class="wh">not</span> <span class="wh">harm</span> <span class="wh">the</span> <span class="wh">environment.</span> <span class="wh">Engineers</span> <span class="wh">who</span> <span class="wh">use</span> <span class="wh">sustainable</span> <span class="wh">engineering</span> <span class="wh">practices</span> <span class="wh">know</span> <span class="wh">their</span> <span class="wh">actions</span> <span class="wh">can</span> <span class="wh">have</span> <span class="wh">a</span> <span class="wh">positive</span> <span class="wh">impact</span> <span class="wh">on</span> <span class="wh">the</span> <span class="wh">environment.</span> <span class="wh">The</span> <span class="wh">organizing</span> <span class="wh">committee</span> <span class="wh">hopes</span> <span class="wh">that</span> <span class="wh">future</span> <span class="wh">Olympic</span> <span class="wh">Games</span> <span class="wh">will</span> <span class="wh">follow</span> <span class="wh">the</span> <span class="wh">2020</span> <span class="wh">Olympics</span> <span class="wh">model</span> <span class="wh">and</span> <span class="wh">promote</span> <span class="wh">more</span> <span class="wh">sustainable</span> <span class="wh">engineering.</span></p></div>
+    <div class="whDoan" data-qn="124"><p><span class="wh">Learn</span> <span class="wh">some</span> <span class="wh">Japanese</span> <span class="wh">—</span> <span class="wh">download</span> <span class="wh">a</span> <span class="wh">multilingual</span> <span class="wh">app</span> <span class="wh">so</span> <span class="wh">you</span> <span class="wh">can</span> <span class="wh">communicate</span> <span class="wh">with</span> <span class="wh">everyone.</span> <span class="wh">Once</span> <span class="wh">at</span> <span class="wh">the</span> <span class="wh">Olympics,</span> <span class="wh">talk</span> <span class="wh">with</span> <span class="wh">a</span> <span class="wh">robot</span> <span class="wh">helper,</span> <span class="wh">who</span> <span class="wh">will</span> <span class="wh">give</span> <span class="wh">you</span> <span class="wh">tips</span> <span class="wh">on</span> <span class="wh">where</span> <span class="wh">to</span> <span class="wh">go,</span> <span class="wh">what</span> <span class="wh">to</span> <span class="wh">eat,</span> <span class="wh">and</span> <span class="wh">how</span> <span class="wh">to</span> <span class="wh">get</span> <span class="wh">where</span> <span class="wh">you</span> <span class="wh">want</span> <span class="wh">to</span> <span class="wh">go.</span> <span class="wh">Buy</span> <span class="wh">tickets</span> <span class="wh">for</span> <span class="wh">an</span> <span class="wh">event</span> <span class="wh">at</span> <span class="wh">the</span> <span class="wh">new</span> <span class="wh">national</span> <span class="wh">stadium.</span> <span class="wh">Cheer</span> <span class="wh">on</span> <span class="wh">the</span> <span class="wh">athletes!</span></p></div></div>
+<div class="ket"></div>
+<div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
+</section>
+<section class="phan" data-si="17" data-p="7">
+<div class="phead"><span class="pso">Phần 7/8 · EXTRA</span> · ✍ Vocabulary B · fill the gap · câu 18–23</div>
 
 <div class="cham"><div class="kick k-green"><span class="dot"></span>✍ Vocabulary · complete the sentences</div>
   <h2>Which word fits? 🏅</h2>
 <div class="vi">Chọn từ hợp nghĩa điền vào chỗ trống.</div>
-  <div class="sub">Chọn từ đúng cho mỗi câu. Bốn lựa chọn <b>cùng từ loại</b>, chỉ một từ hợp nghĩa.</div>
+  <div class="sub">Choose the best word for each sentence.</div><div class="vi">Bốn lựa chọn <b>cùng từ loại</b>, chỉ một từ hợp nghĩa.</div>
   <div class="grid">
-    <div class="crow" data-qn="86"><span class="qno">17</span>Every <select class="gap" data-a="athlete"><option value="">— choose —</option><option value="stadium">stadium</option><option value="athlete">athlete</option><option value="transportation">transportation</option><option value="solution">solution</option></select> trains for years before the Games.</div>
-    <div class="crow" data-qn="87"><span class="qno">18</span>The school chose a <select class="gap" data-a="committee"><option value="">— choose —</option><option value="programme">programme</option><option value="schedule">schedule</option><option value="committee">committee</option><option value="announcement">announcement</option></select> to plan the festival and make decisions about it.</div>
-    <div class="crow" data-qn="88"><span class="qno">19</span>The city asks people to <select class="gap" data-a="recycle"><option value="">— choose —</option><option value="compete">compete</option><option value="support">support</option><option value="notice">notice</option><option value="recycle">recycle</option></select> plastic bottles.</div>
-    <div class="crow" data-qn="89"><span class="qno">20</span>The race winner received a gold <select class="gap" data-a="medal"><option value="">— choose —</option><option value="helmet">helmet</option><option value="uniform">uniform</option><option value="flag">flag</option><option value="medal">medal</option></select> to wear around her neck.</div>
-    <div class="crow" data-qn="90"><span class="qno">21</span>Cutting down forests harms <select class="gap" data-a="the environment"><option value="">— choose —</option><option value="the solution">the solution</option><option value="the environment">the environment</option><option value="the stadium">the stadium</option><option value="the athlete">the athlete</option></select>.</div>
-    <div class="crow" data-qn="91"><span class="qno">22</span>To <select class="gap" data-a="reuse"><option value="">— choose —</option><option value="import">import</option><option value="harvest">harvest</option><option value="reuse">reuse</option><option value="measure">measure</option></select> something means to use it again instead of throwing it away.</div>
+    <div class="crow" data-qn="86"><span class="qno">18</span>Every <select class="gap" data-a="athlete"><option value="">— choose —</option><option value="stadium">stadium</option><option value="athlete">athlete</option><option value="transportation">transportation</option><option value="solution">solution</option></select> trains for years before the Games.</div>
+    <div class="crow" data-qn="87"><span class="qno">19</span>The school chose a <select class="gap" data-a="committee"><option value="">— choose —</option><option value="programme">programme</option><option value="schedule">schedule</option><option value="committee">committee</option><option value="announcement">announcement</option></select> to plan the festival and make decisions about it.</div>
+    <div class="crow" data-qn="88"><span class="qno">20</span>The city asks people to <select class="gap" data-a="recycle"><option value="">— choose —</option><option value="compete">compete</option><option value="support">support</option><option value="notice">notice</option><option value="recycle">recycle</option></select> plastic bottles.</div>
+    <div class="crow" data-qn="89"><span class="qno">21</span>The race winner received a gold <select class="gap" data-a="medal"><option value="">— choose —</option><option value="helmet">helmet</option><option value="uniform">uniform</option><option value="flag">flag</option><option value="medal">medal</option></select> to wear around her neck.</div>
+    <div class="crow" data-qn="90"><span class="qno">22</span>Cutting down forests harms <select class="gap" data-a="the environment"><option value="">— choose —</option><option value="the solution">the solution</option><option value="the environment">the environment</option><option value="the stadium">the stadium</option><option value="the athlete">the athlete</option></select>.</div>
+    <div class="crow" data-qn="91"><span class="qno">23</span>To <select class="gap" data-a="reuse"><option value="">— choose —</option><option value="import">import</option><option value="harvest">harvest</option><option value="reuse">reuse</option><option value="measure">measure</option></select> something means to use it again instead of throwing it away.</div>
   </div></div>
+<div class="ket"></div>
+<div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
+</section>
+<section class="phan" data-si="18" data-p="8">
+<div class="phead"><span class="pso">Phần 8/8 · EXTRA</span> · 🔎 Word Hunt · Round 2 · câu 24–28</div>
+
+<div class="cham"><div class="kick k-sky"><span class="dot"></span>🎮 Word Hunt · Round 2 · ở nhà</div>
+  <h2>Find it fast 🔎</h2>
+<div class="vi">Đọc nghĩa tiếng Anh — chạm thật nhanh từ đúng trong đoạn văn ⏱.</div>
+  <div class="dictBar"><span class="dictSo">Câu tiếp: 1/5</span><span class="dictDem"></span></div>
+  <div class="dictGhi">⭐ Tự chọn ở nhà (5 từ) — mỗi lần một nghĩa: chạm từ có nghĩa ấy trong đoạn văn. Xong cả 5 thì bấm 📤 Nộp bài. Chạm ĐÚNG DẠNG từ trong đoạn (có thể có -s, -ed…). Tap the word exactly as it appears in the passage.</div>
+  <div class="whCho"></div>
+  <div class="grid">
+    <div class="crow dictRow" data-qn="125" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">24</span></span>Find the word that means: <i class="whDich">someone who is good at sports and competes in them</i> <input class="gap" data-a="athletes" readonly></div>
+    <div class="crow dictRow" data-qn="126" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">25</span></span>Find the word that means: <i class="whDich">a group of people chosen to make decisions or plans</i> <input class="gap" data-a="committee" readonly></div>
+    <div class="crow dictRow" data-qn="127" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">26</span></span>Find the word that means: <i class="whDich">to treat used things so they can be used again</i> <input class="gap" data-a="recycled" readonly></div>
+    <div class="crow dictRow" data-qn="128" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">27</span></span>Find the word that means: <i class="whDich">a small metal award for success in a competition</i> <input class="gap" data-a="medals" readonly></div>
+    <div class="crow dictRow" data-qn="129" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">28</span></span>Find the word that means: <i class="whDich">the air, water, and land where people, animals, and plants live</i> <input class="gap" data-a="the environment" readonly></div>
+  </div>
+  <div class="whBao"></div>
+    <div class="whDoan" data-qn="125"><p><span class="wh">The</span> <span class="wh">organizing</span> <span class="wh">committee</span> <span class="wh">hopes</span> <span class="wh">that</span> <span class="wh">future</span> <span class="wh">Olympic</span> <span class="wh">Games</span> <span class="wh">will</span> <span class="wh">follow</span> <span class="wh">the</span> <span class="wh">2020</span> <span class="wh">Olympics</span> <span class="wh">model</span> <span class="wh">and</span> <span class="wh">promote</span> <span class="wh">more</span> <span class="wh">sustainable</span> <span class="wh">engineering.</span> <span class="wh">The</span> <span class="wh">health</span> <span class="wh">of</span> <span class="wh">future</span> <span class="wh">Olympic</span> <span class="wh">athletes,</span> <span class="wh">as</span> <span class="wh">well</span> <span class="wh">as</span> <span class="wh">the</span> <span class="wh">planet,</span> <span class="wh">depends</span> <span class="wh">on</span> <span class="wh">it.</span> <span class="wh">Going</span> <span class="wh">to</span> <span class="wh">the</span> <span class="wh">2020</span> <span class="wh">Olympics?</span> <span class="wh">Here</span> <span class="wh">are</span> <span class="wh">some</span> <span class="wh">tips:</span> <span class="wh">Learn</span> <span class="wh">some</span> <span class="wh">Japanese</span> <span class="wh">—</span> <span class="wh">download</span> <span class="wh">a</span> <span class="wh">multilingual</span> <span class="wh">app</span> <span class="wh">so</span> <span class="wh">you</span> <span class="wh">can</span> <span class="wh">communicate</span> <span class="wh">with</span> <span class="wh">everyone.</span> <span class="wh">Once</span> <span class="wh">at</span> <span class="wh">the</span> <span class="wh">Olympics,</span> <span class="wh">talk</span> <span class="wh">with</span> <span class="wh">a</span> <span class="wh">robot</span> <span class="wh">helper,</span> <span class="wh">who</span> <span class="wh">will</span> <span class="wh">give</span> <span class="wh">you</span> <span class="wh">tips</span> <span class="wh">on</span> <span class="wh">where</span> <span class="wh">to</span> <span class="wh">go,</span> <span class="wh">what</span> <span class="wh">to</span> <span class="wh">eat,</span> <span class="wh">and</span> <span class="wh">how</span> <span class="wh">to</span> <span class="wh">get</span> <span class="wh">where</span> <span class="wh">you</span> <span class="wh">want</span> <span class="wh">to</span> <span class="wh">go.</span></p></div>
+    <div class="whDoan" data-qn="126"><p><span class="wh">Their</span> <span class="wh">medals</span> <span class="wh">will</span> <span class="wh">be</span> <span class="wh">made</span> <span class="wh">from</span> <span class="wh">precious</span> <span class="wh">metals</span> <span class="wh">repurposed</span> <span class="wh">from</span> <span class="wh">electronic</span> <span class="wh">goods</span> <span class="wh">like</span> <span class="wh">smartphones.</span> <span class="wh">They</span> <span class="wh">will</span> <span class="wh">use</span> <span class="wh">public</span> <span class="wh">transportation</span> <span class="wh">or</span> <span class="wh">fuel-efficient</span> <span class="wh">cars</span> <span class="wh">to</span> <span class="wh">travel</span> <span class="wh">in</span> <span class="wh">and</span> <span class="wh">around</span> <span class="wh">Tokyo.</span> <span class="wh">At</span> <span class="wh">night,</span> <span class="wh">they</span> <span class="wh">will</span> <span class="wh">sleep</span> <span class="wh">in</span> <span class="wh">athlete</span> <span class="wh">villages</span> <span class="wh">where</span> <span class="wh">the</span> <span class="wh">lumber,</span> <span class="wh">which</span> <span class="wh">was</span> <span class="wh">donated,</span> <span class="wh">will</span> <span class="wh">later</span> <span class="wh">be</span> <span class="wh">reused</span> <span class="wh">for</span> <span class="wh">other</span> <span class="wh">projects.</span> <span class="wh">In</span> <span class="wh">fact,</span> <span class="wh">a</span> <span class="wh">goal</span> <span class="wh">of</span> <span class="wh">the</span> <span class="wh">organizing</span> <span class="wh">committee</span> <span class="wh">is</span> <span class="wh">that</span> <span class="wh">99</span> <span class="wh">percent</span> <span class="wh">of</span> <span class="wh">all</span> <span class="wh">goods</span> <span class="wh">bought</span> <span class="wh">and</span> <span class="wh">used</span> <span class="wh">for</span> <span class="wh">the</span> <span class="wh">2020</span> <span class="wh">games</span> <span class="wh">will</span> <span class="wh">be</span> <span class="wh">reused</span> <span class="wh">or</span> <span class="wh">recycled.</span> <span class="wh">For</span> <span class="wh">the</span> <span class="wh">2020</span> <span class="wh">Olympic</span> <span class="wh">Games,</span> <span class="wh">some</span> <span class="wh">new</span> <span class="wh">buildings</span> <span class="wh">had</span> <span class="wh">to</span> <span class="wh">be</span> <span class="wh">constructed,</span> <span class="wh">like</span> <span class="wh">the</span> <span class="wh">new</span> <span class="wh">stadium.</span></p></div>
+    <div class="whDoan" data-qn="127"><p><span class="wh">In</span> <span class="wh">fact,</span> <span class="wh">a</span> <span class="wh">goal</span> <span class="wh">of</span> <span class="wh">the</span> <span class="wh">organizing</span> <span class="wh">committee</span> <span class="wh">is</span> <span class="wh">that</span> <span class="wh">99</span> <span class="wh">percent</span> <span class="wh">of</span> <span class="wh">all</span> <span class="wh">goods</span> <span class="wh">bought</span> <span class="wh">and</span> <span class="wh">used</span> <span class="wh">for</span> <span class="wh">the</span> <span class="wh">2020</span> <span class="wh">games</span> <span class="wh">will</span> <span class="wh">be</span> <span class="wh">reused</span> <span class="wh">or</span> <span class="wh">recycled.</span> <span class="wh">For</span> <span class="wh">the</span> <span class="wh">2020</span> <span class="wh">Olympic</span> <span class="wh">Games,</span> <span class="wh">some</span> <span class="wh">new</span> <span class="wh">buildings</span> <span class="wh">had</span> <span class="wh">to</span> <span class="wh">be</span> <span class="wh">constructed,</span> <span class="wh">like</span> <span class="wh">the</span> <span class="wh">new</span> <span class="wh">stadium.</span> <span class="wh">But</span> <span class="wh">unlike</span> <span class="wh">past</span> <span class="wh">Olympics,</span> <span class="wh">this</span> <span class="wh">time</span> <span class="wh">engineers</span> <span class="wh">had</span> <span class="wh">to</span> <span class="wh">follow</span> <span class="wh">a</span> <span class="wh">certain</span> <span class="wh">process</span> <span class="wh">when</span> <span class="wh">designing</span> <span class="wh">and</span> <span class="wh">planning</span> <span class="wh">those</span> <span class="wh">buildings.</span> <span class="wh">The</span> <span class="wh">first</span> <span class="wh">step</span> <span class="wh">was</span> <span class="wh">to</span> <span class="wh">read</span> <span class="wh">and</span> <span class="wh">understand</span> <span class="wh">the</span> <span class="wh">Tokyo</span> <span class="wh">2020</span> <span class="wh">Olympic</span> <span class="wh">and</span> <span class="wh">Paralympic</span> <span class="wh">Games</span> <span class="wh">Sustainability</span> <span class="wh">Plan.</span> <span class="wh">This</span> <span class="wh">plan</span> <span class="wh">explained</span> <span class="wh">the</span> <span class="wh">sustainable</span> <span class="wh">rules,</span> <span class="wh">goals,</span> <span class="wh">and</span> <span class="wh">measures</span> <span class="wh">that</span> <span class="wh">had</span> <span class="wh">to</span> <span class="wh">be</span> <span class="wh">followed.</span></p></div>
+    <div class="whDoan" data-qn="128"><p><span class="wh">When</span> <span class="wh">athletes</span> <span class="wh">compete</span> <span class="wh">in</span> <span class="wh">the</span> <span class="wh">2020</span> <span class="wh">Olympics</span> <span class="wh">in</span> <span class="wh">Japan,</span> <span class="wh">they</span> <span class="wh">will</span> <span class="wh">compete</span> <span class="wh">in</span> <span class="wh">stadiums</span> <span class="wh">designed</span> <span class="wh">and</span> <span class="wh">built</span> <span class="wh">according</span> <span class="wh">to</span> <span class="wh">sustainable</span> <span class="wh">engineering</span> <span class="wh">practices.</span> <span class="wh">Their</span> <span class="wh">medals</span> <span class="wh">will</span> <span class="wh">be</span> <span class="wh">made</span> <span class="wh">from</span> <span class="wh">precious</span> <span class="wh">metals</span> <span class="wh">repurposed</span> <span class="wh">from</span> <span class="wh">electronic</span> <span class="wh">goods</span> <span class="wh">like</span> <span class="wh">smartphones.</span> <span class="wh">They</span> <span class="wh">will</span> <span class="wh">use</span> <span class="wh">public</span> <span class="wh">transportation</span> <span class="wh">or</span> <span class="wh">fuel-efficient</span> <span class="wh">cars</span> <span class="wh">to</span> <span class="wh">travel</span> <span class="wh">in</span> <span class="wh">and</span> <span class="wh">around</span> <span class="wh">Tokyo.</span> <span class="wh">At</span> <span class="wh">night,</span> <span class="wh">they</span> <span class="wh">will</span> <span class="wh">sleep</span> <span class="wh">in</span> <span class="wh">athlete</span> <span class="wh">villages</span> <span class="wh">where</span> <span class="wh">the</span> <span class="wh">lumber,</span> <span class="wh">which</span> <span class="wh">was</span> <span class="wh">donated,</span> <span class="wh">will</span> <span class="wh">later</span> <span class="wh">be</span> <span class="wh">reused</span> <span class="wh">for</span> <span class="wh">other</span> <span class="wh">projects.</span> <span class="wh">In</span> <span class="wh">fact,</span> <span class="wh">a</span> <span class="wh">goal</span> <span class="wh">of</span> <span class="wh">the</span> <span class="wh">organizing</span> <span class="wh">committee</span> <span class="wh">is</span> <span class="wh">that</span> <span class="wh">99</span> <span class="wh">percent</span> <span class="wh">of</span> <span class="wh">all</span> <span class="wh">goods</span> <span class="wh">bought</span> <span class="wh">and</span> <span class="wh">used</span> <span class="wh">for</span> <span class="wh">the</span> <span class="wh">2020</span> <span class="wh">games</span> <span class="wh">will</span> <span class="wh">be</span> <span class="wh">reused</span> <span class="wh">or</span> <span class="wh">recycled.</span></p></div>
+    <div class="whDoan" data-qn="129"><p><span class="wh">Once</span> <span class="wh">sustainable</span> <span class="wh">materials</span> <span class="wh">were</span> <span class="wh">located,</span> <span class="wh">engineers</span> <span class="wh">had</span> <span class="wh">to</span> <span class="wh">think</span> <span class="wh">about</span> <span class="wh">how</span> <span class="wh">those</span> <span class="wh">materials</span> <span class="wh">would</span> <span class="wh">be</span> <span class="wh">brought</span> <span class="wh">to</span> <span class="wh">the</span> <span class="wh">building</span> <span class="wh">site.</span> <span class="wh">A</span> <span class="wh">long</span> <span class="wh">trip</span> <span class="wh">by</span> <span class="wh">train</span> <span class="wh">or</span> <span class="wh">truck</span> <span class="wh">causes</span> <span class="wh">more</span> <span class="wh">carbon</span> <span class="wh">dioxide</span> <span class="wh">emissions</span> <span class="wh">to</span> <span class="wh">go</span> <span class="wh">into</span> <span class="wh">the</span> <span class="wh">atmosphere,</span> <span class="wh">which</span> <span class="wh">is</span> <span class="wh">a</span> <span class="wh">factor</span> <span class="wh">in</span> <span class="wh">global</span> <span class="wh">warming.</span> <span class="wh">After</span> <span class="wh">finding</span> <span class="wh">the</span> <span class="wh">best</span> <span class="wh">way</span> <span class="wh">to</span> <span class="wh">deliver</span> <span class="wh">materials,</span> <span class="wh">they</span> <span class="wh">needed</span> <span class="wh">to</span> <span class="wh">construct</span> <span class="wh">buildings</span> <span class="wh">that</span> <span class="wh">used</span> <span class="wh">renewable</span> <span class="wh">energy</span> <span class="wh">(energy</span> <span class="wh">that</span> <span class="wh">is</span> <span class="wh">easy</span> <span class="wh">to</span> <span class="wh">replace)</span> <span class="wh">and</span> <span class="wh">could</span> <span class="wh">be</span> <span class="wh">used</span> <span class="wh">for</span> <span class="wh">future</span> <span class="wh">generations.</span> <span class="wh">The</span> <span class="wh">final</span> <span class="wh">step</span> <span class="wh">was</span> <span class="wh">to</span> <span class="wh">report</span> <span class="wh">back</span> <span class="wh">to</span> <span class="wh">the</span> <span class="wh">organizing</span> <span class="wh">committee</span> <span class="wh">on</span> <span class="wh">how</span> <span class="wh">the</span> <span class="wh">design</span> <span class="wh">and</span> <span class="wh">construction</span> <span class="wh">did</span> <span class="wh">not</span> <span class="wh">harm</span> <span class="wh">the environment.</span></p></div></div>
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
 <section class="phan" id="btvn"><div class="phead">✍️ Bài về nhà</div><div class="kick k-amber"><span class="dot"></span>📚 Bài tập về nhà · Lesson 3</div>
   <h2>Trước buổi học sau…</h2>
 <div class="vi">Việc cần làm trước buổi sau — làm ở nhà. Nộp trước hạn: cộng điểm thi đua buổi sau; nộp trễ chỉ được một nửa điểm.</div>
-  <div class="btvnDs"><div class="btvnTieu">📚 Bắt buộc · Required</div><div class="btvnDong">🔁 Làm lại các câu em làm sai</div><div class="btvnDong">⭐ Làm phần Extra</div><div class="btvnDong">🎯 Bài riêng của em: 5 câu</div><div class="btvnTieu">Tự chọn · Optional</div><div class="btvnDong">📒 Ghi vào vở: từ vựng (chép tay)</div><div class="btvnDong">🃏 Học từ vựng bài mới</div></div>
+  <div class="btvnDs"><div class="btvnTieu">📚 Bắt buộc · Required</div><div class="btvnDong">📖 Đọc lại bài · giữ hai câu «Use the text»</div><div class="btvnDong">🔁 Làm lại các câu em làm sai</div><div class="btvnDong">⭐ Làm phần Extra</div><div class="btvnDong">🎯 Bài riêng của em: 5 câu</div><div class="btvnTieu">Tự chọn · Optional</div><div class="btvnDong">📒 Ghi vào vở: từ vựng (chép tay)</div><div class="btvnDong">🃏 Học từ vựng bài mới</div></div>
   <div class="sub">👋 Hẹn gặp em ở <span class="glow">Lesson 4</span>! ✍️</div>
 </section>
 </main>

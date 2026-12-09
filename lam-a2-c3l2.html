@@ -1,5 +1,150 @@
 <!DOCTYPE html>
 <html lang="en"><head><script>/* ==VA-DUPHONGGH-05-12== ban du phong GitHub: tieng -> kho tieng-1/tieng-2 */(function(){var T1="https://xuancongspk4d-cmd.github.io/tieng-1/",T2="https://xuancongspk4d-cmd.github.io/tieng-2/";function map(u){try{if(!u||typeof u!=="string")return u;var x=new URL(u,location.href),k=null;if(x.hostname==="audio.thaycong.com")k=x.pathname.slice(1);else if(x.origin===location.origin&&/^\/audio\//i.test(x.pathname))k=x.pathname.slice(7);if(k===null)return u;var d=decodeURIComponent(k);if(/^(USA1|USA2|USOC|assess)/i.test(d.split("/").pop()))return u;if(d.indexOf("/")<0)return T1+k+x.search;if(d.indexOf("luyen-noi/")===0)return "https://audio.thaycong.com/"+k;return T2+k+x.search;}catch(e){return u;}}window.__duPhongTieng=map;function boc(P){var d=Object.getOwnPropertyDescriptor(P,"src");if(d&&d.set)Object.defineProperty(P,"src",{get:d.get,set:function(v){d.set.call(this,map(v));},configurable:true});}boc(HTMLMediaElement.prototype);boc(HTMLSourceElement.prototype);var sa=Element.prototype.setAttribute;Element.prototype.setAttribute=function(n,v){if((this instanceof HTMLMediaElement||this instanceof HTMLSourceElement)&&String(n).toLowerCase()==="src")v=map(v);return sa.call(this,n,v);};var A=window.Audio;if(A){var N=function(s){return arguments.length?new A(map(s)):new A();};N.prototype=A.prototype;window.Audio=N;}var f=window.fetch;if(f)window.fetch=function(i,o){try{if(typeof i==="string")i=map(i);else if(i instanceof URL)i=map(String(i));else if(typeof Request!=="undefined"&&i instanceof Request){var m=map(i.url);if(m!==i.url)i=new Request(m,i);}}catch(_){}return f.call(this,i,o);};var xo=XMLHttpRequest.prototype.open;XMLHttpRequest.prototype.open=function(m,u){arguments[1]=map(u);return xo.apply(this,arguments);};function quet(){try{var e=document.querySelectorAll("audio[src],source[src],video[src]");for(var i=0;i<e.length;i++){var s=e[i].getAttribute("src"),m=map(s);if(m!==s)sa.call(e[i],"src",m);}}catch(_){}}var n=0,t=setInterval(function(){quet();if(++n>40)clearInterval(t);},500);document.addEventListener("DOMContentLoaded",quet);})();</script><meta name="robots" content="noindex,nofollow"><meta charset="utf-8"><!--VA-LAMNHE-25-09 · trang làm bài nhẹ — SINH TỪ trang học bằng sinh_lam_nhe.py, đừng sửa tay-->
+<script id="VA-HANGCHONOP-09-12">
+/* ==VA-HANGCHONOP-09-12== · HÀNG CHỜ NỘP BÀI KHI SUPABASE / MẠNG HỎNG (thầy 09/12: «làm thêm lớp đó cho khi supabase hỏng»).
+   Bọc window.fetch, CHỈ nhìn POST tới /rest/v1/submissions (bài làm). Gửi hỏng vì MẠNG (fetch ném lỗi) hoặc MÁY CHỦ 5xx / 408 / 429
+   → cất nguyên yêu cầu vào localStorage['hangChoNop'] + báo em «bài đã giữ trên máy, sẽ tự gửi lại».
+   KHÔNG đổi kết quả trả về: mã nộp vẫn nhận đúng lỗi như cũ (vẫn hiện nút nộp lại, sổ lỗi VA-SOLOI vẫn ghi).
+   Tự gửi lại: 4 giây sau khi mở trang · khi có mạng lại (online) · khi quay lại tab · mỗi 60 giây khi còn bài chờ.
+   2xx → xoá khỏi hàng · 4xx (409 trùng, 400 hồ sơ không còn…) → bỏ (gửi lại cũng vô ích) · mạng/5xx → giữ, thử sau. Quá 7 ngày → bỏ.
+   Chống trùng: cùng nội dung (body) chỉ giữ một bản; em bấm nộp lại mà lần ấy vào được → xoá bản đang chờ trùng nội dung.
+   Không giữ: BOARD-… (tín hiệu trên lớp), GAME-…, phiếu bình chọn (poll) — gửi muộn vô nghĩa.
+   Chèn ở VÙNG NGOÀI gói, ngay sau <head>, TRƯỚC mọi lớp bọc fetch khác → thấy body cuối cùng; gửi lại bằng fetch gốc. Nguồn: va_hangchonop.py */
+(function () {
+  var W = window;
+  if (W.__hangChoNop) return; W.__hangChoNop = 1;
+  var goc = W.fetch;
+  if (typeof goc !== 'function') return;
+  var KHOA = 'hangChoNop', TOI_DA = 40, HAN = 7 * 864e5, CO_BAN = 300000;
+  function doc() {
+    try { var a = JSON.parse(W.localStorage.getItem(KHOA) || '[]'); return Array.isArray(a) ? a : []; } catch (_) { return []; }
+  }
+  function luu(a) {
+    try {
+      if (!a.length) W.localStorage.removeItem(KHOA);
+      else W.localStorage.setItem(KHOA, JSON.stringify(a));
+      return true;
+    } catch (_) { return false; }
+  }
+  function laNop(u, o) {
+    try {
+      if (typeof u !== 'string' || !o || typeof o.body !== 'string') return false;
+      if (String(o.method || '').toUpperCase() !== 'POST') return false;
+      return /\/rest\/v1\/submissions(\?|$)/.test(u);
+    } catch (_) { return false; }
+  }
+  function nenGiu(body) {
+    try {
+      var g = JSON.parse(body); if (!g || typeof g !== 'object' || Array.isArray(g)) return false;
+      var ls = String(g.lesson || '');
+      if (/^(BOARD|GAME)-/.test(ls)) return false;
+      var it = g.items;
+      if (Array.isArray(it) && it[0] && (it[0].q === 'poll' || it[0].q === 'here')) return false;
+      return true;
+    } catch (_) { return false; }
+  }
+  function layDau(o) {
+    var h = {}, src = o.headers;
+    try {
+      if (src && typeof src.forEach === 'function' && !Array.isArray(src)) src.forEach(function (v, k) { h[k] = v; });
+      else if (Array.isArray(src)) src.forEach(function (p) { h[p[0]] = p[1]; });
+      else if (src) for (var k in src) if (Object.prototype.hasOwnProperty.call(src, k)) h[k] = src[k];
+    } catch (_) {}
+    return h;
+  }
+  function loiTam(st) { return st >= 500 || st === 408 || st === 429; }
+  var hop = null, hen = 0;
+  function bao(chu, mau) {
+    try {
+      var D = W.document; if (!D || !D.body) return;
+      if (!hop) {
+        hop = D.createElement('div'); hop.id = 'hangChoNopBao';
+        hop.style.cssText = 'position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:2147482000;max-width:92vw;'
+          + 'box-sizing:border-box;padding:12px 16px;border-radius:12px;font:600 15px/1.4 system-ui,sans-serif;'
+          + 'box-shadow:0 6px 24px rgba(0,0,0,.35);text-align:center;';
+        D.body.appendChild(hop);
+      }
+      hop.style.background = mau || '#7a4b00'; hop.style.color = '#fff'; hop.textContent = chu; hop.style.display = 'block';
+      clearTimeout(hen); hen = setTimeout(function () { if (hop) hop.style.display = 'none'; }, 9000);
+    } catch (_) {}
+  }
+  function giu(u, o) {
+    var a = doc(), b = o.body;
+    if (b.length > CO_BAN) return false;
+    for (var i = 0; i < a.length; i++) if (a[i].b === b) return true;
+    a.push({ luc: Date.now(), u: u, h: layDau(o), b: b, n: 0 });
+    while (a.length > TOI_DA) a.shift();
+    return luu(a);
+  }
+  function boTrung(b) {
+    var a = doc(), c = a.filter(function (x) { return x.b !== b; });
+    if (c.length !== a.length) luu(c);
+  }
+  var dangGui = false;
+  function guiLai() {
+    if (dangGui) return;
+    var a = doc(); if (!a.length) return;
+    var bay = Date.now();
+    a = a.filter(function (x) { return x && x.u && typeof x.b === 'string' && bay - (x.luc || 0) < HAN; });
+    luu(a);
+    var x = null;
+    for (var i = 0; i < a.length; i++) if (!a[i].dang || bay - a[i].dang > 30000) { x = a[i]; break; }
+    if (!x) return;
+    x.dang = bay; luu(a);
+    dangGui = true;
+    var xong = function (bo) {
+      dangGui = false;
+      var c = doc(), con = [];
+      for (var j = 0; j < c.length; j++) {
+        if (c[j].b === x.b) { if (!bo) { c[j].dang = 0; c[j].n = (c[j].n || 0) + 1; con.push(c[j]); } }
+        else con.push(c[j]);
+      }
+      luu(con);
+      if (bo === 'ok') {
+        if (!con.length) bao('✅ Đã gửi xong bài đang chờ lên máy chủ.', '#1f6b3a');
+        setTimeout(guiLai, 300);
+      }
+    };
+    try {
+      goc.call(W, x.u, { method: 'POST', headers: x.h, body: x.b }).then(function (r) {
+        var st = (r && r.status) || 0;
+        if (r && r.ok) xong('ok');
+        else if (st && !loiTam(st)) xong('bo');
+        else xong(false);
+      }, function () { xong(false); });
+    } catch (_) { xong(false); }
+  }
+  W.fetch = function (u, o) {
+    var nop = laNop(u, o);
+    var p = goc.apply(this, arguments);
+    if (!nop) return p;
+    var b = o.body;
+    return p.then(function (r) {
+      try {
+        if (r && r.ok) boTrung(b);
+        else if (r && loiTam(r.status) && nenGiu(b) && giu(u, o))
+          bao('📶 Máy chủ đang trục trặc — bài của em đã được GIỮ TRÊN MÁY và sẽ tự gửi lại. Đừng xoá dữ liệu trình duyệt nhé.');
+      } catch (_) {}
+      return r;
+    }, function (e) {
+      try {
+        if (nenGiu(b) && giu(u, o))
+          bao('📶 Mạng đang trục trặc — bài của em đã được GIỮ TRÊN MÁY và sẽ tự gửi lại khi có mạng.');
+      } catch (_) {}
+      throw e;
+    });
+  };
+  W.fetch.__daBocHangCho = 1;
+  W.__hangChoNopXem = function () { return doc(); };
+  W.__hangChoNopGui = guiLai;
+  try {
+    setTimeout(guiLai, 4000);
+    setInterval(function () { if (doc().length) guiLai(); }, 60000);
+    W.addEventListener('online', function () { setTimeout(guiLai, 1500); });
+    W.document.addEventListener('visibilitychange', function () { if (!W.document.hidden) setTimeout(guiLai, 1000); });
+  } catch (_) {}
+})();
+</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>A2 LS Ch3 L2 · Telling a Story · làm bài</title>
 <style>
@@ -64,42 +209,11 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <div class="vi">Trang này dùng khi trang học trên máy không mở được. Số câu giống hệt trang học. Làm xong phần nào bấm «📤 Nộp phần này» — biết điểm ngay.</div>
 <div id="vao"></div>
 <section class="phan" data-si="6" data-p="1">
-<div class="phead"><span class="pso">Phần 1/7</span> · Skill A · which W is it? · câu 1–5</div>
+<div class="phead"><span class="pso">Phần 1/7</span> · Skill A · which W is it? · câu 1–3</div>
 <details class="hoc"><summary>📘 Học trước khi làm · Today&#x27;s plan</summary><div class="kick k-sky"><span class="dot"></span>Lesson 2 · Speaking</div>
   <h2>Today’s plan · 60 minutes</h2>
-  <div class="road">
-    <div class="stop here">
-      <div class="ic">✨</div>
-      <div class="lb">Warm-up</div>
-      <div class="n">Poll + one wish · 5&nbsp;min</div>
-    </div>
-    <div class="stop">
-      <div class="ic">🃏</div>
-      <div class="lb">Words</div>
-      <div class="n">8 words + game · 6&nbsp;min</div>
-    </div>
-    <div class="stop">
-      <div class="ic">📖</div>
-      <div class="lb">Skill</div>
-      <div class="n">Five Ws + pauses · 9&nbsp;min</div>
-    </div>
-    <div class="stop">
-      <div class="ic">⏳</div>
-      <div class="lb">Grammar</div>
-      <div class="n">Two past forms · 10&nbsp;min</div>
-    </div>
-    <div class="stop">
-      <div class="ic">🎧</div>
-      <div class="lb">Listen</div>
-      <div class="n">The fisherman · 18&nbsp;min</div>
-    </div>
-    <div class="stop">
-      <div class="ic">🗣</div>
-      <div class="lb">Speak</div>
-      <div class="n">Your story · 9&nbsp;min</div>
-    </div>
-  </div>
-  <div class="sub">✅ <b>Wrap-up &amp; homework</b> · 3 min · 🎧 <b>Dictation</b> → at home</div>
+  <div class="road"><div class="stop here"><div class="ic">✨</div><div class="lb">Warm-up</div><div class="n">Poll + one wish · 5&nbsp;min</div></div><div class="stop"><div class="ic">🃏</div><div class="lb">Words</div><div class="n">8 words + game · 4&nbsp;min</div></div><div class="stop"><div class="ic">📖</div><div class="lb">Skill</div><div class="n">Five Ws + adjectives · 7&nbsp;min</div></div><div class="stop"><div class="ic">⏳</div><div class="lb">Grammar</div><div class="n">Two past forms · 5&nbsp;min</div></div><div class="stop"><div class="ic">🎧</div><div class="lb">Model</div><div class="n">The fisherman · 8&nbsp;min</div></div><div class="stop"><div class="ic">🗣</div><div class="lb">Speak</div><div class="n">Your story · 23&nbsp;min</div></div></div>
+  <div class="sub">✅ <b>Wrap-up &amp; homework</b> · 5 min · 🎧 <b>Dictation</b> → at home</div>
   <div class="sub vBuffer">⏳ Buffer: 3&nbsp;min</div></details>
 <div class="cham"><div class="kick k-green"><span class="dot"></span>Speaking skill · start with the Five Ws</div>
   <h2>Which W does the <u class="gachW">underlined</u> part answer? 📖</h2>
@@ -115,23 +229,32 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
   <div class="grid">
     <div class="crow" data-qn="1"><span class="qno">1</span> “There was a small village <u class="gachW">near a mountain range</u>.”<span class="qopt inline" data-q="fw1" data-ok="">Where? (place)</span><span class="qopt inline" data-q="fw1">When? (time)</span><span class="qopt inline" data-q="fw1">Why? (reason)</span></div>
     <div class="crow" data-qn="2"><span class="qno">2</span> “<u class="gachW">A long time ago</u>, a poor fisherman lived by the sea.”<span class="qopt inline" data-q="fw2">Where? (place)</span><span class="qopt inline" data-q="fw2" data-ok="">When? (time)</span><span class="qopt inline" data-q="fw2">Who? (person)</span></div>
-    <div class="crow" data-qn="3"><span class="qno">3</span> “The story is about <u class="gachW">a tired old man</u> who lived with his wife.”<span class="qopt inline" data-q="fw3" data-ok="">Who? (person)</span><span class="qopt inline" data-q="fw3">What? (action)</span><span class="qopt inline" data-q="fw3">Why? (reason)</span></div>
-    <div class="crow" data-qn="4"><span class="qno">4</span> “He <u class="gachW">cast his net</u> into the sea.”<span class="qopt inline" data-q="fw4" data-ok="">What? (action)</span><span class="qopt inline" data-q="fw4">Why? (reason)</span><span class="qopt inline" data-q="fw4">When? (time)</span></div>
-    <div class="crow" data-qn="5"><span class="qno">5</span> “They lost everything <u class="gachW">because they were too greedy</u>.”<span class="qopt inline" data-q="fw5" data-ok="">Why? (reason)</span><span class="qopt inline" data-q="fw5">Who? (person)</span><span class="qopt inline" data-q="fw5">What? (action)</span></div>
+    <div class="crow" data-qn="5"><span class="qno">3</span> “They lost everything <u class="gachW">because they were too greedy</u>.”<span class="qopt inline" data-q="fw5" data-ok="">Why? (reason)</span><span class="qopt inline" data-q="fw5">Who? (person)</span><span class="qopt inline" data-q="fw5">What? (action)</span></div>
   </div></div>
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
-<section class="phan" data-si="9" data-p="2">
-<div class="phead"><span class="pso">Phần 2/7</span> · ✍ Which verb form? · câu 6–8</div>
-<details class="hoc"><summary>📘 Học trước khi làm · Skill · Adjectives &amp; pauses</summary><div class="kick"><span class="dot"></span>Speaking skill</div>
+<section class="phan" data-si="7" data-p="2">
+<div class="phead"><span class="pso">Phần 2/7</span> · Skill · Adjectives &amp; pauses · câu 4–5</div>
+
+<div class="cham"><div class="kick"><span class="dot"></span>Speaking skill</div>
   <h2>Add adjectives, then <span class="glow">pause</span> 🎭</h2>
   <div class="vi">Thêm tính từ để người nghe hình dung. Ngắt nghỉ giữa các cụm từ có nghĩa.</div>
   <div class="grid twocol">
     <div class="card"><div><div><div class="big">✍ Adjectives paint a picture</div><div class="sub">a man → a <b class="gm-n">tired old</b> man<br>a village → a <b class="gm-n">small</b> village</div></div></div></div>
-    <div class="card"><div class="big">⏸ Pause at <b>|</b></div><div><audio controls preload="none" src="audio/USA2_OC_SB_aud_STY_CH3_02a.mp3"></audio><div class="sub">“There was a strong young man<b> | </b>who lived in a lovely village.<b> | </b>One day,<b> | </b>he was walking<b> | </b>toward a slow-moving river.”</div></div><div><audio controls preload="none" src="audio/USA2_OC_SB_aud_STY_CH3_02b.mp3"></audio><div class="sub">“One day,<b> | </b>a beautiful princess<b> | </b>decided to go for a walk<b> | </b>in the scary forest.”</div></div><div></div></div>
-  </div></details><details class="hoc"><summary>📘 Học trước khi làm · ⏳ Grammar · simple past</summary><h2>Narrative verb forms ⏳</h2>
-  <div class="sub"><b class="gm-v">Simple past:</b> work → <b class="gm-n">worked</b> · go → <b class="gm-n">went</b><br><b class="gm-v">Past progressive:</b> <b class="gm-n">was / were + verb-ing</b></div><div class="vi">Quá khứ đơn: việc hoặc trạng thái trong quá khứ. Quá khứ tiếp diễn: việc đang diễn ra lúc ấy. Câu when: một việc xảy ra khi việc khác đang diễn ra.</div><div class="gt"><div class="gc">✓ <b class="gm-v">Finished action</b> — The villagers <b class="gm-n">found</b> Asif’s cousin.</div><div class="gc">✓ <b class="gm-v">Action in progress</b> — At eight last night, I <b class="gm-n">was doing</b> my homework.</div><div class="gc">✓ <b class="gm-v">Action in progress + event</b> — They <b class="gm-n">were caring</b> for the goats when a wolf <b class="gm-n">came</b>.</div></div><div class="card"><div class="big">🗣 Your turn</div><div class="sub">What were you doing at eight last night?</div></div>
+    <div class="card"><div class="big">⏸ Pause at <b>|</b></div><div><audio controls preload="none" src="audio/USA2_OC_SB_aud_STY_CH3_02a.mp3"></audio><div class="sub">“There was a strong young man<b> | </b>who lived in a lovely village.<b> | </b>One day,<b> | </b>he was walking<b> | </b>toward a slow-moving river.”</div></div><div></div></div>
+  </div>
+  <div class="grid">
+    <div class="crow" data-qn="150"><span class="qno">4</span> Which sentence helps the listener see the picture?<span class="qopt inline" data-q="ad1">A girl walked into a forest.</span><span class="qopt inline" data-q="ad1" data-ok="">A brave young girl walked into a dark forest.</span><span class="qopt inline" data-q="ad1">A girl walked into a forest yesterday.</span></div>
+    <div class="crow" data-qn="151"><span class="qno">5</span> Where is the best place to pause?<span class="qopt inline" data-q="ad2">Last | night, a hungry wolf ran into the village.</span><span class="qopt inline" data-q="ad2" data-ok="">Last night, | a hungry wolf ran into the village.</span><span class="qopt inline" data-q="ad2">Last night, a hungry | wolf ran into the village.</span></div>
+  </div></div>
+<div class="ket"></div>
+<div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
+</section>
+<section class="phan" data-si="9" data-p="3">
+<div class="phead"><span class="pso">Phần 3/7</span> · ✍ Which verb form? · câu 6–8</div>
+<details class="hoc"><summary>📘 Học trước khi làm · ⏳ Grammar · simple past</summary><h2>Narrative verb forms ⏳</h2>
+  <div class="sub"><b class="gm-v">Simple past:</b> work → <b class="gm-n">worked</b> · go → <b class="gm-n">went</b><br><b class="gm-v">Past progressive:</b> <b class="gm-n">was / were + verb-ing</b></div><div class="vi">Quá khứ đơn: việc hoặc trạng thái trong quá khứ. Quá khứ tiếp diễn: việc đang diễn ra lúc ấy. Câu when: một việc xảy ra khi việc khác đang diễn ra.</div><div class="gt"><div class="gc">✓ <b class="gm-v">Finished action</b> — The villagers <b class="gm-n">found</b> Asif’s cousin.</div><div class="gc">✓ <b class="gm-v">Action in progress</b> — At eight last night, I <b class="gm-n">was doing</b> my homework.</div><div class="gc">✓ <b class="gm-v">Action in progress + event</b> — They <b class="gm-n">were caring</b> for the goats when a wolf <b class="gm-n">came</b>.</div></div>
   <details class="gmGoi" data-gm="A2LSCH3L2-NP"><summary class="gmNut">📖 More: was / were · past states · time words</summary><div class="gt"><div class="gc"><b>More verbs</b>: see → saw · think → thought<br><b>was / were</b><br>I / he / she / it + <b>was</b> + verb-ing<br>you / we / they + <b>were</b> + verb-ing</div><div class="gc"><b>Past states</b> — They <b>needed</b> their goats.<br><b>Repeated actions</b> — Asif <b>watched</b> the goats every day.<br><b>Time</b>: yesterday · last week · two days ago · long ago</div></div></details></details>
 <div class="cham"><div class="kick k-green"><span class="dot"></span>Game 2 · simple past or past progressive?</div>
   <h2>Choose the narrative verb form ⏳</h2>
@@ -144,15 +267,15 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
-<section class="phan" data-si="10" data-p="3">
-<div class="phead"><span class="pso">Phần 3/7</span> · 🎧 Listen · story map · câu 9–12</div>
+<section class="phan" data-si="10" data-p="4">
+<div class="phead"><span class="pso">Phần 4/7</span> · 🎧 Listen · story map · câu 9–12</div>
 
 <div class="cham"><div class="rws-body">
     <div class="rws-left">
       <div class="rhead">Audio · the fisherman and the genie</div>
       <div class="lws-player">
-        <audio controls preload="none" src="audio/USA2_OC_SB_aud_STY_CH3_03_cham.mp3"></audio>
-        <div><div>Play the whole story</div><div class="lbl">a traditional Middle Eastern tale · 3:09</div></div>
+        <audio controls preload="none" src="audio/USA2_OC_SB_aud_STY_CH3_03_cham.mp3#t=0,129.6"></audio>
+        <div><div>Play the whole story</div><div class="lbl">the start of the story · 0:00 – 2:10</div></div>
       </div>
       <div class="lws-player">
       </div>
@@ -191,117 +314,56 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
-<section class="phan" data-si="11" data-p="4">
-<div class="phead"><span class="pso">Phần 4/7</span> · 🎧 Listen · details · câu 13–16</div>
-
-<div class="cham"><div class="rws-body">
-    <div class="rws-left">
-      <div class="rhead">Audio · the fisherman and the genie</div>
-      <div class="lws-player">
-        <audio controls preload="none" src="audio/USA2_OC_SB_aud_STY_CH3_03_cham.mp3"></audio>
-        <div><div>Play the whole story</div><div class="lbl">a traditional Middle Eastern tale · 3:09</div></div>
-      </div>
-      <div class="lws-player">
-      </div>
-      <div class="rtext">
-        <p class="rp" data-p="1"><span class="pn">💡</span><span><span class="rs">A traditional story from the Middle East.</span> <span class="rs">Listen again: the notes (Questions 13–16).</span> <span class="rs">Notice the narrative verbs: <i>was shining, was pulling, threw, saw</i>.</span></span></p>
-      </div>
-    <div class="sub">🗣 <b>What happens next? How does the story end?</b> Think for 30 seconds — your teacher will call 2–3 students.</div></div>
-    <div class="rws-right">
-      <div class="rhead">Questions 13–16</div>
-      <div class="rqs">
-        <div class="qgroup">
-          <div class="qhead">Questions 13–16 · Note completion</div>
-          <span class="qrule">Write <b>ONE WORD ONLY</b> for each answer</span>
-          <div class="qvi-vi">👉 Nghe lần hai rồi điền MỘT từ vào mỗi chỗ trống. Chú ý chính tả.</div>
-          <div class="qitem" data-qn="27" id="rq21" data-loi="11" data-loi-tay="1" data-cum="11:There was nothing in the net but some trash." data-cum-t="57.92-61.51"><div class="qline"><span class="qno">13</span>The first three times, there was only <input class="gap" data-a="trash|rubbish|garbage" placeholder="noun"> in his net.</div></div>
-          <div class="qitem" data-qn="28" id="rq22" data-loi="26" data-loi-tay="1" data-cum="26:he rubbed it to clean off the dirt." data-cum-t="139.39-144.47"><div class="qline"><span class="qno">14</span>He rubbed the lamp to clean off the <input class="gap" data-a="dirt" placeholder="noun">.</div></div>
-          <div class="qitem" data-qn="29" id="rq23" data-loi="27" data-loi-tay="1" data-cum="27:Smoke started to come out of the lamp," data-cum-t="145.1-152.96"><div class="qline"><span class="qno">15</span>First, <input class="gap" data-a="smoke" placeholder="noun"> came out of the lamp, and then a genie appeared.</div></div>
-          <div class="qitem" data-qn="30" id="rq24" data-loi="28" data-loi-tay="1" data-cum="28:very big, ugly, and angry" data-cum-t="153.52-162.07"><div class="qline"><span class="qno">16</span>When the genie first appeared, he was very big, ugly and <input class="gap" data-a="angry" placeholder="adjective">.</div></div>
-        </div>
-      </div>
-    </div>
+<section class="phan" data-si="18" data-p="5" id="extra">
+<div class="phead"><span class="pso">Phần 5/7 · EXTRA</span> · 🎧 Dictation · Round 1 · câu 13–17</div>
+<details class="hoc"><summary>📘 Học trước khi làm · 🗣 Speaking 1/3 · frame</summary><div class="kick k-amber"><span class="dot"></span>Speaking practice</div>
+  <h2>Listen and repeat. 🗣</h2>
+  <div class="spStep"><span class="st on"><b>1</b><i>frame</i></span><span class="ar">→</span><span class="st"><b>2</b><i>prepare</i></span><span class="ar">→</span><span class="st"><b>3</b><i>speak</i></span></div><div class="spStepTen">frame</div>
+  <div class="vi">Khung kể chuyện 4 câu — thầy đọc, lớp tắt mic đọc theo.</div>
+  <div class="card"><div>📖 A folk story</div><div class="big">A long time ago, there was a <span class="spO"></span> who lived in <span class="spO"></span>.<br>One day, while he / she was <span class="spO"></span>-ing, <span class="spO"></span>.</div><div>😂 😱 My story</div><div class="big">Last <span class="spO"></span>, I was at / in <span class="spO"></span>.<br>While I was <span class="spO"></span>-ing, <span class="spO"></span>.</div><div class="big">Then, <span class="spO"></span>. In the end, <span class="spO"></span>.</div></div>
+  <div class="sub goiY">💡 Model (story opening):  <i class="n4HoiChu">A long time ago, there was a poor fisherman. One day, he was sitting by a quiet river when he saw a golden fish.</i></div></details><details class="hoc"><summary>📘 Học trước khi làm · 🗣 Speaking 2/3 · prepare</summary><div class="kick k-amber"><span class="dot"></span>Speaking practice</div>
+  <h2>Choose one topic. Fill in your frame. ⏱ 2 min</h2>
+  <div class="spStep"><span class="st xong"><b>✓</b><i>frame</i></span><span class="ar">→</span><span class="st on"><b>2</b><i>prepare</i></span><span class="ar">→</span><span class="st"><b>3</b><i>speak</i></span></div><div class="spStepTen">prepare</div>
+  <div class="vi">Chọn MỘT chủ đề, điền khung 4 câu vào ô (ô này không gửi đi).</div>
+  <div class="grid"><div class="card"><div class="big">😂 A funny day</div><div class="sub goiY">school · family</div></div><div class="card"><div class="big">😱 A scary moment</div><div class="sub goiY">dark · loud</div></div><div class="card"><div class="big">📖 A folk story you know</div><div class="sub goiY">Tấm Cám · Thánh Gióng</div></div></div></details><details class="hoc"><summary>📘 Học trước khi làm · 🗣 Speaking 3/3 · speak</summary><div class="kick k-amber"><span class="dot"></span>Speaking practice</div>
+  <div></div>
+  <h2 class="c4lenh">Tell your story. Listen to one correction. Say it again.</h2>
+  <div class="spStep"><span class="st xong"><b>✓</b><i>frame</i></span><span class="ar">→</span><span class="st xong"><b>✓</b><i>prepare</i></span><span class="ar">→</span><span class="st on"><b>3</b><i>speak</i></span></div><div class="spStepTen">speak</div>
+  <div class="vi">Mỗi lúc một lệnh: ① kể – sửa một lỗi – nói lại câu vừa sửa · ② thêm hai tính từ · ③ không nhìn khung.</div>
+  <div class="card c4khung"><div class="big">📖 A long time ago, there was a <span class="spO"></span> who lived in <span class="spO"></span>. One day, while he / she was <span class="spO"></span>-ing, <span class="spO"></span>.<br>😂 😱 Last <span class="spO"></span>, I was at / in <span class="spO"></span>. While I was <span class="spO"></span>-ing, <span class="spO"></span>.<br>Then, <span class="spO"></span>. In the end, <span class="spO"></span>.</div></div></details>
+<div class="cham"><div class="kick k-sky"><span class="dot"></span>🎮 Game · Dictation</div><div class="vgHang"></div>
+  <h2>Listen twice and fill the gap 🎧</h2>
+<div class="vi">Nghe rồi điền từng ô. Không phân biệt chữ hoa, chữ thường.</div>
+  <div class="dictBar"><span class="dictSo">Next: 1/5</span><span class="dictDem"></span></div>
+  <div class="dictGhi">📌 Bắt buộc ở nhà (5 câu · 1 từ) — Bấm ▶ ở từng câu để nghe lại thoải mái, không giới hạn thời gian.</div>
+  <div class="grid">
+    <div class="crow dictRow" data-qn="120" data-dt-a="0.12" data-dt-b="3.87" data-tu="0.29:0.51,0.60:0.71,0.80:0.89,0.96:1.60,1.82:2.33,2.38:2.53,2.58:2.69,2.76:3.02,3.13:3.53"><span class="dictDau"><span class="qno">13</span><audio controls preload="none" src="audio/USA2_OC_SB_aud_STY_CH3_03_cham.mp3#t=0.12,3.87"></audio></span>This is a <input class="gap" data-a="traditional" placeholder="1 word"> story from the Middle East.</div>
+    <div class="crow dictRow" data-qn="121" data-dt-a="57.92" data-dt-b="61.46" data-tu="58.09:58.24,58.29:58.49,58.60:59.00,59.04:59.16,59.20:59.33,59.44:59.87,59.96:60.13,60.20:60.42,60.51:61.18"><span class="dictDau"><span class="qno">14</span><audio controls preload="none" src="audio/USA2_OC_SB_aud_STY_CH3_03_cham.mp3#t=57.92,61.46"></audio></span>There was nothing in the net but some <input class="gap" data-a="trash" placeholder="1 word">.</div>
+    <div class="crow dictRow" data-qn="122" data-dt-a="27.79" data-dt-b="34.93" data-tu="27.96:28.07,28.11:28.27,28.33:28.98,29.11:29.47,29.56:30.00,30.49:30.60,30.67:30.76,30.80:31.04,31.18:31.58,31.69:32.09,32.11:32.36,32.44:32.87,33.07:33.51,33.60:34.07,34.13:34.18,34.27:34.60"><span class="dictDau"><span class="qno">15</span><audio controls preload="none" src="audio/USA2_OC_SB_aud_STY_CH3_03_cham.mp3#t=27.79,34.93"></audio></span>He had decided long ago that he would only <input class="gap" data-a="cast" placeholder="1 word"> his net four times a day.</div>
+    <div class="crow dictRow" data-qn="123" data-dt-a="80.79" data-dt-b="86.88" data-tu="80.96:81.09,81.24:81.69,81.76:82.00,82.11:82.67,82.71:82.91,82.98:83.78,83.84:83.93,83.98:84.13,84.27:84.84,84.89:85.13,85.22:85.73,85.80:85.91,85.96:86.04,86.11:86.60"><span class="dictDau"><span class="qno">16</span><audio controls preload="none" src="audio/USA2_OC_SB_aud_STY_CH3_03_cham.mp3#t=80.79,86.88"></audio></span>The sky was clear and blue and the <input class="gap" data-a="sunlight" placeholder="1 word"> was dancing on the water.</div>
+    <div class="crow dictRow" data-qn="124" data-dt-a="176.03" data-dt-b="181.27" data-tu="176.20:176.38,176.49:176.69,176.76:177.04,177.09:177.36,177.44:177.89,178.49:178.64,178.76:179.29,179.36:179.87,179.91:180.93"><span class="dictDau"><span class="qno">17</span><audio controls preload="none" src="audio/USA2_OC_SB_aud_STY_CH3_03_cham.mp3#t=176.03,181.27"></audio></span>When he heard this news, the <input class="gap" data-a="genie" placeholder="1 word"> became confused.</div>
   </div></div>
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
-<section class="phan" data-si="20" data-p="5" id="extra">
-<div class="phead"><span class="pso">Phần 5/7 · EXTRA</span> · ✍ Extra · past verbs · câu 22–27</div>
-<details class="hoc"><summary>📘 Học trước khi làm · 🗣 Speaking 1/4 · model</summary><div class="kick k-amber"><span class="dot"></span>Speaking practice</div>
-  <div id="vaNoi4" class="vaNoi4B" data-n4-slide="0" data-va-build="VA-NOI4TACH-29-09">
-    <div class="n4Tabs" role="group" aria-label="Bốn bước phần nói">
-    </div>
-    <div class="n4Buoc" data-n4-buoc="0">
-  <h2>How a story starts 🗣</h2>
-  <div class="vi">Mở đầu một câu chuyện: ai · ở đâu — rồi một sự việc. Ngắt nghỉ ngắn giữa các cụm từ.</div> <div class="n4NgheHang">
-      <span class="n4NgheBao"></span><div class="mnThanh" id="mnThanh" hidden><input type="range" class="mnTruot" id="mnTruot" min="0" max="1000" value="0" step="1" aria-label="Vị trí trong bài nghe"><span class="mnGio" id="mnGio">0:00 / 0:00</span></div></div>
-  <div class="grid">
-    <div>
-      <div>A · asks</div>
-      <div data-n4-cau="A" data-kt="0.0" data-kd="2.08"><span class="kwT" data-kw="0.0" data-kwd="0.16">“Can</span> <span class="kwT" data-kw="0.24" data-kwd="0.32">you</span> <span class="kwT" data-kw="0.4" data-kwd="0.56">tell</span> <span class="kwT" data-kw="0.64" data-kwd="0.72">me</span> <span class="kwT" data-kw="0.8" data-kwd="0.88">the</span> <span class="kwT" data-kw="1.04" data-kwd="1.36">start</span> <span class="kwT" data-kw="1.44" data-kwd="1.52">of</span> <span class="kwT" data-kw="1.57" data-kwd="1.63">a</span> <span class="kwT" data-kw="1.68" data-kwd="2.08">story?”</span></div></div>
-    <div>
-      <div>B · answers</div>
-      <div data-n4-cau="B" data-kt="2.52" data-kd="10.8"><span class="kwT" data-kw="2.52" data-kwd="2.67">“A</span> <span class="kwT" data-kw="2.52" data-kwd="2.67">long</span> <span class="kwT" data-kw="2.64" data-kwd="2.88">time</span> <span class="kwT" data-kw="3.08" data-kwd="3.52">ago,</span> <span class="kwT" data-kw="3.6" data-kwd="3.68">there</span> <span class="kwT" data-kw="3.76" data-kwd="3.84">was</span> <span class="kwT" data-kw="3.99" data-kwd="4.14">a</span> <span class="kwT" data-kw="4.08" data-kwd="4.32">poor</span> <span class="kwT" data-kw="4.48" data-kwd="5.6">fisherman.</span> <span class="kwT" data-kw="6.05" data-kwd="6.2">One</span> <span class="kwT" data-kw="6.05" data-kwd="6.4">day,</span> <span class="kwT" data-kw="6.48" data-kwd="6.56">he</span> <span class="kwT" data-kw="6.83" data-kwd="6.98">was</span> <span class="kwT" data-kw="6.83" data-kwd="7.04">sitting</span> <span class="kwT" data-kw="7.12" data-kwd="7.2">by</span> <span class="kwT" data-kw="7.28" data-kwd="7.36">a</span> <span class="kwT" data-kw="7.44" data-kwd="7.76">quiet</span> <span class="kwT" data-kw="7.84" data-kwd="8.24">river</span> <span class="kwT" data-kw="8.48" data-kwd="8.56">when</span> <span class="kwT" data-kw="8.64" data-kwd="8.8">he</span> <span class="kwT" data-kw="8.88" data-kwd="9.12">saw</span> <span class="kwT" data-kw="9.2" data-kwd="9.36">a</span> <span class="kwT" data-kw="9.44" data-kwd="9.92">golden</span> <span class="kwT" data-kw="10.08" data-kwd="10.8">fish.”</span></div></div>
-  </div>
-  <div class="pill amber">💡 was / were + -ing for the scene · simple past for what happened · pause | between phrases</div>
-  </div>
-  </div></details><details class="hoc"><summary>📘 Học trước khi làm · 🗣 Speaking 2/4 · prepare</summary><div class="kick k-amber"><span class="dot"></span>Speaking practice · ⏱ 2 min + 30 sec</div>
-  <div class="vaNoi4B" data-n4-slide="1" data-va-build="VA-NOI4TACH-29-09">
-    <div class="n4Tabs" role="group" aria-label="Bốn bước phần nói">
-    </div>
-    <div class="n4Buoc" data-n4-buoc="1">
-  <h2>Choose one story. Note the Five Ws. Write your opening sentence. 🗣<span class="note gyCho"></span></h2><div class="sub n4Lenh">Choose ONE topic. Note who, when, where and what happened. Add why if you can. Write your first sentence. Starter: “Last …, I was … when …”</div><div class="vi">Chọn MỘT trong hai chủ đề. Ghi ý theo Five Ws: Who? When? Where? What happened? Why? Câu MỞ ĐẦU thì viết đủ câu.</div>
-  <div class="n4Khung"><p>One day, …</p><p>I was … when …</p></div>
-  <div class="grid">
-    <div>
-      <div>😂 A funny day</div>
-      <div class="goiY">school · family</div>
-      <div class="n4Nhan">Keywords</div><div class="n4Nhan">Opening sentence</div></div>
-    <div>
-      <div>😱 A scary moment</div>
-      <div class="goiY">dark · loud</div>
-      <div class="n4Nhan">Keywords</div><div class="n4Nhan">Opening sentence</div></div>
-  </div>
-    <div class="n4Nhac">🤫 Practice telling your story quietly. Use your notes.</div></div>
-  </div></details><details class="hoc"><summary>📘 Học trước khi làm · 🗣 Speaking 3/4 · answer</summary><div class="kick k-amber"><span class="dot"></span>Speaking practice</div>
-  <div class="vaNoi4B" data-n4-slide="2" data-va-build="VA-NOI4TACH-29-09">
-    <div class="n4Tabs" role="group" aria-label="Bốn bước phần nói">
-    </div>
-    <div class="n4Buoc" data-n4-buoc="2"> <div class="n4T3Dau"><div class="n4T3Trai"><h2>Listen, then answer 🗣</h2> <div class="vi">Em làm MỘT MÌNH: bấm 🔊 nghe câu hỏi, rồi trả lời thành tiếng. Mở đầu bằng câu em đã viết ở bước 2. Nói xong, ghi thêm chi tiết mới (nếu có) vào ô.</div> </div><div class="n4T3Phai"><div class="n4Nho"> <h4>📝 Your notes from step 2</h4> <ul></ul> <div class="n4Trong">No notes yet. Go back to step 2 and add a few keywords.</div> </div></div></div> <div class="n4T3Tro">   <div class="n4KhungHop" data-n4-khung-hop="1" hidden><div class="n4Khung"><p class="n4Mau3"> <b>Sample:</b> “<span class="n4HoiChu" data-n4-mau3="1">A long time ago, there was a poor fisherman. One day, he was sitting by a quiet river when he saw a golden fish.</span>”</p><p>One day, …</p><p>I was … when …</p></div></div></div> <div class="bigq">💬 Tap 🔊 and tell your story out loud. Note any new details, if needed.</div><div class="sub">✅ Check: <b>was / were + -ing</b> · <b>simple past</b> · an <b>adjective</b> · <b>pause</b> |</div> <div class="grid">
-        <div class="card"><div class="sub">😂 A funny day</div><div class="n4Hoi"><span class="n4HoiChu" data-n4-hoi="2">Tell me about a funny day. What happened?</span></div></div>
-        <div class="card"><div class="sub">😱 A scary moment</div><div class="n4Hoi"><span class="n4HoiChu" data-n4-hoi="3">Tell me about a scary moment. What were you doing?</span></div></div>
-      </div> </div>
-  </div></details><details class="hoc"><summary>📘 Học trước khi làm · 🗣 Speaking 4/4 · check</summary><div class="kick k-amber"><span class="dot"></span>Speaking practice</div>
-  <div class="vaNoi4B" data-n4-slide="3" data-va-build="VA-NOI4TACH-29-09">
-    <div class="n4Tabs" role="group" aria-label="Bốn bước phần nói">
-    </div>
-    <div class="n4Buoc" data-n4-buoc="3">
-  <h2>Check your answer ✅</h2>
-  <div class="vi">🏠 Bước này làm ở nhà (trên lớp chỉ làm khi còn giờ). Tick những gì em đã làm, rồi quay lại bước 3 kể lại cho rõ hơn.</div>
-  <div class="grid">
-    <div class="card"><div class="big">1 · Check</div><div class="n4GyDan">✅ Tick what you did.<span class="note gyCho"></span></div><div class="n4Gy" role="group" aria-label="Speaking checklist"></div></div>
-    <div class="card"><div class="big">2 · 🎧 Listen again</div><div class="n4Thu" data-n4-thu="1"><div class="n4ThuTrong">No recording yet.<div class="vi">Chưa có bài thu — quay lại bước 3 thu âm rồi sang đây nghe lại.</div></div></div><div class="n4Noi2">Compare with step 1. What can you add?</div></div>
-    <div class="card"><div class="big">3 · Optional: What can you add to make your story more interesting?</div><div class="n4Tuy">Write keywords, then say your answer.</div></div>
-  </div>
-  <div class="n4NoiLai">🔁 Go back to step 3. <b>Tell your story again, more clearly.</b></div>
-    </div>
-  </div></details>
+<section class="phan" data-si="19" data-p="6">
+<div class="phead"><span class="pso">Phần 6/7 · EXTRA</span> · ✍ Extra · past verbs · câu 18–22</div>
+
 <div class="cham"><div class="kick k-sky"><span class="dot"></span>The fisherman and the princess</div>
   <h2>Write the simple past form of the verb in brackets ⏳</h2>
   <div class="vi">Điền động từ ở thì QUÁ KHỨ ĐƠN. 🔑 chấm điểm.</div>
   <div class="grid">
-    <div class="qitem card" data-qn="17"><div class="qline"><span class="qno">22</span>She <input class="gap" data-a="asked" placeholder="verb (past)"> <b>(ask)</b> him why he needed to continue fishing.</div></div>
-    <div class="qitem card" data-qn="18"><div class="qline"><span class="qno">23</span>The fisherman <input class="gap" data-a="blushed" placeholder="verb (past)"> <b>(blush)</b>. He gave her a sweet look, and she smiled.</div></div>
-    <div class="qitem card" data-qn="19"><div class="qline"><span class="qno">24</span>She <input class="gap" data-a="knew" placeholder="verb (past)"> <b>(know)</b> at that moment that he liked her.</div></div>
-    <div class="qitem card" data-qn="20"><div class="qline"><span class="qno">25</span>He <input class="gap" data-a="walked" placeholder="verb (past)"> <b>(walk)</b> past the castle to see her.</div></div>
-    <div class="qitem card" data-qn="21"><div class="qline"><span class="qno">26</span>However, he <input class="gap" data-a="felt" placeholder="verb (past)"> <b>(feel)</b> quite nervous, and could not find anything to say.</div></div>
-    <div class="qitem card" data-qn="22"><div class="qline"><span class="qno">27</span>The young princess <input class="gap" data-a="decided" placeholder="verb (past)"> <b>(decide)</b> to ask him some questions.</div></div>
-  </div></div>
+    <div class="qitem card" data-qn="17"><div class="qline"><span class="qno">18</span>She <input class="gap" data-a="asked" placeholder="verb (past)"> <b>(ask)</b> him why he needed to continue fishing.</div></div>
+    <div class="qitem card" data-qn="18"><div class="qline"><span class="qno">19</span>The fisherman <input class="gap" data-a="blushed" placeholder="verb (past)"> <b>(blush)</b>. He gave her a sweet look, and she smiled.</div></div>
+    <div class="qitem card" data-qn="19"><div class="qline"><span class="qno">20</span>She <input class="gap" data-a="knew" placeholder="verb (past)"> <b>(know)</b> at that moment that he liked her.</div></div>
+    <div class="qitem card" data-qn="20"><div class="qline"><span class="qno">21</span>He <input class="gap" data-a="walked" placeholder="verb (past)"> <b>(walk)</b> past the castle to see her.</div></div>
+    <div class="qitem card" data-qn="21"><div class="qline"><span class="qno">22</span>However, he <input class="gap" data-a="felt" placeholder="verb (past)"> <b>(feel)</b> quite nervous, and could not find anything to say.</div></div>
+    </div></div>
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
-<section class="phan" data-si="22" data-p="6">
-<div class="phead"><span class="pso">Phần 6/7 · EXTRA</span> · 🎧 Dictation · Round 1 · câu 17–21</div>
+<section class="phan" data-si="21" data-p="7">
+<div class="phead"><span class="pso">Phần 7/7 · EXTRA</span> · 🎧 Dictation · Round 2 · câu 23–27</div>
 <details class="hoc"><summary>📘 Học trước khi làm · 🎤 Bài nói về nhà</summary><div class="kick k-amber"><span class="dot"></span>🎤 Bài nói về nhà · Telling a story</div>
   <h2>Record and submit each answer separately 🎤<span class="note gyCho"></span></h2>
   <div class="sub nhXich"><span><b class="nhSo">1</b>🎙 Tap Record</span><i>→</i><span><b class="nhSo">2</b>🔊 Play the question</span><i>→</i><span><b class="nhSo">3</b>🗣 Answer in English</span></div>
@@ -318,39 +380,21 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
   <h2>Listen twice and fill the gap 🎧</h2>
 <div class="vi">Nghe câu 2 lần, rồi điền 1 từ còn thiếu trước khi hết giờ ⏱. Không phân biệt chữ hoa, chữ thường.</div>
   <div class="dictBar"><span class="dictSo">Next: 1/5</span><span class="dictDem"></span></div>
-  <div class="dictGhi">📌 Bắt buộc ở nhà (5 câu · 1 từ) — Bấm ▶ ×2 để nghe lại thoải mái, không giới hạn thời gian.</div>
-  <div class="grid">
-    <div class="crow dictRow" data-qn="120" data-dt-a="0.12" data-dt-b="3.87" data-tu="0.29:0.51,0.60:0.71,0.80:0.89,0.96:1.60,1.82:2.33,2.38:2.53,2.58:2.69,2.76:3.02,3.13:3.53"><span class="dictDau"><span class="qno">17</span></span>This is a <input class="gap" data-a="traditional" placeholder="1 word"> story from the Middle East.</div>
-    <div class="crow dictRow" data-qn="121" data-dt-a="8.66" data-dt-b="14.58" data-tu="8.82:9.38,9.44:9.53,9.60:9.87,9.93:10.29,10.82:10.96,11.02:11.18,11.24:11.36,11.44:12.11,12.20:12.44,12.53:12.91,12.96:13.13,13.18:13.36,13.42:13.71,13.91:14.24"><span class="dictDau"><span class="qno">18</span></span>Hundreds of years ago, there was a <input class="gap" data-a="fisherman" placeholder="1 word"> who lived by the Red Sea.</div>
-    <div class="crow dictRow" data-qn="122" data-dt-a="27.79" data-dt-b="34.93" data-tu="27.96:28.07,28.11:28.27,28.33:28.98,29.11:29.47,29.56:30.00,30.49:30.60,30.67:30.76,30.80:31.04,31.18:31.58,31.69:32.09,32.11:32.36,32.44:32.87,33.07:33.51,33.60:34.07,34.13:34.18,34.27:34.60"><span class="dictDau"><span class="qno">19</span></span>He had decided long ago that he would only <input class="gap" data-a="cast" placeholder="1 word"> his net four times a day.</div>
-    <div class="crow dictRow" data-qn="123" data-dt-a="123.06" data-dt-b="129.53" data-tu="123.22:123.33,123.40:123.56,123.62:123.93,124.04:124.76,125.38:125.53,125.64:126.00,126.11:126.18,126.44:127.31,127.58:128.16,128.29:128.64,128.73:129.20"><span class="dictDau"><span class="qno">20</span></span>As it got closer, he saw a beautiful gold oil <input class="gap" data-a="lamp" placeholder="1 word">.</div>
-    <div class="crow dictRow" data-qn="124" data-dt-a="176.03" data-dt-b="181.27" data-tu="176.20:176.38,176.49:176.69,176.76:177.04,177.09:177.36,177.44:177.89,178.49:178.64,178.76:179.29,179.36:179.87,179.91:180.93"><span class="dictDau"><span class="qno">21</span></span>When he heard this news, the <input class="gap" data-a="genie" placeholder="1 word"> became confused.</div>
-  </div></div>
-<div class="ket"></div>
-<div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
-</section>
-<section class="phan" data-si="23" data-p="7">
-<div class="phead"><span class="pso">Phần 7/7 · EXTRA</span> · 🎧 Dictation · Round 2 · câu 28–32</div>
-
-<div class="cham"><div class="kick k-sky"><span class="dot"></span>🎮 End-of-lesson game · Dictation</div><div class="vgHang"></div>
-  <h2>Listen twice and fill the gap 🎧</h2>
-<div class="vi">Nghe câu 2 lần, rồi điền 1 từ còn thiếu trước khi hết giờ ⏱. Không phân biệt chữ hoa, chữ thường.</div>
-  <div class="dictBar"><span class="dictSo">Next: 1/5</span><span class="dictDem"></span></div>
   <div class="dictGhi">⭐ Tự chọn ở nhà (5 câu) — Thử thách thêm để luyện nghe, không giới hạn thời gian.</div>
   <div class="grid">
-    <div class="crow dictRow" data-qn="125" data-dt-a="49.41" data-dt-b="52.11" data-tu="49.58:49.69,49.76:50.44,50.51:50.84,50.89:51.09,51.18:51.40,51.51:51.78"><span class="dictDau"><span class="qno">28</span></span>The fisherman threw his <input class="gap" data-a="net" placeholder="1 word"> out.</div>
-    <div class="crow dictRow" data-qn="126" data-dt-a="80.79" data-dt-b="86.93" data-tu="80.96:81.09,81.24:81.69,81.76:82.00,82.11:82.67,82.71:82.91,82.98:83.78,83.84:83.93,83.98:84.13,84.27:84.84,84.89:85.13,85.22:85.73,85.80:85.91,85.96:86.04,86.11:86.60"><span class="dictDau"><span class="qno">29</span></span>The sky was clear and blue and the <input class="gap" data-a="sunlight" placeholder="1 word"> was dancing on the water.</div>
-    <div class="crow dictRow" data-qn="127" data-dt-a="133.30" data-dt-b="138.98" data-tu="133.47:133.62,133.67:133.89,133.93:134.02,134.07:134.31,134.44:134.71,134.78:135.04,135.16:135.80,135.89:136.04,136.20:136.42,136.49:136.62,136.71:137.13,137.20:137.36,137.44:137.69,137.73:137.93,138.02:138.64"><span class="dictDau"><span class="qno">30</span></span>He thought he could <input class="gap" data-a="sell" placeholder="1 word"> this lamp and use the money to feed his family.</div>
-    <div class="crow dictRow" data-qn="128" data-dt-a="139.39" data-dt-b="144.47" data-tu="139.56:139.69,139.76:140.11,140.16:140.36,140.44:140.84,141.47:141.67,141.73:141.93,142.04:142.33,142.40:142.62,142.71:142.84,142.91:143.20,143.29:143.51,143.56:143.67,143.73:144.13"><span class="dictDau"><span class="qno">31</span></span>The lamp was dirty, so he <input class="gap" data-a="rubbed" placeholder="1 word"> it to clean off the dirt.</div>
-    <div class="crow dictRow" data-qn="129" data-dt-a="181.66" data-dt-b="187.07" data-tu="181.82:182.02,182.11:182.82,182.89:183.02,183.11:183.24,183.31:183.47,183.69:184.11,184.18:184.27,184.33:184.56,184.73:185.18,185.71:186.24,186.31:186.73"><span class="dictDau"><span class="qno">32</span></span>He realized that he was locked in this lamp <input class="gap" data-a="centuries" placeholder="1 word"> ago.</div>
+    <div class="crow dictRow" data-qn="125" data-dt-a="49.41" data-dt-b="52.11" data-tu="49.58:49.69,49.76:50.44,50.51:50.84,50.89:51.09,51.18:51.40,51.51:51.78"><span class="dictDau"><span class="qno">23</span><audio controls preload="none" src="audio/USA2_OC_SB_aud_STY_CH3_03_cham.mp3#t=49.41,52.11"></audio></span>The fisherman threw his <input class="gap" data-a="net" placeholder="1 word"> out.</div>
+    <div class="crow dictRow" data-qn="126" data-dt-a="91.17" data-dt-b="93.66" data-tu="91.33:91.44,91.49:91.69,91.80:92.24,92.38:92.82,92.91:93.38"><span class="dictDau"><span class="qno">24</span><audio controls preload="none" src="audio/USA2_OC_SB_aud_STY_CH3_03_cham.mp3#t=91.17,93.66"></audio></span>He was feeling quite <input class="gap" data-a="lucky" placeholder="1 word">.</div>
+    <div class="crow dictRow" data-qn="127" data-dt-a="133.30" data-dt-b="138.98" data-tu="133.47:133.62,133.67:133.89,133.93:134.02,134.07:134.31,134.44:134.71,134.78:135.04,135.16:135.80,135.89:136.04,136.20:136.42,136.49:136.62,136.71:137.13,137.20:137.36,137.44:137.69,137.73:137.93,138.02:138.64"><span class="dictDau"><span class="qno">25</span><audio controls preload="none" src="audio/USA2_OC_SB_aud_STY_CH3_03_cham.mp3#t=133.30,138.98"></audio></span>He thought he could <input class="gap" data-a="sell" placeholder="1 word"> this lamp and use the money to feed his family.</div>
+    <div class="crow dictRow" data-qn="128" data-dt-a="139.39" data-dt-b="144.47" data-tu="139.56:139.69,139.76:140.11,140.16:140.36,140.44:140.84,141.47:141.67,141.73:141.93,142.04:142.33,142.40:142.62,142.71:142.84,142.91:143.20,143.29:143.51,143.56:143.67,143.73:144.13"><span class="dictDau"><span class="qno">26</span><audio controls preload="none" src="audio/USA2_OC_SB_aud_STY_CH3_03_cham.mp3#t=139.39,144.47"></audio></span>The lamp was dirty, so he <input class="gap" data-a="rubbed" placeholder="1 word"> it to clean off the dirt.</div>
+    <div class="crow dictRow" data-qn="129" data-dt-a="181.66" data-dt-b="187.07" data-tu="181.82:182.02,182.11:182.82,182.89:183.02,183.11:183.24,183.31:183.47,183.69:184.11,184.18:184.27,184.33:184.56,184.73:185.18,185.71:186.24,186.31:186.73"><span class="dictDau"><span class="qno">27</span><audio controls preload="none" src="audio/USA2_OC_SB_aud_STY_CH3_03_cham.mp3#t=181.66,187.07"></audio></span>He realized that he was locked in this lamp <input class="gap" data-a="centuries" placeholder="1 word"> ago.</div>
   </div></div>
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
 <section class="phan" id="btvn"><div class="phead">✍️ Bài về nhà</div><div class="kick k-amber"><span class="dot"></span>📚 Bài tập về nhà · Lesson 2</div>
   <h2>Bài tập về nhà 📚</h2>
-<div class="btvnDs"><div class="btvnTieu">📚 Bắt buộc · Required</div><div class="btvnDong">🔁 Làm lại các câu em làm sai</div><div class="btvnDong">⭐ Làm phần Extra</div><div class="btvnDong">🎤 Thu bài nói ở nhà</div><div class="btvnDong">🎯 Bài riêng của em: 5 câu</div><div class="btvnNut" data-va="VA-POLLC3-30-11">🎧 Dictation · Vòng 1 (bắt buộc) · Vòng 2 tự chọn — cuối trang bài</div><div class="btvnTieu">Tự chọn · Optional</div><div class="btvnDong">📒 Ghi vào vở: từ vựng + ngữ pháp (chép tay)</div><div class="btvnDong">🃏 Học từ vựng bài mới</div></div>
-  <div class="sub">💬 <b>Exit ticket (chat):</b> one adjective from your story. 👋 Next: <span class="glow">Lesson 3 · Apply and Soft Skills</span></div>
+<div class="btvnDs"><div class="btvnTieu">📚 Bắt buộc · Required</div><div class="btvnDong">🔁 Làm lại các câu em làm sai</div><div class="btvnDong">🎧 Dictation · Round 1 (5 câu)</div><div class="btvnDong">🎤 Thu bài nói ở nhà</div><div class="btvnDong">🎯 Bài riêng của em: 5 câu</div><div class="btvnDong">⭐ Past verbs (5 câu)</div><div class="btvnTieu">Tự chọn · Optional</div><div class="btvnNut">🎧 Dictation · Round 2</div><div class="btvnDong">📒 Ghi vào vở: từ vựng + ngữ pháp (chép tay)</div><div class="btvnDong">🃏 Học từ vựng bài mới</div></div>
+  <div class="sub">👋 Next: <span class="glow">Lesson 3 · School Radio</span></div>
 </section>
 </main>
 <div id="tong">Chưa nộp phần nào</div>

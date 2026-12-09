@@ -1,5 +1,150 @@
 <!DOCTYPE html>
 <html lang="en"><head><script>/* ==VA-DUPHONGGH-05-12== ban du phong GitHub: tieng -> kho tieng-1/tieng-2 */(function(){var T1="https://xuancongspk4d-cmd.github.io/tieng-1/",T2="https://xuancongspk4d-cmd.github.io/tieng-2/";function map(u){try{if(!u||typeof u!=="string")return u;var x=new URL(u,location.href),k=null;if(x.hostname==="audio.thaycong.com")k=x.pathname.slice(1);else if(x.origin===location.origin&&/^\/audio\//i.test(x.pathname))k=x.pathname.slice(7);if(k===null)return u;var d=decodeURIComponent(k);if(/^(USA1|USA2|USOC|assess)/i.test(d.split("/").pop()))return u;if(d.indexOf("/")<0)return T1+k+x.search;if(d.indexOf("luyen-noi/")===0)return "https://audio.thaycong.com/"+k;return T2+k+x.search;}catch(e){return u;}}window.__duPhongTieng=map;function boc(P){var d=Object.getOwnPropertyDescriptor(P,"src");if(d&&d.set)Object.defineProperty(P,"src",{get:d.get,set:function(v){d.set.call(this,map(v));},configurable:true});}boc(HTMLMediaElement.prototype);boc(HTMLSourceElement.prototype);var sa=Element.prototype.setAttribute;Element.prototype.setAttribute=function(n,v){if((this instanceof HTMLMediaElement||this instanceof HTMLSourceElement)&&String(n).toLowerCase()==="src")v=map(v);return sa.call(this,n,v);};var A=window.Audio;if(A){var N=function(s){return arguments.length?new A(map(s)):new A();};N.prototype=A.prototype;window.Audio=N;}var f=window.fetch;if(f)window.fetch=function(i,o){try{if(typeof i==="string")i=map(i);else if(i instanceof URL)i=map(String(i));else if(typeof Request!=="undefined"&&i instanceof Request){var m=map(i.url);if(m!==i.url)i=new Request(m,i);}}catch(_){}return f.call(this,i,o);};var xo=XMLHttpRequest.prototype.open;XMLHttpRequest.prototype.open=function(m,u){arguments[1]=map(u);return xo.apply(this,arguments);};function quet(){try{var e=document.querySelectorAll("audio[src],source[src],video[src]");for(var i=0;i<e.length;i++){var s=e[i].getAttribute("src"),m=map(s);if(m!==s)sa.call(e[i],"src",m);}}catch(_){}}var n=0,t=setInterval(function(){quet();if(++n>40)clearInterval(t);},500);document.addEventListener("DOMContentLoaded",quet);})();</script><meta name="robots" content="noindex,nofollow"><meta charset="utf-8"><!--VA-LAMNHE-25-09 · trang làm bài nhẹ — SINH TỪ trang học bằng sinh_lam_nhe.py, đừng sửa tay-->
+<script id="VA-HANGCHONOP-09-12">
+/* ==VA-HANGCHONOP-09-12== · HÀNG CHỜ NỘP BÀI KHI SUPABASE / MẠNG HỎNG (thầy 09/12: «làm thêm lớp đó cho khi supabase hỏng»).
+   Bọc window.fetch, CHỈ nhìn POST tới /rest/v1/submissions (bài làm). Gửi hỏng vì MẠNG (fetch ném lỗi) hoặc MÁY CHỦ 5xx / 408 / 429
+   → cất nguyên yêu cầu vào localStorage['hangChoNop'] + báo em «bài đã giữ trên máy, sẽ tự gửi lại».
+   KHÔNG đổi kết quả trả về: mã nộp vẫn nhận đúng lỗi như cũ (vẫn hiện nút nộp lại, sổ lỗi VA-SOLOI vẫn ghi).
+   Tự gửi lại: 4 giây sau khi mở trang · khi có mạng lại (online) · khi quay lại tab · mỗi 60 giây khi còn bài chờ.
+   2xx → xoá khỏi hàng · 4xx (409 trùng, 400 hồ sơ không còn…) → bỏ (gửi lại cũng vô ích) · mạng/5xx → giữ, thử sau. Quá 7 ngày → bỏ.
+   Chống trùng: cùng nội dung (body) chỉ giữ một bản; em bấm nộp lại mà lần ấy vào được → xoá bản đang chờ trùng nội dung.
+   Không giữ: BOARD-… (tín hiệu trên lớp), GAME-…, phiếu bình chọn (poll) — gửi muộn vô nghĩa.
+   Chèn ở VÙNG NGOÀI gói, ngay sau <head>, TRƯỚC mọi lớp bọc fetch khác → thấy body cuối cùng; gửi lại bằng fetch gốc. Nguồn: va_hangchonop.py */
+(function () {
+  var W = window;
+  if (W.__hangChoNop) return; W.__hangChoNop = 1;
+  var goc = W.fetch;
+  if (typeof goc !== 'function') return;
+  var KHOA = 'hangChoNop', TOI_DA = 40, HAN = 7 * 864e5, CO_BAN = 300000;
+  function doc() {
+    try { var a = JSON.parse(W.localStorage.getItem(KHOA) || '[]'); return Array.isArray(a) ? a : []; } catch (_) { return []; }
+  }
+  function luu(a) {
+    try {
+      if (!a.length) W.localStorage.removeItem(KHOA);
+      else W.localStorage.setItem(KHOA, JSON.stringify(a));
+      return true;
+    } catch (_) { return false; }
+  }
+  function laNop(u, o) {
+    try {
+      if (typeof u !== 'string' || !o || typeof o.body !== 'string') return false;
+      if (String(o.method || '').toUpperCase() !== 'POST') return false;
+      return /\/rest\/v1\/submissions(\?|$)/.test(u);
+    } catch (_) { return false; }
+  }
+  function nenGiu(body) {
+    try {
+      var g = JSON.parse(body); if (!g || typeof g !== 'object' || Array.isArray(g)) return false;
+      var ls = String(g.lesson || '');
+      if (/^(BOARD|GAME)-/.test(ls)) return false;
+      var it = g.items;
+      if (Array.isArray(it) && it[0] && (it[0].q === 'poll' || it[0].q === 'here')) return false;
+      return true;
+    } catch (_) { return false; }
+  }
+  function layDau(o) {
+    var h = {}, src = o.headers;
+    try {
+      if (src && typeof src.forEach === 'function' && !Array.isArray(src)) src.forEach(function (v, k) { h[k] = v; });
+      else if (Array.isArray(src)) src.forEach(function (p) { h[p[0]] = p[1]; });
+      else if (src) for (var k in src) if (Object.prototype.hasOwnProperty.call(src, k)) h[k] = src[k];
+    } catch (_) {}
+    return h;
+  }
+  function loiTam(st) { return st >= 500 || st === 408 || st === 429; }
+  var hop = null, hen = 0;
+  function bao(chu, mau) {
+    try {
+      var D = W.document; if (!D || !D.body) return;
+      if (!hop) {
+        hop = D.createElement('div'); hop.id = 'hangChoNopBao';
+        hop.style.cssText = 'position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:2147482000;max-width:92vw;'
+          + 'box-sizing:border-box;padding:12px 16px;border-radius:12px;font:600 15px/1.4 system-ui,sans-serif;'
+          + 'box-shadow:0 6px 24px rgba(0,0,0,.35);text-align:center;';
+        D.body.appendChild(hop);
+      }
+      hop.style.background = mau || '#7a4b00'; hop.style.color = '#fff'; hop.textContent = chu; hop.style.display = 'block';
+      clearTimeout(hen); hen = setTimeout(function () { if (hop) hop.style.display = 'none'; }, 9000);
+    } catch (_) {}
+  }
+  function giu(u, o) {
+    var a = doc(), b = o.body;
+    if (b.length > CO_BAN) return false;
+    for (var i = 0; i < a.length; i++) if (a[i].b === b) return true;
+    a.push({ luc: Date.now(), u: u, h: layDau(o), b: b, n: 0 });
+    while (a.length > TOI_DA) a.shift();
+    return luu(a);
+  }
+  function boTrung(b) {
+    var a = doc(), c = a.filter(function (x) { return x.b !== b; });
+    if (c.length !== a.length) luu(c);
+  }
+  var dangGui = false;
+  function guiLai() {
+    if (dangGui) return;
+    var a = doc(); if (!a.length) return;
+    var bay = Date.now();
+    a = a.filter(function (x) { return x && x.u && typeof x.b === 'string' && bay - (x.luc || 0) < HAN; });
+    luu(a);
+    var x = null;
+    for (var i = 0; i < a.length; i++) if (!a[i].dang || bay - a[i].dang > 30000) { x = a[i]; break; }
+    if (!x) return;
+    x.dang = bay; luu(a);
+    dangGui = true;
+    var xong = function (bo) {
+      dangGui = false;
+      var c = doc(), con = [];
+      for (var j = 0; j < c.length; j++) {
+        if (c[j].b === x.b) { if (!bo) { c[j].dang = 0; c[j].n = (c[j].n || 0) + 1; con.push(c[j]); } }
+        else con.push(c[j]);
+      }
+      luu(con);
+      if (bo === 'ok') {
+        if (!con.length) bao('✅ Đã gửi xong bài đang chờ lên máy chủ.', '#1f6b3a');
+        setTimeout(guiLai, 300);
+      }
+    };
+    try {
+      goc.call(W, x.u, { method: 'POST', headers: x.h, body: x.b }).then(function (r) {
+        var st = (r && r.status) || 0;
+        if (r && r.ok) xong('ok');
+        else if (st && !loiTam(st)) xong('bo');
+        else xong(false);
+      }, function () { xong(false); });
+    } catch (_) { xong(false); }
+  }
+  W.fetch = function (u, o) {
+    var nop = laNop(u, o);
+    var p = goc.apply(this, arguments);
+    if (!nop) return p;
+    var b = o.body;
+    return p.then(function (r) {
+      try {
+        if (r && r.ok) boTrung(b);
+        else if (r && loiTam(r.status) && nenGiu(b) && giu(u, o))
+          bao('📶 Máy chủ đang trục trặc — bài của em đã được GIỮ TRÊN MÁY và sẽ tự gửi lại. Đừng xoá dữ liệu trình duyệt nhé.');
+      } catch (_) {}
+      return r;
+    }, function (e) {
+      try {
+        if (nenGiu(b) && giu(u, o))
+          bao('📶 Mạng đang trục trặc — bài của em đã được GIỮ TRÊN MÁY và sẽ tự gửi lại khi có mạng.');
+      } catch (_) {}
+      throw e;
+    });
+  };
+  W.fetch.__daBocHangCho = 1;
+  W.__hangChoNopXem = function () { return doc(); };
+  W.__hangChoNopGui = guiLai;
+  try {
+    setTimeout(guiLai, 4000);
+    setInterval(function () { if (doc().length) guiLai(); }, 60000);
+    W.addEventListener('online', function () { setTimeout(guiLai, 1500); });
+    W.document.addEventListener('visibilitychange', function () { if (!W.document.hidden) setTimeout(guiLai, 1000); });
+  } catch (_) {}
+})();
+</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>A2 RW Ch2 L4 · Mobile Money &amp; Staying Safe — Chapter 2 Review · làm bài</title>
 <style>
@@ -64,7 +209,7 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <div class="vi">Trang này dùng khi trang học trên máy không mở được. Số câu giống hệt trang học. Làm xong phần nào bấm «📤 Nộp phần này» — biết điểm ngay.</div>
 <div id="vao"></div>
 <section class="phan" data-si="6" data-p="1">
-<div class="phead"><span class="pso">Phần 1/6</span> · 📊 Think visually · extreme poverty · câu 1–2</div>
+<div class="phead"><span class="pso">Phần 1/8</span> · 📊 Think visually · extreme poverty · câu 1–2</div>
 
 <div class="cham"><div class="kick k-sky"><span class="dot"></span>📊 Think visually · read the data</div>
   <h2>People living in extreme poverty</h2><div class="sub">Less than $1.25 a day · Textbook data</div>
@@ -83,7 +228,74 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
 <section class="phan" data-si="7" data-p="2">
-<div class="phead"><span class="pso">Phần 2/6</span> · 🛡️ Stay safe · check &amp; discuss · câu 3–6</div>
+<div class="phead"><span class="pso">Phần 2/8</span> · 📖 Chapter review · read · câu 3–7</div>
+
+<div class="cham"><div class="rws-body">
+    <div class="rws-left">
+      <div class="rhead">Could Mobile Money Break the Cycle of Poverty?</div>
+      <div class="rtext">
+        <p class="rp" data-p="1"><span class="pn">1</span><span><span class="rs">Although some people worry that mobile money could <b class="rw" data-nghia="to cause harm or problems for someone">hurt</b> the poor, others believe that digital cash could actually help end poverty.</span> <span class="rs">According to the Bill and Melinda Gates Foundation, around 2 billion people do not have bank accounts.</span> <span class="rs">Most people who live on less than two dollars a day do not live near a bank.</span> <span class="rs">Many live in rural areas—not in cities—and pay with cash.</span> <span class="rs">As a result, it can be hard for them to receive money from employers, pay bills, and send money to others.</span> <span class="rs">These <b class="rw" data-nghia="related to money">financial</b> difficulties can maintain or keep the <b class="rw" data-nghia="the state of being poor from generation to generation">cycle of poverty</b> going.</span></span></p>
+        <p class="rp" data-p="2"><span class="pn">2</span><span><span class="rs">Companies around the world are trying to create mobile payment systems that could reach the poor.</span> <span class="rs">One example of a successful mobile payment system like this is M-Pesa™.</span> <span class="rs">Safaricom™ and Vodafone®, two mobile <b class="rw" data-nghia="the business of sending and receiving information by telephone">telecom</b> companies, started M-Pesa in 2007 in Kenya.</span> <span class="rs">Today, more than two-thirds of the adults in Kenya have M-Pesa accounts.</span> <span class="rs">It works on a <b class="rw" data-nghia="simple">basic</b> mobile phone, which is a lot cheaper than a smartphone.</span> <span class="rs">People can go to a Safaricom shop and give them cash to add to their M-Pesa account.</span> <span class="rs">Then they can use their phone to make payments and transfer money.</span> <span class="rs">Safaricom does not charge high fees for making transactions.</span></span></p>
+        <p class="rp" data-p="3"><span class="pn">3</span><span><span class="rs">Unfortunately, most people in rural Asia and Sub-Saharan Africa do not have <b class="rw" data-nghia="a way of being able to use or do something">access</b> to the Internet or to <b class="rw" data-nghia="works well when you need it">reliable</b> electricity.</span> <span class="rs">However, scientists and companies are focused on changing this.</span> <span class="rs">They are trying to bring reliable electricity and Internet to rural populations.</span> <span class="rs">This would help the poor have access to mobile financial systems that would make it easier to save and transfer money.</span> <span class="rs">It is time to find ways to include the poor in mobile payment systems.</span> <span class="rs">This could help <b class="rw" data-nghia="to end a bad pattern so that it does not continue">break</b> the cycle of poverty.</span></span></p>
+      </div>
+    </div>
+    <div class="rws-right">
+      <div class="rhead">Chapter review · Questions 3–7</div>
+      <div class="rqs">
+        <div class="qgroup">
+          <div class="qhead">Questions 3–7 · Multiple choice</div>
+          <span class="qrule"><b>Read the text. Answer the questions.</b> Choose the best answer.</span>
+          <div class="qvi-vi">👉 Chọn đáp án đúng nhất.</div>
+          <div class="qitem" data-qn="5"><div class="qt"><span class="qno">3</span>What is the main idea of the article?</div>
+            <div class="qopt" data-q="cr1">a · Poor people do not have access to banks.</div>
+            <div class="qopt" data-q="cr1">b · Companies are creating new mobile payment systems.</div>
+            <div class="qopt" data-q="cr1">c · M-Pesa is a successful mobile payment system.</div>
+            <div class="qopt" data-q="cr1" data-ok="">d · Mobile money could help the poor.</div>
+          </div>
+          <div class="qitem" data-qn="6"><div class="qt"><span class="qno">4</span>According to paragraph 1, what is hard for poor people who pay with cash?</div>
+            <div class="qopt" data-q="cr2">a · pay for clothes</div>
+            <div class="qopt" data-q="cr2" data-ok="">b · send money to others</div>
+            <div class="qopt" data-q="cr2">c · buy food</div>
+            <div class="qopt" data-q="cr2">d · buy airline tickets</div>
+          </div>
+          <div class="qitem" data-qn="9"><div class="qt"><span class="qno">5</span>What can people use for M-Pesa without buying a smartphone?</div>
+            <div class="qopt" data-q="cr5">a · a bank account</div>
+            <div class="qopt" data-q="cr5">b · a credit card</div>
+            <div class="qopt" data-q="cr5">c · a laptop</div>
+            <div class="qopt" data-q="cr5" data-ok="">d · a basic mobile phone</div>
+          </div>
+          <div class="qitem" data-qn="7"><div class="qt"><span class="qno">6</span>What is the correct meaning of the word transfer in Paragraph 2?</div>
+            <div class="qopt" data-q="cr3" data-ok="">a · send</div>
+            <div class="qopt" data-q="cr3">b · save</div>
+            <div class="qopt" data-q="cr3">c · change</div>
+            <div class="qopt" data-q="cr3">d · arrange</div>
+          </div>
+          <div class="qhead">Question 7 · Complete the sentence</div>
+          <span class="qrule">Write <b>one word or a number</b> from the text.</span>
+          <div class="qvi-vi">👉 Gõ MỘT từ hoặc MỘT số lấy từ bài.</div>
+          <div class="qitem" data-qn="10"><div class="qline"><span class="qno">7</span>The Gates Foundation says that about <input class="gap" data-a="2|two" placeholder="number"> billion people in the world have no bank account.</div></div>
+        </div>
+      </div>
+    </div>
+  </div></div>
+<div class="ket"></div>
+<div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
+</section>
+<section class="phan" data-si="8" data-p="3">
+<div class="phead"><span class="pso">Phần 3/8</span> · ✍ Chapter review · grammar · câu 8–9</div>
+
+<div class="cham"><div class="kick k-sky"><span class="dot"></span>Chapter review · grammar</div>
+  <h2>Write the correct form ⌨️</h2><div class="sub"><b>Use the present perfect. Type only the missing words.</b><br>Full forms and contractions are accepted.</div>
+  <div class="vi">Dùng thì hiện tại hoàn thành đơn. Chỉ gõ phần còn thiếu, không lặp lại chủ ngữ đã có. 🔑 chấm điểm.</div>
+  <div class="grid">
+    <div class="qitem" data-qn="13"><div class="qline"><span class="qno">8</span>We <input class="gap" data-a="have had|'ve had" placeholder="verb"> an M-Pesa account since 2009. <span class="goiY">(have)</span></div></div>
+    <div class="qitem" data-qn="15"><div class="qline"><span class="qno">9</span><input class="gap" data-a="Have you ever used" placeholder="verb"> a mobile payment system? <span class="goiY">(you / ever / use — type “you” too)</span></div></div>
+  </div></div>
+<div class="ket"></div>
+<div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
+</section>
+<section class="phan" data-si="9" data-p="4">
+<div class="phead"><span class="pso">Phần 4/8</span> · 🛡️ Stay safe · protect your accounts · câu 10–12</div>
 
 <div class="cham"><div class="rws-body">
     <div class="rws-left">
@@ -95,17 +307,16 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
       </div>
     </div>
     <div class="rws-right">
-      <div class="rhead">Questions 3–6 · True / False / Not Given</div>
-      <div class="vi">Đọc bài bên trái, chọn TRUE / FALSE / NOT GIVEN cho mỗi câu. 🔑 chấm điểm.</div><div class="rqs">
+      <div class="rhead">Questions 10–12 · True / False</div>
+      <div class="vi">Đọc bài bên trái, chọn True hoặc False. 🔑 chấm điểm.</div><div class="rqs">
       <div class="qgroup">
-        <div class="qhead">Questions 3–6 · True / False / Not Given</div>
-        <span class="qrule">Do the statements agree with the passage? <b>TRUE</b> — the text agrees · <b>FALSE</b> — the text says the opposite · <b>NOT GIVEN</b> — the text does not tell us</span>
-        <div class="tfrow tfcheck" data-qn="1"><div class="qt"><span class="qno">3</span>In paragraph 1, Nam types his password after clicking a link in a message.</div><div class="tfwrap"><div class="qopt" data-q="tf1" data-ok="">True</div><div class="qopt" data-q="tf1">False</div><div class="qopt" data-q="tf1">Not Given</div></div></div>
-      <div class="tfrow tfcheck" data-qn="3"><div class="qt"><span class="qno">4</span>More game accounts are stolen than social media accounts.</div><div class="tfwrap"><div class="qopt" data-q="tf3">True</div><div class="qopt" data-q="tf3">False</div><div class="qopt" data-q="tf3" data-ok="">Not Given</div></div><span class="fix">✎ The text does not say which group loses more accounts.</span></div>
-      <div class="tfrow tfcheck" data-qn="4"><div class="qt"><span class="qno">5</span>All fake messages offer a free gift.</div><div class="tfwrap"><div class="qopt" data-q="tf4">True</div><div class="qopt" data-q="tf4" data-ok="">False</div><div class="qopt" data-q="tf4">Not Given</div></div><span class="fix">✎ Some say, “Log in today or you’ll lose your account.” That is not a gift.</span></div>
-      <div class="tfrow tfcheck" data-qn="2"><div class="qt"><span class="qno">6</span>If you get a surprise message about your account, you should use its link to log in.</div><div class="tfwrap"><div class="qopt" data-q="tf2">True</div><div class="qopt" data-q="tf2" data-ok="">False</div><div class="qopt" data-q="tf2">Not Given</div></div><span class="fix">✎ The text says, “Don’t use the link. Open the app yourself.”</span></div>
+        <div class="qhead">Questions 10–12 · True / False</div>
+        <span class="qrule"><b>Read the text. Choose True or False.</b><br><b>True</b>: The text agrees. <b>False</b>: The text says the opposite.</span>
+        <div class="tfrow tfcheck" data-qn="1"><div class="qt"><span class="qno">10</span>In paragraph 1, Nam types his password after clicking a link in a message.</div><div class="tfwrap"><div class="qopt" data-q="tf1" data-ok="">True</div><div class="qopt" data-q="tf1">False</div></div></div>
+      <div class="tfrow tfcheck" data-qn="4"><div class="qt"><span class="qno">11</span>All fake messages offer a free gift.</div><div class="tfwrap"><div class="qopt" data-q="tf4">True</div><div class="qopt" data-q="tf4" data-ok="">False</div></div><span class="fix">✎ Some say, “Log in today or you’ll lose your account.” That is not a gift.</span></div>
+      <div class="tfrow tfcheck" data-qn="2"><div class="qt"><span class="qno">12</span>If you get a surprise message about your account, you should use its link to log in.</div><div class="tfwrap"><div class="qopt" data-q="tf2">True</div><div class="qopt" data-q="tf2" data-ok="">False</div></div><span class="fix">✎ The text says, “Don’t use the link. Open the app yourself.”</span></div>
       </div>
-      <div class="card"><div class="big">💬 Think, then share one idea</div>
+      <div class="card">
       <div class="sub">What do you do to keep your accounts safe?<br>Think for 30 seconds. The teacher will call 2–3 students.</div>
       <textarea class="win" placeholder="One idea — e.g. I use a long password and keep it secret."></textarea></div>
       </div>
@@ -114,132 +325,98 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
-<section class="phan" data-si="8" data-p="3">
-<div class="phead"><span class="pso">Phần 3/6</span> · 📖 Chapter review · read · câu 7–9</div>
-
-<div class="cham"><div class="rws-body">
-    <div class="rws-left">
-      <div class="rhead">Could Mobile Money Break the Cycle of Poverty?</div>
-      <div class="rtext">
-        <p class="rp" data-p="1"><span class="pn">1</span><span><span class="rs">Although some people worry that mobile money could <b class="rw" data-nghia="to cause harm or problems for someone">hurt</b> the poor, others believe that digital cash could actually help end poverty.</span> <span class="rs">According to the Bill and Melinda Gates Foundation, around 2 billion people do not have bank accounts.</span> <span class="rs">Most people who live on less than two dollars a day do not live near a bank.</span> <span class="rs">Many live in rural areas—not in cities—and pay with cash.</span> <span class="rs">As a result, it can be hard for them to receive money from employers, pay bills, and send money to others.</span> <span class="rs">These <b class="rw" data-nghia="related to money">financial</b> difficulties can maintain or keep the <b class="rw" data-nghia="the state of being poor from generation to generation">cycle of poverty</b> going.</span></span></p>
-        <p class="rp" data-p="2"><span class="pn">2</span><span><span class="rs">Companies around the world are trying to create mobile payment systems that could reach the poor.</span> <span class="rs">One example of a successful mobile payment system like this is M-Pesa™.</span> <span class="rs">Safaricom™ and Vodafone®, two mobile <b class="rw" data-nghia="the business of sending and receiving information by telephone">telecom</b> companies, started M-Pesa in 2007 in Kenya.</span> <span class="rs">Today, more than two-thirds of the adults in Kenya have M-Pesa accounts.</span> <span class="rs">It works on a <b class="rw" data-nghia="simple">basic</b> mobile phone, which is a lot cheaper than a smartphone.</span> <span class="rs">People can go to a Safaricom shop and give them cash to add to their M-Pesa account.</span> <span class="rs">Then they can use their phone to make payments and transfer money.</span> <span class="rs">Safaricom does not charge high fees for making transactions.</span></span></p>
-        <p class="rp" data-p="3"><span class="pn">3</span><span><span class="rs">Unfortunately, most people in rural Asia and Sub-Saharan Africa do not have <b class="rw" data-nghia="a way of being able to use or do something">access</b> to the Internet or to <b class="rw" data-nghia="works well when you need it">reliable</b> electricity.</span> <span class="rs">However, scientists and companies are focused on changing this.</span> <span class="rs">They are trying to bring reliable electricity and Internet to rural populations.</span> <span class="rs">This would help the poor have access to mobile financial systems that would make it easier to save and transfer money.</span> <span class="rs">It is time to find ways to include the poor in mobile payment systems.</span> <span class="rs">This could help <b class="rw" data-nghia="to end a bad pattern so that it does not continue">break</b> the cycle of poverty.</span></span></p>
-      </div>
-    </div>
-    <div class="rws-right">
-      <div class="rhead">Chapter review</div>
-      <div class="rqs">
-        <div class="qgroup">
-          <div class="qhead">Questions 7–9 · Multiple choice</div>
-          <span class="qrule">Choose the best answer.</span>
-          <div class="qvi-vi">👉 Chọn đáp án đúng nhất.</div>
-          <div class="qitem" data-qn="5"><div class="qt"><span class="qno">7</span>What is the main idea of the article?</div>
-            <div class="qopt" data-q="cr1">a · Poor people do not have access to banks.</div>
-            <div class="qopt" data-q="cr1">b · Companies are creating new mobile payment systems.</div>
-            <div class="qopt" data-q="cr1">c · M-Pesa is a successful mobile payment system.</div>
-            <div class="qopt" data-q="cr1" data-ok="">d · Mobile money could help the poor.</div>
-          </div>
-          <div class="qitem" data-qn="6"><div class="qt"><span class="qno">8</span>According to paragraph 1, what is hard for poor people who pay with cash?</div>
-            <div class="qopt" data-q="cr2">a · pay for clothes</div>
-            <div class="qopt" data-q="cr2" data-ok="">b · send money to others</div>
-            <div class="qopt" data-q="cr2">c · buy food</div>
-            <div class="qopt" data-q="cr2">d · buy airline tickets</div>
-          </div>
-          <div class="qitem" data-qn="7"><div class="qt"><span class="qno">9</span>What is the correct meaning of the word transfer in Paragraph 2?</div>
-            <div class="qopt" data-q="cr3" data-ok="">a · send</div>
-            <div class="qopt" data-q="cr3">b · save</div>
-            <div class="qopt" data-q="cr3">c · change</div>
-            <div class="qopt" data-q="cr3">d · arrange</div>
-          </div>
-        </div>
-      </div>
-    </div>
-  </div></div>
+<section class="phan" data-si="15" data-p="5" id="extra">
+<div class="phead"><span class="pso">Phần 5/8 · EXTRA</span> · 🔎 Word Hunt · Round 1 · câu 13–17</div>
+<details class="hoc"><summary>📘 Học trước khi làm · 💬 Your ideas · keep your account safe</summary><div class="kick k-green"><span class="dot"></span>💬 Your ideas · speaking · not graded</div>
+  <h2>Keep your account safe 🛡️</h2>
+  <div class="sub"><b>Choose one tip for each sentence. Think for 30 seconds. Say both sentences when your teacher calls on you.</b></div>
+  <div class="vi">Chọn một ý cho mỗi câu. Nghĩ 30 giây. Thầy gọi tên thì nói cả hai câu.</div>
+  <div class="card"><div>1 · One way to keep my account safe is to <span>___</span>.</div><div><span class="chip">use a long password</span><span class="chip">keep my password secret</span></div></div>
+  <div class="card"><div>2 · If I get a strange message about my account, I won’t use the link. I’ll <span>___</span>.</div><div><span class="chip">open the app myself</span><span class="chip">tell a parent or teacher</span><span class="chip">report the message</span></div></div>
+  <div class="note">💡 Hints</div><div class="goiY">💡 One way to keep my account safe is to use a long password. If I get a strange message about my account, I won’t use the link. I’ll tell a parent.</div></details>
+<div class="cham"><div class="kick k-sky"><span class="dot"></span>🎮 Game cuối buổi · Word Hunt · Round 1</div>
+  <h2>Find it fast 🔎</h2>
+<div class="vi">Mỗi lần một từ — chạm thật nhanh đúng từ ấy trong đoạn văn ⏱.</div>
+  <div class="dictBar"><span class="dictSo">Câu tiếp: 1/5</span><span class="dictDem"></span></div>
+  <div class="dictGhi">📌 Bắt buộc ở nhà (5 từ) — mỗi lần một từ: chạm đúng từ ấy trong đoạn văn. Xong cả 5 thì bấm 📤 Nộp bài.</div>
+  <div class="whCho"></div>
+  <div class="grid">
+    <div class="crow dictRow" data-qn="120" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">13</span></span>Find: <b class="whDich">telecom</b> <input class="gap" data-a="telecom" readonly></div>
+    <div class="crow dictRow" data-qn="121" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">14</span></span>Find: <b class="whDich">cash</b> <input class="gap" data-a="cash" readonly></div>
+    <div class="crow dictRow" data-qn="122" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">15</span></span>Find: <b class="whDich">Bill</b> <input class="gap" data-a="Bill" readonly></div>
+    <div class="crow dictRow" data-qn="123" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">16</span></span>Find: <b class="whDich">Bill and Melinda Gates Foundation</b> <input class="gap" data-a="Bill and Melinda Gates Foundation" readonly></div>
+    <div class="crow dictRow" data-qn="124" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">17</span></span>Find: <b class="whDich">Vodafone</b> <input class="gap" data-a="Vodafone" readonly></div>
+  </div>
+  <div class="whBao"></div>
+    <div class="whDoan" data-qn="120"><p><span class="wh">Many</span> <span class="wh">live</span> <span class="wh">in</span> <span class="wh">rural</span> <span class="wh">areas—</span> <span class="wh">not</span> <span class="wh">in</span> <span class="wh">cities—</span> <span class="wh">and</span> <span class="wh">pay</span> <span class="wh">with</span> <span class="wh">cash.</span> <span class="wh">As</span> <span class="wh">a</span> <span class="wh">result,</span> <span class="wh">it</span> <span class="wh">can</span> <span class="wh">be</span> <span class="wh">hard</span> <span class="wh">for</span> <span class="wh">them</span> <span class="wh">to</span> <span class="wh">receive</span> <span class="wh">money</span> <span class="wh">from</span> <span class="wh">employers,</span> <span class="wh">pay</span> <span class="wh">bills,</span> <span class="wh">and</span> <span class="wh">send</span> <span class="wh">money</span> <span class="wh">to</span> <span class="wh">others.</span> <span class="wh">These</span> <span class="wh">financial</span> <span class="wh">difficulties</span> <span class="wh">can</span> <span class="wh">maintain</span> <span class="wh">or</span> <span class="wh">keep</span> <span class="wh">the</span> <span class="wh">cycle</span> <span class="wh">of</span> <span class="wh">poverty</span> <span class="wh">going.</span> <span class="wh">Companies</span> <span class="wh">around</span> <span class="wh">the</span> <span class="wh">world</span> <span class="wh">are</span> <span class="wh">trying</span> <span class="wh">to</span> <span class="wh">create</span> <span class="wh">mobile</span> <span class="wh">payment</span> <span class="wh">systems</span> <span class="wh">that</span> <span class="wh">could</span> <span class="wh">reach</span> <span class="wh">the</span> <span class="wh">poor.</span> <span class="wh">One</span> <span class="wh">example</span> <span class="wh">of</span> <span class="wh">a</span> <span class="wh">successful</span> <span class="wh">mobile</span> <span class="wh">payment</span> <span class="wh">system</span> <span class="wh">like</span> <span class="wh">this</span> <span class="wh">is</span> <span class="wh">M-Pesa™.</span> <span class="wh">Safaricom™</span> <span class="wh">and</span> <span class="wh">Vodafone®,</span> <span class="wh">two</span> <span class="wh">mobile</span> <span class="wh">telecom</span> <span class="wh">companies,</span> <span class="wh">started</span> <span class="wh">M-Pesa</span> <span class="wh">in</span> <span class="wh">2007</span> <span class="wh">in</span> <span class="wh">Kenya.</span></p></div>
+    <div class="whDoan" data-qn="121"><p><span class="wh">One</span> <span class="wh">example</span> <span class="wh">of</span> <span class="wh">a</span> <span class="wh">successful</span> <span class="wh">mobile</span> <span class="wh">payment</span> <span class="wh">system</span> <span class="wh">like</span> <span class="wh">this</span> <span class="wh">is</span> <span class="wh">M-Pesa™.</span> <span class="wh">Safaricom™</span> <span class="wh">and</span> <span class="wh">Vodafone®,</span> <span class="wh">two</span> <span class="wh">mobile</span> <span class="wh">telecom</span> <span class="wh">companies,</span> <span class="wh">started</span> <span class="wh">M-Pesa</span> <span class="wh">in</span> <span class="wh">2007</span> <span class="wh">in</span> <span class="wh">Kenya.</span> <span class="wh">Today,</span> <span class="wh">more</span> <span class="wh">than</span> <span class="wh">two-thirds</span> <span class="wh">of</span> <span class="wh">the</span> <span class="wh">adults</span> <span class="wh">in</span> <span class="wh">Kenya</span> <span class="wh">have</span> <span class="wh">M-Pesa</span> <span class="wh">accounts.</span> <span class="wh">It</span> <span class="wh">works</span> <span class="wh">on</span> <span class="wh">a</span> <span class="wh">basic</span> <span class="wh">mobile</span> <span class="wh">phone,</span> <span class="wh">which</span> <span class="wh">is</span> <span class="wh">a</span> <span class="wh">lot</span> <span class="wh">cheaper</span> <span class="wh">than</span> <span class="wh">a</span> <span class="wh">smartphone.</span> <span class="wh">People</span> <span class="wh">can</span> <span class="wh">go</span> <span class="wh">to</span> <span class="wh">a</span> <span class="wh">Safaricom</span> <span class="wh">shop</span> <span class="wh">and</span> <span class="wh">give</span> <span class="wh">them</span> <span class="wh">cash</span> <span class="wh">to</span> <span class="wh">add</span> <span class="wh">to</span> <span class="wh">their</span> <span class="wh">M-Pesa</span> <span class="wh">account.</span> <span class="wh">Then</span> <span class="wh">they</span> <span class="wh">can</span> <span class="wh">use</span> <span class="wh">their</span> <span class="wh">phone</span> <span class="wh">to</span> <span class="wh">make</span> <span class="wh">payments</span> <span class="wh">and</span> <span class="wh">transfer</span> <span class="wh">money.</span> <span class="wh">Safaricom</span> <span class="wh">does</span> <span class="wh">not</span> <span class="wh">charge</span> <span class="wh">high</span> <span class="wh">fees</span> <span class="wh">for</span> <span class="wh">making</span> <span class="wh">transactions.</span></p></div>
+    <div class="whDoan" data-qn="122"><p><span class="wh">Although</span> <span class="wh">some</span> <span class="wh">people</span> <span class="wh">worry</span> <span class="wh">that</span> <span class="wh">mobile</span> <span class="wh">money</span> <span class="wh">could</span> <span class="wh">hurt</span> <span class="wh">the</span> <span class="wh">poor,</span> <span class="wh">others</span> <span class="wh">believe</span> <span class="wh">that</span> <span class="wh">digital</span> <span class="wh">cash</span> <span class="wh">could</span> <span class="wh">actually</span> <span class="wh">help</span> <span class="wh">end</span> <span class="wh">poverty.</span> <span class="wh">According</span> <span class="wh">to</span> <span class="wh">the</span> <span class="wh">Bill</span> <span class="wh">and</span> <span class="wh">Melinda</span> <span class="wh">Gates</span> <span class="wh">Foundation,</span> <span class="wh">around</span> <span class="wh">2</span> <span class="wh">billion</span> <span class="wh">people</span> <span class="wh">do</span> <span class="wh">not</span> <span class="wh">have</span> <span class="wh">bank</span> <span class="wh">accounts.</span> <span class="wh">Most</span> <span class="wh">people</span> <span class="wh">who</span> <span class="wh">live</span> <span class="wh">on</span> <span class="wh">less</span> <span class="wh">than</span> <span class="wh">two</span> <span class="wh">dollars</span> <span class="wh">a</span> <span class="wh">day</span> <span class="wh">do</span> <span class="wh">not</span> <span class="wh">live</span> <span class="wh">near</span> <span class="wh">a</span> <span class="wh">bank.</span> <span class="wh">Many</span> <span class="wh">live</span> <span class="wh">in</span> <span class="wh">rural</span> <span class="wh">areas—</span> <span class="wh">not</span> <span class="wh">in</span> <span class="wh">cities—</span> <span class="wh">and</span> <span class="wh">pay</span> <span class="wh">with</span> <span class="wh">cash.</span> <span class="wh">As</span> <span class="wh">a</span> <span class="wh">result,</span> <span class="wh">it</span> <span class="wh">can</span> <span class="wh">be</span> <span class="wh">hard</span> <span class="wh">for</span> <span class="wh">them</span> <span class="wh">to</span> <span class="wh">receive</span> <span class="wh">money</span> <span class="wh">from</span> <span class="wh">employers,</span> <span class="wh">pay</span> <span class="wh">bills,</span> <span class="wh">and</span> <span class="wh">send</span> <span class="wh">money</span> <span class="wh">to</span> <span class="wh">others.</span></p></div>
+    <div class="whDoan" data-qn="123"><p><span class="wh">Although</span> <span class="wh">some</span> <span class="wh">people</span> <span class="wh">worry</span> <span class="wh">that</span> <span class="wh">mobile</span> <span class="wh">money</span> <span class="wh">could</span> <span class="wh">hurt</span> <span class="wh">the</span> <span class="wh">poor,</span> <span class="wh">others</span> <span class="wh">believe</span> <span class="wh">that</span> <span class="wh">digital</span> <span class="wh">cash</span> <span class="wh">could</span> <span class="wh">actually</span> <span class="wh">help</span> <span class="wh">end</span> <span class="wh">poverty.</span> <span class="wh">According</span> <span class="wh">to</span> <span class="wh">the</span> <span class="wh">Bill and Melinda Gates Foundation,</span> <span class="wh">around</span> <span class="wh">2</span> <span class="wh">billion</span> <span class="wh">people</span> <span class="wh">do</span> <span class="wh">not</span> <span class="wh">have</span> <span class="wh">bank</span> <span class="wh">accounts.</span> <span class="wh">Most</span> <span class="wh">people</span> <span class="wh">who</span> <span class="wh">live</span> <span class="wh">on</span> <span class="wh">less</span> <span class="wh">than</span> <span class="wh">two</span> <span class="wh">dollars</span> <span class="wh">a</span> <span class="wh">day</span> <span class="wh">do</span> <span class="wh">not</span> <span class="wh">live</span> <span class="wh">near</span> <span class="wh">a</span> <span class="wh">bank.</span> <span class="wh">Many</span> <span class="wh">live</span> <span class="wh">in</span> <span class="wh">rural</span> <span class="wh">areas—</span> <span class="wh">not</span> <span class="wh">in</span> <span class="wh">cities—</span> <span class="wh">and</span> <span class="wh">pay</span> <span class="wh">with</span> <span class="wh">cash.</span> <span class="wh">As</span> <span class="wh">a</span> <span class="wh">result,</span> <span class="wh">it</span> <span class="wh">can</span> <span class="wh">be</span> <span class="wh">hard</span> <span class="wh">for</span> <span class="wh">them</span> <span class="wh">to</span> <span class="wh">receive</span> <span class="wh">money</span> <span class="wh">from</span> <span class="wh">employers,</span> <span class="wh">pay</span> <span class="wh">bills,</span> <span class="wh">and</span> <span class="wh">send</span> <span class="wh">money</span> <span class="wh">to</span> <span class="wh">others.</span> <span class="wh">These</span> <span class="wh">financial</span> <span class="wh">difficulties</span> <span class="wh">can</span> <span class="wh">maintain</span> <span class="wh">or</span> <span class="wh">keep</span> <span class="wh">the</span> <span class="wh">cycle</span> <span class="wh">of</span> <span class="wh">poverty</span> <span class="wh">going.</span></p></div>
+    <div class="whDoan" data-qn="124"><p><span class="wh">As</span> <span class="wh">a</span> <span class="wh">result,</span> <span class="wh">it</span> <span class="wh">can</span> <span class="wh">be</span> <span class="wh">hard</span> <span class="wh">for</span> <span class="wh">them</span> <span class="wh">to</span> <span class="wh">receive</span> <span class="wh">money</span> <span class="wh">from</span> <span class="wh">employers,</span> <span class="wh">pay</span> <span class="wh">bills,</span> <span class="wh">and</span> <span class="wh">send</span> <span class="wh">money</span> <span class="wh">to</span> <span class="wh">others.</span> <span class="wh">These</span> <span class="wh">financial</span> <span class="wh">difficulties</span> <span class="wh">can</span> <span class="wh">maintain</span> <span class="wh">or</span> <span class="wh">keep</span> <span class="wh">the</span> <span class="wh">cycle</span> <span class="wh">of</span> <span class="wh">poverty</span> <span class="wh">going.</span> <span class="wh">Companies</span> <span class="wh">around</span> <span class="wh">the</span> <span class="wh">world</span> <span class="wh">are</span> <span class="wh">trying</span> <span class="wh">to</span> <span class="wh">create</span> <span class="wh">mobile</span> <span class="wh">payment</span> <span class="wh">systems</span> <span class="wh">that</span> <span class="wh">could</span> <span class="wh">reach</span> <span class="wh">the</span> <span class="wh">poor.</span> <span class="wh">One</span> <span class="wh">example</span> <span class="wh">of</span> <span class="wh">a</span> <span class="wh">successful</span> <span class="wh">mobile</span> <span class="wh">payment</span> <span class="wh">system</span> <span class="wh">like</span> <span class="wh">this</span> <span class="wh">is</span> <span class="wh">M-Pesa™.</span> <span class="wh">Safaricom™</span> <span class="wh">and</span> <span class="wh">Vodafone®,</span> <span class="wh">two</span> <span class="wh">mobile</span> <span class="wh">telecom</span> <span class="wh">companies,</span> <span class="wh">started</span> <span class="wh">M-Pesa</span> <span class="wh">in</span> <span class="wh">2007</span> <span class="wh">in</span> <span class="wh">Kenya.</span> <span class="wh">Today,</span> <span class="wh">more</span> <span class="wh">than</span> <span class="wh">two-thirds</span> <span class="wh">of</span> <span class="wh">the</span> <span class="wh">adults</span> <span class="wh">in</span> <span class="wh">Kenya</span> <span class="wh">have</span> <span class="wh">M-Pesa</span> <span class="wh">accounts.</span></p></div></div>
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
-<section class="phan" data-si="9" data-p="4">
-<div class="phead"><span class="pso">Phần 4/6</span> · 📖 Chapter review · read again · câu 10–13</div>
-
-<div class="cham"><div class="rws-body">
-    <div class="rws-left">
-      <div class="rhead">Could Mobile Money Break the Cycle of Poverty?</div>
-      <div class="rtext">
-        <p class="rp" data-p="1"><span class="pn">1</span><span><span class="rs">Although some people worry that mobile money could <b class="rw" data-nghia="to cause harm or problems for someone">hurt</b> the poor, others believe that digital cash could actually help end poverty.</span> <span class="rs">According to the Bill and Melinda Gates Foundation, around 2 billion people do not have bank accounts.</span> <span class="rs">Most people who live on less than two dollars a day do not live near a bank.</span> <span class="rs">Many live in rural areas—not in cities—and pay with cash.</span> <span class="rs">As a result, it can be hard for them to receive money from employers, pay bills, and send money to others.</span> <span class="rs">These <b class="rw" data-nghia="related to money">financial</b> difficulties can maintain or keep the <b class="rw" data-nghia="the state of being poor from generation to generation">cycle of poverty</b> going.</span></span></p>
-        <p class="rp" data-p="2"><span class="pn">2</span><span><span class="rs">Companies around the world are trying to create mobile payment systems that could reach the poor.</span> <span class="rs">One example of a successful mobile payment system like this is M-Pesa™.</span> <span class="rs">Safaricom™ and Vodafone®, two mobile <b class="rw" data-nghia="the business of sending and receiving information by telephone">telecom</b> companies, started M-Pesa in 2007 in Kenya.</span> <span class="rs">Today, more than two-thirds of the adults in Kenya have M-Pesa accounts.</span> <span class="rs">It works on a <b class="rw" data-nghia="simple">basic</b> mobile phone, which is a lot cheaper than a smartphone.</span> <span class="rs">People can go to a Safaricom shop and give them cash to add to their M-Pesa account.</span> <span class="rs">Then they can use their phone to make payments and transfer money.</span> <span class="rs">Safaricom does not charge high fees for making transactions.</span></span></p>
-        <p class="rp" data-p="3"><span class="pn">3</span><span><span class="rs">Unfortunately, most people in rural Asia and Sub-Saharan Africa do not have <b class="rw" data-nghia="a way of being able to use or do something">access</b> to the Internet or to <b class="rw" data-nghia="works well when you need it">reliable</b> electricity.</span> <span class="rs">However, scientists and companies are focused on changing this.</span> <span class="rs">They are trying to bring reliable electricity and Internet to rural populations.</span> <span class="rs">This would help the poor have access to mobile financial systems that would make it easier to save and transfer money.</span> <span class="rs">It is time to find ways to include the poor in mobile payment systems.</span> <span class="rs">This could help <b class="rw" data-nghia="to end a bad pattern so that it does not continue">break</b> the cycle of poverty.</span></span></p>
-      </div>
-    </div>
-    <div class="rws-right">
-      <div class="rhead">Chapter review · read again</div>
-      <div class="rqs">
-        <div class="qgroup">
-          <div class="qhead">Questions 10–11 · Multiple choice</div>
-          <span class="qrule">Choose the best answer.</span>
-          <div class="qvi-vi">👉 Chọn đáp án đúng nhất.</div>
-          <div class="qitem" data-qn="9"><div class="qt"><span class="qno">10</span>What can people use for M-Pesa without buying a smartphone?</div>
-            <div class="qopt" data-q="cr5">a · a bank account</div>
-            <div class="qopt" data-q="cr5">b · a credit card</div>
-            <div class="qopt" data-q="cr5">c · a laptop</div>
-            <div class="qopt" data-q="cr5" data-ok="">d · a basic mobile phone</div>
-          </div>
-          <div class="qitem" data-qn="12"><div class="qt"><span class="qno">11</span>According to paragraph 3, where do most people not have access to the Internet?</div>
-            <div class="qopt" data-q="cr8">a · Safaricom shops</div>
-            <div class="qopt" data-q="cr8">b · big cities</div>
-            <div class="qopt" data-q="cr8">c · Vodafone offices</div>
-            <div class="qopt" data-q="cr8" data-ok="">d · rural Asia and Sub-Saharan Africa</div>
-          </div>
-          <div class="qhead">Questions 12–13 · Complete the sentences</div>
-          <span class="qrule">Write <b>ONE WORD OR A NUMBER</b> from the text for each answer.</span>
-          <div class="qvi-vi">👉 Gõ MỘT từ hoặc MỘT số lấy từ bài.</div>
-          <div class="qitem" data-qn="10"><div class="qline"><span class="qno">12</span>The Gates Foundation says that about <input class="gap" data-a="2|two" placeholder="number"> billion people in the world have no bank account.</div></div>
-          <div class="qitem" data-qn="11"><div class="qline"><span class="qno">13</span>Two phone companies first offered M-Pesa in Kenya in <input class="gap" data-a="2007" placeholder="number">.</div></div>
-        </div>
-      </div>
-    </div>
-  </div></div>
-<div class="ket"></div>
-<div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
-</section>
-<section class="phan" data-si="10" data-p="5">
-<div class="phead"><span class="pso">Phần 5/6</span> · ✍ Chapter review · grammar · câu 14–19</div>
+<section class="phan" data-si="16" data-p="6">
+<div class="phead"><span class="pso">Phần 6/8 · EXTRA</span> · ✍ Chapter review · grammar (more) · câu 18–21</div>
 
 <div class="cham"><div class="kick k-sky"><span class="dot"></span>Chapter review · grammar</div>
-  <h2>Write the correct form ⌨️</h2><div class="sub">Complete the sentences using the <b>present perfect simple</b> form of the verbs in brackets.</div>
-  <div class="sub">Type only the missing words. In Question 16, include “you”.<br>Full forms and contractions are accepted.</div>
-  <div class="vi">Dùng thì hiện tại hoàn thành đơn. Chỉ gõ phần còn thiếu, không lặp lại chủ ngữ đã có. Câu 16 cần gõ cả “you”. 🔑 chấm điểm.</div>
+  <h2>Write the correct form ⌨️</h2><div class="sub"><b>Use the present perfect. Type only the missing words.</b><br>Full forms and contractions are accepted.</div>
+  <div class="vi">Dùng thì hiện tại hoàn thành đơn. Chỉ gõ phần còn thiếu, không lặp lại chủ ngữ đã có. Tự chọn ở nhà.</div>
   <div class="grid">
-    <div class="qitem" data-qn="13"><div class="qline"><span class="qno">14</span>We <input class="gap" data-a="have had|'ve had" placeholder="verb"> an M-Pesa account since 2009. <span class="goiY">(have)</span></div></div>
-    <div class="qitem" data-qn="14"><div class="qline"><span class="qno">15</span>I <input class="gap" data-a="haven’t seen|haven't seen|have not seen|'ve not seen" placeholder="verb"> him for 12 years. <span class="goiY">(not see)</span></div></div>
-    <div class="qitem" data-qn="15"><div class="qline"><span class="qno">16</span><input class="gap" data-a="Have you ever used" placeholder="verb"> a mobile payment system? <span class="goiY">(you / ever / use)</span></div></div>
-<div class="qitem" data-qn="17"><div class="qline"><span class="qno">17</span>Safaricom shops <input class="gap" data-a="have become|'ve become" placeholder="verb"> very popular in Kenya. <span class="goiY">(become)</span></div></div>
-    <div class="qitem" data-qn="18"><div class="qline"><span class="qno">18</span>Tony <input class="gap" data-a="has brought|'s brought" placeholder="verb"> you some flowers. <span class="goiY">(bring)</span></div></div>
-    <div class="qitem" data-qn="19"><div class="qline"><span class="qno">19</span>Your mother <input class="gap" data-a="has called|'s called" placeholder="verb"> to tell you about a big sale at the electronics store. <span class="goiY">(call)</span></div></div>
+    <div class="qitem" data-qn="14"><div class="qline"><span class="qno">18</span>I <input class="gap" data-a="haven’t seen|haven't seen|have not seen|'ve not seen" placeholder="verb"> him for 12 years. <span class="goiY">(not see)</span></div></div>
+<div class="qitem" data-qn="17"><div class="qline"><span class="qno">19</span>Safaricom shops <input class="gap" data-a="have become|'ve become" placeholder="verb"> very popular in Kenya. <span class="goiY">(become)</span></div></div>
+    <div class="qitem" data-qn="18"><div class="qline"><span class="qno">20</span>Tony <input class="gap" data-a="has brought|'s brought" placeholder="verb"> you some flowers. <span class="goiY">(bring)</span></div></div>
+    <div class="qitem" data-qn="19"><div class="qline"><span class="qno">21</span>Your mother <input class="gap" data-a="has called|'s called" placeholder="verb"> to tell you about a big sale at the electronics store. <span class="goiY">(call)</span></div></div>
   </div></div>
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
-<section class="phan" data-si="15" data-p="6" id="extra">
-<div class="phead"><span class="pso">Phần 6/6 · EXTRA</span> · ✍ Chapter review · vocabulary · câu 20–25</div>
+<section class="phan" data-si="17" data-p="7">
+<div class="phead"><span class="pso">Phần 7/8 · EXTRA</span> · ✍ Chapter review · vocabulary · câu 22–27</div>
 
 <div class="cham"><div class="kick k-lav"><span class="dot"></span>Chapter review · vocabulary</div>
   <h2>Complete the sentences 🗂</h2>
   <div><span class="tuchip">seller</span><span class="tuchip">crime</span><span class="tuchip">deposit</span><span class="tuchip">employs</span><span class="tuchip">focus on</span><span class="tuchip">include</span><span class="tuchip">makes sense</span><span class="tuchip">order (v)</span></div>
   <div class="vi">Bấm một thẻ rồi bấm vào chỗ trống — mỗi thẻ dùng một lần, có 2 thẻ thừa. 🔑 chấm điểm.</div>
   <div class="grid">
-    <div class="qitem" data-qn="21"><div class="qline"><span class="qno">20</span>When you read a test question, <select class="blank" data-w="focus on"><option value="">— chọn —</option><option>seller</option><option>crime</option><option>deposit</option><option>employs</option><option>focus on</option><option>include</option><option>makes sense</option><option>order</option></select> the key words first.</div></div>
-    <div class="qitem" data-qn="22"><div class="qline"><span class="qno">21</span>A low-cost phone <select class="blank" data-w="makes sense"><option value="">— chọn —</option><option>seller</option><option>crime</option><option>deposit</option><option>employs</option><option>focus on</option><option>include</option><option>makes sense</option><option>order</option></select> for families with very little money.</div></div>
-    <div class="qitem" data-qn="24"><div class="qline"><span class="qno">22</span>The ticket price should <select class="blank" data-w="include"><option value="">— chọn —</option><option>seller</option><option>crime</option><option>deposit</option><option>employs</option><option>focus on</option><option>include</option><option>makes sense</option><option>order</option></select> a meal and a drink.</div></div>
-<div class="qitem" data-qn="25"><div class="qline"><span class="qno">23</span>Do not <select class="blank" data-w="order"><option value="">— chọn —</option><option>seller</option><option>crime</option><option>deposit</option><option>employs</option><option>focus on</option><option>include</option><option>makes sense</option><option>order</option></select> me around. I don’t like being told what to do.</div></div>
-    <div class="qitem" data-qn="27"><div class="qline"><span class="qno">24</span>The buyer paid $30, and the <select class="blank" data-w="seller"><option value="">— chọn —</option><option>seller</option><option>crime</option><option>deposit</option><option>employs</option><option>focus on</option><option>include</option><option>makes sense</option><option>order</option></select> handed over the goods.</div></div>
-    <div class="qitem" data-qn="28"><div class="qline"><span class="qno">25</span>Safaricom <select class="blank" data-w="employs"><option value="">— chọn —</option><option>seller</option><option>crime</option><option>deposit</option><option>employs</option><option>focus on</option><option>include</option><option>makes sense</option><option>order</option></select> a lot of people.</div></div>
+    <div class="qitem" data-qn="21"><div class="qline"><span class="qno">22</span>When you read a test question, <select class="blank" data-w="focus on"><option value="">— chọn —</option><option>seller</option><option>crime</option><option>deposit</option><option>employs</option><option>focus on</option><option>include</option><option>makes sense</option><option>order</option></select> the key words first.</div></div>
+    <div class="qitem" data-qn="22"><div class="qline"><span class="qno">23</span>A low-cost phone <select class="blank" data-w="makes sense"><option value="">— chọn —</option><option>seller</option><option>crime</option><option>deposit</option><option>employs</option><option>focus on</option><option>include</option><option>makes sense</option><option>order</option></select> for families with very little money.</div></div>
+    <div class="qitem" data-qn="24"><div class="qline"><span class="qno">24</span>The ticket price should <select class="blank" data-w="include"><option value="">— chọn —</option><option>seller</option><option>crime</option><option>deposit</option><option>employs</option><option>focus on</option><option>include</option><option>makes sense</option><option>order</option></select> a meal and a drink.</div></div>
+<div class="qitem" data-qn="25"><div class="qline"><span class="qno">25</span>Do not <select class="blank" data-w="order"><option value="">— chọn —</option><option>seller</option><option>crime</option><option>deposit</option><option>employs</option><option>focus on</option><option>include</option><option>makes sense</option><option>order</option></select> me around. I don’t like being told what to do.</div></div>
+    <div class="qitem" data-qn="27"><div class="qline"><span class="qno">26</span>The buyer paid $30, and the <select class="blank" data-w="seller"><option value="">— chọn —</option><option>seller</option><option>crime</option><option>deposit</option><option>employs</option><option>focus on</option><option>include</option><option>makes sense</option><option>order</option></select> handed over the goods.</div></div>
+    <div class="qitem" data-qn="28"><div class="qline"><span class="qno">27</span>Safaricom <select class="blank" data-w="employs"><option value="">— chọn —</option><option>seller</option><option>crime</option><option>deposit</option><option>employs</option><option>focus on</option><option>include</option><option>makes sense</option><option>order</option></select> a lot of people.</div></div>
   </div></div>
+<div class="ket"></div>
+<div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
+</section>
+<section class="phan" data-si="18" data-p="8">
+<div class="phead"><span class="pso">Phần 8/8 · EXTRA</span> · 🔎 Word Hunt · Round 2 · câu 28–32</div>
+
+<div class="cham"><div class="kick k-sky"><span class="dot"></span>🎮 Word Hunt · Round 2 · ở nhà</div>
+  <h2>Find it fast 🔎</h2>
+<div class="vi">Đọc nghĩa tiếng Anh — chạm thật nhanh từ đúng trong đoạn văn ⏱.</div>
+  <div class="dictBar"><span class="dictSo">Câu tiếp: 1/5</span><span class="dictDem"></span></div>
+  <div class="dictGhi">⭐ Tự chọn ở nhà (5 từ) — mỗi lần một nghĩa: chạm từ có nghĩa ấy trong đoạn văn. Xong cả 5 thì bấm 📤 Nộp bài. Chạm ĐÚNG DẠNG từ trong đoạn (có thể có -s, -ed…). Tap the word exactly as it appears in the passage.</div>
+  <div class="whCho"></div>
+  <div class="grid">
+    <div class="crow dictRow" data-qn="125" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">28</span></span>Find the word that means: <i class="whDich">simple</i> <input class="gap" data-a="basic" readonly></div>
+    <div class="crow dictRow" data-qn="126" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">29</span></span>Find the word that means: <i class="whDich">to end a bad pattern so that it does not continue</i> <input class="gap" data-a="break" readonly></div>
+    <div class="crow dictRow" data-qn="127" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">30</span></span>Find the word that means: <i class="whDich">the state of being poor from generation to generation</i> <input class="gap" data-a="cycle of poverty" readonly></div>
+    <div class="crow dictRow" data-qn="128" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">31</span></span>Find the word that means: <i class="whDich">related to money</i> <input class="gap" data-a="financial" readonly></div>
+    <div class="crow dictRow" data-qn="129" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">32</span></span>Find the word that means: <i class="whDich">works well when you need it</i> <input class="gap" data-a="reliable" readonly></div>
+  </div>
+  <div class="whBao"></div>
+    <div class="whDoan" data-qn="125"><p><span class="wh">One</span> <span class="wh">example</span> <span class="wh">of</span> <span class="wh">a</span> <span class="wh">successful</span> <span class="wh">mobile</span> <span class="wh">payment</span> <span class="wh">system</span> <span class="wh">like</span> <span class="wh">this</span> <span class="wh">is</span> <span class="wh">M-Pesa™.</span> <span class="wh">Safaricom™</span> <span class="wh">and</span> <span class="wh">Vodafone®,</span> <span class="wh">two</span> <span class="wh">mobile</span> <span class="wh">telecom</span> <span class="wh">companies,</span> <span class="wh">started</span> <span class="wh">M-Pesa</span> <span class="wh">in</span> <span class="wh">2007</span> <span class="wh">in</span> <span class="wh">Kenya.</span> <span class="wh">Today,</span> <span class="wh">more</span> <span class="wh">than</span> <span class="wh">two-thirds</span> <span class="wh">of</span> <span class="wh">the</span> <span class="wh">adults</span> <span class="wh">in</span> <span class="wh">Kenya</span> <span class="wh">have</span> <span class="wh">M-Pesa</span> <span class="wh">accounts.</span> <span class="wh">It</span> <span class="wh">works</span> <span class="wh">on</span> <span class="wh">a</span> <span class="wh">basic</span> <span class="wh">mobile</span> <span class="wh">phone,</span> <span class="wh">which</span> <span class="wh">is</span> <span class="wh">a</span> <span class="wh">lot</span> <span class="wh">cheaper</span> <span class="wh">than</span> <span class="wh">a</span> <span class="wh">smartphone.</span> <span class="wh">People</span> <span class="wh">can</span> <span class="wh">go</span> <span class="wh">to</span> <span class="wh">a</span> <span class="wh">Safaricom</span> <span class="wh">shop</span> <span class="wh">and</span> <span class="wh">give</span> <span class="wh">them</span> <span class="wh">cash</span> <span class="wh">to</span> <span class="wh">add</span> <span class="wh">to</span> <span class="wh">their</span> <span class="wh">M-Pesa</span> <span class="wh">account.</span> <span class="wh">Then</span> <span class="wh">they</span> <span class="wh">can</span> <span class="wh">use</span> <span class="wh">their</span> <span class="wh">phone</span> <span class="wh">to</span> <span class="wh">make</span> <span class="wh">payments</span> <span class="wh">and</span> <span class="wh">transfer</span> <span class="wh">money.</span> <span class="wh">Safaricom</span> <span class="wh">does</span> <span class="wh">not</span> <span class="wh">charge</span> <span class="wh">high</span> <span class="wh">fees</span> <span class="wh">for</span> <span class="wh">making</span> <span class="wh">transactions.</span></p></div>
+    <div class="whDoan" data-qn="126"><p><span class="wh">Unfortunately,</span> <span class="wh">most</span> <span class="wh">people</span> <span class="wh">in</span> <span class="wh">rural</span> <span class="wh">Asia</span> <span class="wh">and</span> <span class="wh">Sub-Saharan</span> <span class="wh">Africa</span> <span class="wh">do</span> <span class="wh">not</span> <span class="wh">have</span> <span class="wh">access</span> <span class="wh">to</span> <span class="wh">the</span> <span class="wh">Internet</span> <span class="wh">or</span> <span class="wh">to</span> <span class="wh">reliable</span> <span class="wh">electricity.</span> <span class="wh">However,</span> <span class="wh">scientists</span> <span class="wh">and</span> <span class="wh">companies</span> <span class="wh">are</span> <span class="wh">focused</span> <span class="wh">on</span> <span class="wh">changing</span> <span class="wh">this.</span> <span class="wh">They</span> <span class="wh">are</span> <span class="wh">trying</span> <span class="wh">to</span> <span class="wh">bring</span> <span class="wh">reliable</span> <span class="wh">electricity</span> <span class="wh">and</span> <span class="wh">Internet</span> <span class="wh">to</span> <span class="wh">rural</span> <span class="wh">populations.</span> <span class="wh">This</span> <span class="wh">would</span> <span class="wh">help</span> <span class="wh">the</span> <span class="wh">poor</span> <span class="wh">have</span> <span class="wh">access</span> <span class="wh">to</span> <span class="wh">mobile</span> <span class="wh">financial</span> <span class="wh">systems</span> <span class="wh">that</span> <span class="wh">would</span> <span class="wh">make</span> <span class="wh">it</span> <span class="wh">easier</span> <span class="wh">to</span> <span class="wh">save</span> <span class="wh">and</span> <span class="wh">transfer</span> <span class="wh">money.</span> <span class="wh">It</span> <span class="wh">is</span> <span class="wh">time</span> <span class="wh">to</span> <span class="wh">find</span> <span class="wh">ways</span> <span class="wh">to</span> <span class="wh">include</span> <span class="wh">the</span> <span class="wh">poor</span> <span class="wh">in</span> <span class="wh">mobile</span> <span class="wh">payment</span> <span class="wh">systems.</span> <span class="wh">This</span> <span class="wh">could</span> <span class="wh">help</span> <span class="wh">break</span> <span class="wh">the</span> <span class="wh">cycle</span> <span class="wh">of</span> <span class="wh">poverty.</span></p></div>
+    <div class="whDoan" data-qn="127"><p><span class="wh">Most</span> <span class="wh">people</span> <span class="wh">who</span> <span class="wh">live</span> <span class="wh">on</span> <span class="wh">less</span> <span class="wh">than</span> <span class="wh">two</span> <span class="wh">dollars</span> <span class="wh">a</span> <span class="wh">day</span> <span class="wh">do</span> <span class="wh">not</span> <span class="wh">live</span> <span class="wh">near</span> <span class="wh">a</span> <span class="wh">bank.</span> <span class="wh">Many</span> <span class="wh">live</span> <span class="wh">in</span> <span class="wh">rural</span> <span class="wh">areas—</span> <span class="wh">not</span> <span class="wh">in</span> <span class="wh">cities—</span> <span class="wh">and</span> <span class="wh">pay</span> <span class="wh">with</span> <span class="wh">cash.</span> <span class="wh">As</span> <span class="wh">a</span> <span class="wh">result,</span> <span class="wh">it</span> <span class="wh">can</span> <span class="wh">be</span> <span class="wh">hard</span> <span class="wh">for</span> <span class="wh">them</span> <span class="wh">to</span> <span class="wh">receive</span> <span class="wh">money</span> <span class="wh">from</span> <span class="wh">employers,</span> <span class="wh">pay</span> <span class="wh">bills,</span> <span class="wh">and</span> <span class="wh">send</span> <span class="wh">money</span> <span class="wh">to</span> <span class="wh">others.</span> <span class="wh">These</span> <span class="wh">financial</span> <span class="wh">difficulties</span> <span class="wh">can</span> <span class="wh">maintain</span> <span class="wh">or</span> <span class="wh">keep</span> <span class="wh">the</span> <span class="wh">cycle of poverty</span> <span class="wh">going.</span> <span class="wh">Companies</span> <span class="wh">around</span> <span class="wh">the</span> <span class="wh">world</span> <span class="wh">are</span> <span class="wh">trying</span> <span class="wh">to</span> <span class="wh">create</span> <span class="wh">mobile</span> <span class="wh">payment</span> <span class="wh">systems</span> <span class="wh">that</span> <span class="wh">could</span> <span class="wh">reach</span> <span class="wh">the</span> <span class="wh">poor.</span> <span class="wh">One</span> <span class="wh">example</span> <span class="wh">of</span> <span class="wh">a</span> <span class="wh">successful</span> <span class="wh">mobile</span> <span class="wh">payment</span> <span class="wh">system</span> <span class="wh">like</span> <span class="wh">this</span> <span class="wh">is</span> <span class="wh">M-Pesa™.</span></p></div>
+    <div class="whDoan" data-qn="128"><p><span class="wh">Safaricom</span> <span class="wh">does</span> <span class="wh">not</span> <span class="wh">charge</span> <span class="wh">high</span> <span class="wh">fees</span> <span class="wh">for</span> <span class="wh">making</span> <span class="wh">transactions.</span> <span class="wh">Unfortunately,</span> <span class="wh">most</span> <span class="wh">people</span> <span class="wh">in</span> <span class="wh">rural</span> <span class="wh">Asia</span> <span class="wh">and</span> <span class="wh">Sub-Saharan</span> <span class="wh">Africa</span> <span class="wh">do</span> <span class="wh">not</span> <span class="wh">have</span> <span class="wh">access</span> <span class="wh">to</span> <span class="wh">the</span> <span class="wh">Internet</span> <span class="wh">or</span> <span class="wh">to</span> <span class="wh">reliable</span> <span class="wh">electricity.</span> <span class="wh">However,</span> <span class="wh">scientists</span> <span class="wh">and</span> <span class="wh">companies</span> <span class="wh">are</span> <span class="wh">focused</span> <span class="wh">on</span> <span class="wh">changing</span> <span class="wh">this.</span> <span class="wh">They</span> <span class="wh">are</span> <span class="wh">trying</span> <span class="wh">to</span> <span class="wh">bring</span> <span class="wh">reliable</span> <span class="wh">electricity</span> <span class="wh">and</span> <span class="wh">Internet</span> <span class="wh">to</span> <span class="wh">rural</span> <span class="wh">populations.</span> <span class="wh">This</span> <span class="wh">would</span> <span class="wh">help</span> <span class="wh">the</span> <span class="wh">poor</span> <span class="wh">have</span> <span class="wh">access</span> <span class="wh">to</span> <span class="wh">mobile</span> <span class="wh">financial</span> <span class="wh">systems</span> <span class="wh">that</span> <span class="wh">would</span> <span class="wh">make</span> <span class="wh">it</span> <span class="wh">easier</span> <span class="wh">to</span> <span class="wh">save</span> <span class="wh">and</span> <span class="wh">transfer</span> <span class="wh">money.</span> <span class="wh">It</span> <span class="wh">is</span> <span class="wh">time</span> <span class="wh">to</span> <span class="wh">find</span> <span class="wh">ways</span> <span class="wh">to</span> <span class="wh">include</span> <span class="wh">the</span> <span class="wh">poor</span> <span class="wh">in</span> <span class="wh">mobile</span> <span class="wh">payment</span> <span class="wh">systems.</span> <span class="wh">This</span> <span class="wh">could</span> <span class="wh">help</span> <span class="wh">break</span> <span class="wh">the</span> <span class="wh">cycle</span> <span class="wh">of</span> <span class="wh">poverty.</span></p></div>
+    <div class="whDoan" data-qn="129"><p><span class="wh">Today,</span> <span class="wh">more</span> <span class="wh">than</span> <span class="wh">two-thirds</span> <span class="wh">of</span> <span class="wh">the</span> <span class="wh">adults</span> <span class="wh">in</span> <span class="wh">Kenya</span> <span class="wh">have</span> <span class="wh">M-Pesa</span> <span class="wh">accounts.</span> <span class="wh">It</span> <span class="wh">works</span> <span class="wh">on</span> <span class="wh">a</span> <span class="wh">basic</span> <span class="wh">mobile</span> <span class="wh">phone,</span> <span class="wh">which</span> <span class="wh">is</span> <span class="wh">a</span> <span class="wh">lot</span> <span class="wh">cheaper</span> <span class="wh">than</span> <span class="wh">a</span> <span class="wh">smartphone.</span> <span class="wh">People</span> <span class="wh">can</span> <span class="wh">go</span> <span class="wh">to</span> <span class="wh">a</span> <span class="wh">Safaricom</span> <span class="wh">shop</span> <span class="wh">and</span> <span class="wh">give</span> <span class="wh">them</span> <span class="wh">cash</span> <span class="wh">to</span> <span class="wh">add</span> <span class="wh">to</span> <span class="wh">their</span> <span class="wh">M-Pesa</span> <span class="wh">account.</span> <span class="wh">Then</span> <span class="wh">they</span> <span class="wh">can</span> <span class="wh">use</span> <span class="wh">their</span> <span class="wh">phone</span> <span class="wh">to</span> <span class="wh">make</span> <span class="wh">payments</span> <span class="wh">and</span> <span class="wh">transfer</span> <span class="wh">money.</span> <span class="wh">Safaricom</span> <span class="wh">does</span> <span class="wh">not</span> <span class="wh">charge</span> <span class="wh">high</span> <span class="wh">fees</span> <span class="wh">for</span> <span class="wh">making</span> <span class="wh">transactions.</span> <span class="wh">Unfortunately,</span> <span class="wh">most</span> <span class="wh">people</span> <span class="wh">in</span> <span class="wh">rural</span> <span class="wh">Asia</span> <span class="wh">and</span> <span class="wh">Sub-Saharan</span> <span class="wh">Africa</span> <span class="wh">do</span> <span class="wh">not</span> <span class="wh">have</span> <span class="wh">access</span> <span class="wh">to</span> <span class="wh">the</span> <span class="wh">Internet</span> <span class="wh">or</span> <span class="wh">to</span> <span class="wh">reliable</span> <span class="wh">electricity.</span> <span class="wh">However,</span> <span class="wh">scientists</span> <span class="wh">and</span> <span class="wh">companies</span> <span class="wh">are</span> <span class="wh">focused</span> <span class="wh">on</span> <span class="wh">changing</span> <span class="wh">this.</span></p></div></div>
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
 <section class="phan" id="btvn"><div class="phead">✍️ Bài về nhà</div><div class="kick k-amber"><span class="dot"></span>📚 Bài tập về nhà · Lesson 4</div>
   <h2>Trước buổi học sau…</h2>
-  <div class="btvnDs"><div class="btvnTieu">📚 Bắt buộc · Required</div><div class="btvnDong">🔁 Làm lại các câu em làm sai</div><div class="btvnDong">⭐ Làm phần Extra</div><div class="btvnDong">🎯 Bài riêng của em: 5 câu</div><div class="btvnTieu">Tự chọn · Optional</div><div class="btvnDong">📒 Ghi vào vở: từ vựng (chép tay)</div><div class="btvnDong">🃏 Học từ vựng bài mới</div></div>
+  <div class="btvnDs"><div class="btvnTieu">📚 Bắt buộc · Required</div><div class="btvnDong">🔁 Làm lại các câu em làm sai</div><div class="btvnDong">🎯 Bài riêng của em: 5 câu</div><div class="btvnDong">⭐ Extra: grammar (4) + vocabulary (6)</div><div class="btvnTieu">Tự chọn · Optional</div><div class="btvnDong">📒 Ghi vào vở: từ vựng (chép tay)</div><div class="btvnDong">🃏 Học từ vựng bài mới</div></div>
   <div class="sub">👋 Hẹn gặp em ở <span class="glow">Chương 3</span>! ✍️</div>
 </section>
 </main>

@@ -1,5 +1,150 @@
 <!DOCTYPE html>
 <html lang="en"><head><script>/* ==VA-DUPHONGGH-05-12== ban du phong GitHub: tieng -> kho tieng-1/tieng-2 */(function(){var T1="https://xuancongspk4d-cmd.github.io/tieng-1/",T2="https://xuancongspk4d-cmd.github.io/tieng-2/";function map(u){try{if(!u||typeof u!=="string")return u;var x=new URL(u,location.href),k=null;if(x.hostname==="audio.thaycong.com")k=x.pathname.slice(1);else if(x.origin===location.origin&&/^\/audio\//i.test(x.pathname))k=x.pathname.slice(7);if(k===null)return u;var d=decodeURIComponent(k);if(/^(USA1|USA2|USOC|assess)/i.test(d.split("/").pop()))return u;if(d.indexOf("/")<0)return T1+k+x.search;if(d.indexOf("luyen-noi/")===0)return "https://audio.thaycong.com/"+k;return T2+k+x.search;}catch(e){return u;}}window.__duPhongTieng=map;function boc(P){var d=Object.getOwnPropertyDescriptor(P,"src");if(d&&d.set)Object.defineProperty(P,"src",{get:d.get,set:function(v){d.set.call(this,map(v));},configurable:true});}boc(HTMLMediaElement.prototype);boc(HTMLSourceElement.prototype);var sa=Element.prototype.setAttribute;Element.prototype.setAttribute=function(n,v){if((this instanceof HTMLMediaElement||this instanceof HTMLSourceElement)&&String(n).toLowerCase()==="src")v=map(v);return sa.call(this,n,v);};var A=window.Audio;if(A){var N=function(s){return arguments.length?new A(map(s)):new A();};N.prototype=A.prototype;window.Audio=N;}var f=window.fetch;if(f)window.fetch=function(i,o){try{if(typeof i==="string")i=map(i);else if(i instanceof URL)i=map(String(i));else if(typeof Request!=="undefined"&&i instanceof Request){var m=map(i.url);if(m!==i.url)i=new Request(m,i);}}catch(_){}return f.call(this,i,o);};var xo=XMLHttpRequest.prototype.open;XMLHttpRequest.prototype.open=function(m,u){arguments[1]=map(u);return xo.apply(this,arguments);};function quet(){try{var e=document.querySelectorAll("audio[src],source[src],video[src]");for(var i=0;i<e.length;i++){var s=e[i].getAttribute("src"),m=map(s);if(m!==s)sa.call(e[i],"src",m);}}catch(_){}}var n=0,t=setInterval(function(){quet();if(++n>40)clearInterval(t);},500);document.addEventListener("DOMContentLoaded",quet);})();</script><meta name="robots" content="noindex,nofollow"><meta charset="utf-8"><!--VA-LAMNHE-25-09 · trang làm bài nhẹ — SINH TỪ trang học bằng sinh_lam_nhe.py, đừng sửa tay-->
+<script id="VA-HANGCHONOP-09-12">
+/* ==VA-HANGCHONOP-09-12== · HÀNG CHỜ NỘP BÀI KHI SUPABASE / MẠNG HỎNG (thầy 09/12: «làm thêm lớp đó cho khi supabase hỏng»).
+   Bọc window.fetch, CHỈ nhìn POST tới /rest/v1/submissions (bài làm). Gửi hỏng vì MẠNG (fetch ném lỗi) hoặc MÁY CHỦ 5xx / 408 / 429
+   → cất nguyên yêu cầu vào localStorage['hangChoNop'] + báo em «bài đã giữ trên máy, sẽ tự gửi lại».
+   KHÔNG đổi kết quả trả về: mã nộp vẫn nhận đúng lỗi như cũ (vẫn hiện nút nộp lại, sổ lỗi VA-SOLOI vẫn ghi).
+   Tự gửi lại: 4 giây sau khi mở trang · khi có mạng lại (online) · khi quay lại tab · mỗi 60 giây khi còn bài chờ.
+   2xx → xoá khỏi hàng · 4xx (409 trùng, 400 hồ sơ không còn…) → bỏ (gửi lại cũng vô ích) · mạng/5xx → giữ, thử sau. Quá 7 ngày → bỏ.
+   Chống trùng: cùng nội dung (body) chỉ giữ một bản; em bấm nộp lại mà lần ấy vào được → xoá bản đang chờ trùng nội dung.
+   Không giữ: BOARD-… (tín hiệu trên lớp), GAME-…, phiếu bình chọn (poll) — gửi muộn vô nghĩa.
+   Chèn ở VÙNG NGOÀI gói, ngay sau <head>, TRƯỚC mọi lớp bọc fetch khác → thấy body cuối cùng; gửi lại bằng fetch gốc. Nguồn: va_hangchonop.py */
+(function () {
+  var W = window;
+  if (W.__hangChoNop) return; W.__hangChoNop = 1;
+  var goc = W.fetch;
+  if (typeof goc !== 'function') return;
+  var KHOA = 'hangChoNop', TOI_DA = 40, HAN = 7 * 864e5, CO_BAN = 300000;
+  function doc() {
+    try { var a = JSON.parse(W.localStorage.getItem(KHOA) || '[]'); return Array.isArray(a) ? a : []; } catch (_) { return []; }
+  }
+  function luu(a) {
+    try {
+      if (!a.length) W.localStorage.removeItem(KHOA);
+      else W.localStorage.setItem(KHOA, JSON.stringify(a));
+      return true;
+    } catch (_) { return false; }
+  }
+  function laNop(u, o) {
+    try {
+      if (typeof u !== 'string' || !o || typeof o.body !== 'string') return false;
+      if (String(o.method || '').toUpperCase() !== 'POST') return false;
+      return /\/rest\/v1\/submissions(\?|$)/.test(u);
+    } catch (_) { return false; }
+  }
+  function nenGiu(body) {
+    try {
+      var g = JSON.parse(body); if (!g || typeof g !== 'object' || Array.isArray(g)) return false;
+      var ls = String(g.lesson || '');
+      if (/^(BOARD|GAME)-/.test(ls)) return false;
+      var it = g.items;
+      if (Array.isArray(it) && it[0] && (it[0].q === 'poll' || it[0].q === 'here')) return false;
+      return true;
+    } catch (_) { return false; }
+  }
+  function layDau(o) {
+    var h = {}, src = o.headers;
+    try {
+      if (src && typeof src.forEach === 'function' && !Array.isArray(src)) src.forEach(function (v, k) { h[k] = v; });
+      else if (Array.isArray(src)) src.forEach(function (p) { h[p[0]] = p[1]; });
+      else if (src) for (var k in src) if (Object.prototype.hasOwnProperty.call(src, k)) h[k] = src[k];
+    } catch (_) {}
+    return h;
+  }
+  function loiTam(st) { return st >= 500 || st === 408 || st === 429; }
+  var hop = null, hen = 0;
+  function bao(chu, mau) {
+    try {
+      var D = W.document; if (!D || !D.body) return;
+      if (!hop) {
+        hop = D.createElement('div'); hop.id = 'hangChoNopBao';
+        hop.style.cssText = 'position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:2147482000;max-width:92vw;'
+          + 'box-sizing:border-box;padding:12px 16px;border-radius:12px;font:600 15px/1.4 system-ui,sans-serif;'
+          + 'box-shadow:0 6px 24px rgba(0,0,0,.35);text-align:center;';
+        D.body.appendChild(hop);
+      }
+      hop.style.background = mau || '#7a4b00'; hop.style.color = '#fff'; hop.textContent = chu; hop.style.display = 'block';
+      clearTimeout(hen); hen = setTimeout(function () { if (hop) hop.style.display = 'none'; }, 9000);
+    } catch (_) {}
+  }
+  function giu(u, o) {
+    var a = doc(), b = o.body;
+    if (b.length > CO_BAN) return false;
+    for (var i = 0; i < a.length; i++) if (a[i].b === b) return true;
+    a.push({ luc: Date.now(), u: u, h: layDau(o), b: b, n: 0 });
+    while (a.length > TOI_DA) a.shift();
+    return luu(a);
+  }
+  function boTrung(b) {
+    var a = doc(), c = a.filter(function (x) { return x.b !== b; });
+    if (c.length !== a.length) luu(c);
+  }
+  var dangGui = false;
+  function guiLai() {
+    if (dangGui) return;
+    var a = doc(); if (!a.length) return;
+    var bay = Date.now();
+    a = a.filter(function (x) { return x && x.u && typeof x.b === 'string' && bay - (x.luc || 0) < HAN; });
+    luu(a);
+    var x = null;
+    for (var i = 0; i < a.length; i++) if (!a[i].dang || bay - a[i].dang > 30000) { x = a[i]; break; }
+    if (!x) return;
+    x.dang = bay; luu(a);
+    dangGui = true;
+    var xong = function (bo) {
+      dangGui = false;
+      var c = doc(), con = [];
+      for (var j = 0; j < c.length; j++) {
+        if (c[j].b === x.b) { if (!bo) { c[j].dang = 0; c[j].n = (c[j].n || 0) + 1; con.push(c[j]); } }
+        else con.push(c[j]);
+      }
+      luu(con);
+      if (bo === 'ok') {
+        if (!con.length) bao('✅ Đã gửi xong bài đang chờ lên máy chủ.', '#1f6b3a');
+        setTimeout(guiLai, 300);
+      }
+    };
+    try {
+      goc.call(W, x.u, { method: 'POST', headers: x.h, body: x.b }).then(function (r) {
+        var st = (r && r.status) || 0;
+        if (r && r.ok) xong('ok');
+        else if (st && !loiTam(st)) xong('bo');
+        else xong(false);
+      }, function () { xong(false); });
+    } catch (_) { xong(false); }
+  }
+  W.fetch = function (u, o) {
+    var nop = laNop(u, o);
+    var p = goc.apply(this, arguments);
+    if (!nop) return p;
+    var b = o.body;
+    return p.then(function (r) {
+      try {
+        if (r && r.ok) boTrung(b);
+        else if (r && loiTam(r.status) && nenGiu(b) && giu(u, o))
+          bao('📶 Máy chủ đang trục trặc — bài của em đã được GIỮ TRÊN MÁY và sẽ tự gửi lại. Đừng xoá dữ liệu trình duyệt nhé.');
+      } catch (_) {}
+      return r;
+    }, function (e) {
+      try {
+        if (nenGiu(b) && giu(u, o))
+          bao('📶 Mạng đang trục trặc — bài của em đã được GIỮ TRÊN MÁY và sẽ tự gửi lại khi có mạng.');
+      } catch (_) {}
+      throw e;
+    });
+  };
+  W.fetch.__daBocHangCho = 1;
+  W.__hangChoNopXem = function () { return doc(); };
+  W.__hangChoNopGui = guiLai;
+  try {
+    setTimeout(guiLai, 4000);
+    setInterval(function () { if (doc().length) guiLai(); }, 60000);
+    W.addEventListener('online', function () { setTimeout(guiLai, 1500); });
+    W.document.addEventListener('visibilitychange', function () { if (!W.document.hidden) setTimeout(guiLai, 1000); });
+  } catch (_) {}
+})();
+</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>A2 LS Ch8 L4 · Farming of the Future · làm bài</title>
 <style>
@@ -64,36 +209,17 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <div class="vi">Trang này dùng khi trang học trên máy không mở được. Số câu giống hệt trang học. Làm xong phần nào bấm «📤 Nộp phần này» — biết điểm ngay.</div>
 <div id="vao"></div>
 <section class="phan" data-si="7" data-p="1">
-<div class="phead"><span class="pso">Phần 1/9</span> · ✅ Sergio&#x27;s presentation · câu 1–6</div>
+<div class="phead"><span class="pso">Phần 1/6</span> · ✅ Sergio&#x27;s presentation · câu 1–3</div>
 <details class="hoc"><summary>📘 Học trước khi làm · Today&#x27;s plan</summary><div class="kick k-sky"><span class="dot"></span>Lesson 4 · Soft Skills and Review</div>
   <h2>Today’s plan · 60 minutes</h2>
   <div class="vi">Năm chặng của buổi hôm nay.</div>
   <div class="road">
-    <div class="stop here">
-      <div class="ic">🎤</div>
-      <div class="lb">Soft skill</div>
-      <div class="n">Presentations · 5&nbsp;min</div>
-    </div>
-    <div class="stop">
-      <div class="ic">🎧</div>
-      <div class="lb">Listen</div>
-      <div class="n">Sergio &amp; Sonia · 14&nbsp;min</div>
-    </div>
-    <div class="stop">
-      <div class="ic">🔁</div>
-      <div class="lb">Review</div>
-      <div class="n">Test 8B · listen + grammar · 18&nbsp;min</div>
-    </div>
-    <div class="stop">
-      <div class="ic">✍</div>
-      <div class="lb">Grammar</div>
-      <div class="n">will / be going to · 8&nbsp;min</div>
-    </div>
-    <div class="stop">
-      <div class="ic">💬</div>
-      <div class="lb">Discuss</div>
-      <div class="n">3 questions · 6&nbsp;min</div>
-    </div>
+    <div class="stop here"><div class="ic">🗂</div><div class="lb">Words</div><div class="n">7 min</div></div>
+    <div class="stop"><div class="ic">🎤</div><div class="lb">Presentations</div><div class="n">Sergio · Sonia · 5 min</div></div>
+    <div class="stop"><div class="ic">🎧</div><div class="lb">Review</div><div class="n">Vertical farming · 13 min</div></div>
+    <div class="stop"><div class="ic">✍</div><div class="lb">Grammar</div><div class="n">4 min</div></div>
+    <div class="stop"><div class="ic">🗣</div><div class="lb">Speak</div><div class="n">Your talk · 24 min</div></div>
+    <div class="stop"><div class="ic">🏁</div><div class="lb">Wrap-up</div><div class="n">5 min</div></div>
   </div>
   <div class="sub vBuffer">⏳ Buffer: 9&nbsp;min</div></details><details class="hoc"><summary>📘 Học trước khi làm · 🎤 Soft skill · presentations</summary><div class="kick"><span class="dot"></span>Develop soft skills</div>
   <h2>Giving good presentations 🎤</h2>
@@ -124,10 +250,10 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
       </div>
     </div>
     <div class="rws-right">
-      <div class="rhead">Questions 1–6</div>
+      <div class="rhead">Questions 1–3</div>
       <div class="rqs">
         <div class="qgroup">
-          <div class="qhead">Questions 1–6 · Multiple choice</div>
+          <div class="qhead">Questions 1–3 · Multiple choice</div>
           <span class="qrule">Choose the correct letter, <b>A</b>, <b>B</b> or <b>C</b></span>
           <div class="qvi-vi">👉 Nghe rồi chọn A, B hoặc C.</div>
           <div class="qitem" data-qn="1" id="rq23" data-loi="73" data-loi-tay="1" data-cum="73:He just looked at the screen and read his slides aloud." data-cum-t="14.62-23.45"><div class="qt"><span class="qno">1</span>What did Sergio look at during his presentation?</div>
@@ -138,22 +264,10 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
             <div class="qopt" data-q="tf24" data-ok="">A · too many words, in a very small font</div>
             <div class="qopt" data-q="tf24">B · too many pictures and very bright colours</div>
             <div class="qopt" data-q="tf24">C · no titles and the wrong order</div></div>
-          <div class="qitem" data-qn="3" id="rq25" data-loi="77,78" data-loi-tay="1" data-cum="77:Could you at least understand what he was saying?|78:Most of the time, because he was wearing a mic." data-cum-t="40.21-47.61"><div class="qt"><span class="qno">3</span>Why could the friends understand Sergio most of the time?</div>
-            <div class="qopt" data-q="tf25">A · He spoke very loudly.</div>
-            <div class="qopt" data-q="tf25" data-ok="">B · He was wearing a mic.</div>
-            <div class="qopt" data-q="tf25">C · The room was very quiet.</div></div>
-          <div class="qitem" data-qn="4" id="rq26" data-loi="79,80" data-loi-tay="1" data-cum="79:But he used a lot of new vocabulary.|80:he didn’t explain the new words or write them down." data-cum-t="47.72-61.75"><div class="qt"><span class="qno">4</span>What was the problem with the new vocabulary?</div>
-            <div class="qopt" data-q="tf26">A · He pronounced the words badly.</div>
-            <div class="qopt" data-q="tf26" data-ok="">B · He did not explain the words.</div>
-            <div class="qopt" data-q="tf26">C · He used too few new words.</div></div>
-          <div class="qitem" data-qn="5" id="rq27" data-loi="81" data-loi-tay="1" data-cum="81:I think his biggest problem was just too many details." data-cum-t="62.51-67.4"><div class="qt"><span class="qno">5</span>What was his biggest problem, according to Imani?</div>
+          <div class="qitem" data-qn="5" id="rq27" data-loi="81" data-loi-tay="1" data-cum="81:I think his biggest problem was just too many details." data-cum-t="62.51-67.4"><div class="qt"><span class="qno">3</span>What was his biggest problem, according to Imani?</div>
             <div class="qopt" data-q="tf27">A · He was too nervous to speak well.</div>
             <div class="qopt" data-q="tf27">B · He spoke too fast.</div>
             <div class="qopt" data-q="tf27" data-ok="">C · He gave too many details.</div></div>
-          <div class="qitem" data-qn="6" id="rq28" data-loi="84" data-loi-tay="1" data-cum="84:When he asked for questions, nobody raised their hand." data-cum-t="74.48-86"><div class="qt"><span class="qno">6</span>What happened when he asked for questions?</div>
-            <div class="qopt" data-q="tf28" data-ok="">A · Nobody raised a hand.</div>
-            <div class="qopt" data-q="tf28">B · Many students asked questions.</div>
-            <div class="qopt" data-q="tf28">C · The teacher asked a question.</div></div>
         </div>
       </div>
     </div>
@@ -162,7 +276,7 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
 <section class="phan" data-si="9" data-p="2">
-<div class="phead"><span class="pso">Phần 2/9</span> · 🎧 Chapter review · listen 1 · câu 7–10</div>
+<div class="phead"><span class="pso">Phần 2/6</span> · 🎧 Chapter review · vertical farming · câu 4–9</div>
 <details class="hoc"><summary>📘 Học trước khi làm · 🎤 Six things Sonia did</summary><div class="kick k-green"><span class="dot"></span>Soft skill summary · use this when you present</div>
   <h2>Sergio vs Sonia 🎤</h2>
   <div class="vi">Sáu điều làm nên khác biệt. Dùng mỗi khi em thuyết trình.</div>
@@ -179,40 +293,60 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
   </div></details>
 <div class="cham"><div class="rws-body">
     <div class="rws-left">
-      <div class="rhead">Audio · Test 8B</div>
-      <div class="lws-player">
+      <div class="rhead">Audio · Chapter review · vertical farming</div>
+      <div class="lws-player" data-anca="VA-ANCABAI-26-11">
         <audio controls preload="none" src="audio/assess-test8.mp3"></audio>
-        <div><div>Play the recording</div><div class="lbl">Test 8B · Part 1</div></div>
+        <div><div>Play the whole talk</div><div class="lbl">a lecture</div></div>
       </div>
       <div class="lws-player">
+        <audio controls preload="none" src="audio/assess-test8.mp3#t=0,194.36"></audio>
+        <div><div>Listen 1 · the whole talk</div><div class="lbl">0:00 – 3:14</div></div>
+      </div>
+      <div class="lws-player">
+        <audio controls preload="none" src="audio/assess-test8.mp3#t=45,165"></audio>
+        <div><div>Listen 2 · the part you need</div><div class="lbl">0:45 – 2:45</div></div>
+      </div>
+      <div class="lws-player">
+      </div>
+      <div class="rtext">
+        <p class="rp" data-p="1"><span class="pn">💡</span><span><span class="rs">Listen 1: the whole talk.</span> <span class="rs">Listen 2: only 0:45 – 2:45.</span></span></p>
       </div>
     </div>
     <div class="rws-right">
-      <div class="rhead">Chapter review · questions 13–16</div>
+      <div class="rhead">Chapter review · questions 4–9</div>
       <div class="rqs">
         <div class="qgroup">
-          <div class="qhead">Questions 7–10 · Multiple choice</div>
-          <span class="qrule">Choose the correct letter, <b>A</b>, <b>B</b> or <b>C</b></span>
-          <div class="qvi-vi">👉 Nghe rồi chọn A, B hoặc C.</div>
-          <div class="qitem" data-qn="17" data-loi="15,16" data-cum="15:vertical farming|16:vertical farming" data-cum-t="78.39-86.64"><div class="qt"><span class="qno">7</span>What’s the main idea of the lecture?</div>
+          <div class="qhead">Questions 4–9 · Choose A, B or C</div>
+          <span class="qrule">Listen 1: the whole talk. Listen 2: 0:45 – 2:45.</span>
+<div class="qitem" data-qn="17" data-loi="15,16" data-cum="15:vertical farming|16:vertical farming" data-cum-t="78.39-86.64"><div class="qt"><span class="qno">4</span>What’s the main idea of the lecture?</div>
             <div class="qopt" data-q="lr1">A · Vertical farming creates more problems than it fixes.</div>
             <div class="qopt" data-q="lr1">B · There are many different ways to use buildings.</div>
             <div class="qopt" data-q="lr1" data-ok="">C · Vertical farming is a useful new way to grow food.</div>
           </div>
-          <div class="qitem" data-qn="18" data-loi="5" data-cum="5:By 2100, that number will be 11 and a half billion."><div class="qt"><span class="qno">8</span>According to the speaker, the world population will be ___ in 2100.</div>
-            <div class="qopt" data-q="lr2">A · nearly 8 billion</div>
-            <div class="qopt" data-q="lr2">B · 10 billion</div>
-            <div class="qopt" data-q="lr2" data-ok="">C · 11.5 billion</div>
-          </div>
-          <div class="qitem" data-qn="19" data-loi="10" data-cum="10:The amount of rural farmland is getting smaller—every"><div class="qt"><span class="qno">9</span>According to the speaker, which of the following is/are getting smaller?</div>
+<div class="qitem" data-qn="19" data-loi="10" data-cum="10:The amount of rural farmland is getting smaller—every"><div class="qt"><span class="qno">5</span>According to the speaker, which of the following is/are getting smaller?</div>
             <div class="qopt" data-q="lr3">A · economies</div>
             <div class="qopt" data-q="lr3" data-ok="">B · farmland</div>
             <div class="qopt" data-q="lr3">C · world population</div>
           </div>
-          <div class="qitem" data-qn="20" data-loi="17,18,19,20,21" data-loi-tay="1" data-cum="19:they put books on shelves on the walls|20:the same is true with vertical farming|21:grow plants on things like shelves" data-cum-t="92.99-110.7"><div class="qt"><span class="qno">10</span>The speaker mentions libraries to explain how ___.</div>
+<div class="qitem" data-qn="20" data-loi="17,18,19,20,21" data-loi-tay="1" data-cum="19:they put books on shelves on the walls|20:the same is true with vertical farming|21:grow plants on things like shelves" data-cum-t="92.99-110.7"><div class="qt"><span class="qno">6</span>The speaker mentions libraries to explain how ___.</div>
             <div class="qopt" data-q="lr4" data-ok="">A · vertical farms are organized</div>
             <div class="qopt" data-q="lr4">B · vertical farms are in the middle of cities</div>
             <div class="qopt" data-q="lr4">C · libraries are becoming vertical farms</div>
+          </div>
+<div class="qitem" data-qn="21" data-loi="32,33" data-cum="33:nothing is ideal.|32:Sounds perfect, right?"><div class="qt"><span class="qno">7</span>The speaker says that some things in farming aren’t ideal. Something that is ideal is probably ___.</div>
+            <div class="qopt" data-q="lr5">A · full of energy</div>
+            <div class="qopt" data-q="lr5" data-ok="">B · close to perfect</div>
+            <div class="qopt" data-q="lr5">C · traditional</div>
+          </div>
+<div class="qitem" data-qn="22" data-loi="31" data-cum="31:water than" data-cum-t="151.93-158.6"><div class="qt"><span class="qno">8</span>Traditional intensive farms use ___ vertical farms.</div>
+            <div class="qopt" data-q="lr6" data-ok="">A · much more water than</div>
+            <div class="qopt" data-q="lr6">B · less water than</div>
+            <div class="qopt" data-q="lr6">C · the same amount of water as</div>
+          </div>
+<div class="qitem" data-qn="45" data-loi="26" data-cum="26:amount of light" data-cum-t="128.81-137.9"><div class="qt"><span class="qno">9</span>Which of the following is true of vertical farms?</div>
+            <div class="qopt" data-q="lr7">A · Vertical farms do not get any sunlight.</div>
+            <div class="qopt" data-q="lr7">B · It is difficult to get water into vertical farm buildings.</div>
+            <div class="qopt" data-q="lr7" data-ok="">C · Systems give plants the right amount of light.</div>
           </div>
         </div>
       </div>
@@ -222,73 +356,53 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
 <section class="phan" data-si="10" data-p="3">
-<div class="phead"><span class="pso">Phần 3/9</span> · 🎧 Chapter review · listen 2 · câu 11–14</div>
-
-<div class="cham"><div class="rws-body">
-    <div class="rws-left">
-      <div class="rhead">Audio · Test 8B</div>
-      <div class="lws-player">
-        <audio controls preload="none" src="audio/assess-test8.mp3"></audio>
-        <div><div>Play the recording</div><div class="lbl">Test 8B · Part 1</div></div>
-      </div>
-      <div class="lws-player">
-      </div>
-    </div>
-    <div class="rws-right">
-      <div class="rhead">Chapter review · questions 17–20</div>
-      <div class="rqs">
-        <div class="qgroup">
-          <div class="qhead">Questions 11–14 · Multiple choice</div>
-          <span class="qrule">Choose the correct letter, <b>A</b>, <b>B</b> or <b>C</b></span>
-          <div class="qvi-vi">👉 Nghe rồi chọn A, B hoặc C.</div>
-          <div class="qitem" data-qn="21" data-loi="32,33" data-cum="33:nothing is ideal.|32:Sounds perfect, right?"><div class="qt"><span class="qno">11</span>The speaker says that some things in farming aren’t ideal. Something that is ideal is probably ___.</div>
-            <div class="qopt" data-q="lr5">A · full of energy</div>
-            <div class="qopt" data-q="lr5" data-ok="">B · close to perfect</div>
-            <div class="qopt" data-q="lr5">C · traditional</div>
-          </div>
-          <div class="qitem" data-qn="22" data-loi="31" data-cum="31:water than" data-cum-t="151.93-158.6"><div class="qt"><span class="qno">12</span>Traditional intensive farms use ___ vertical farms.</div>
-            <div class="qopt" data-q="lr6" data-ok="">A · much more water than</div>
-            <div class="qopt" data-q="lr6">B · less water than</div>
-            <div class="qopt" data-q="lr6">C · the same amount of water as</div>
-          </div>
-          <div class="qitem" data-qn="45" data-loi="26" data-cum="26:amount of light" data-cum-t="128.81-137.9"><div class="qt"><span class="qno">13</span>Which of the following is true of vertical farms?</div>
-            <div class="qopt" data-q="lr7">A · Vertical farms do not get any sunlight.</div>
-            <div class="qopt" data-q="lr7">B · It is difficult to get water into vertical farm buildings.</div>
-            <div class="qopt" data-q="lr7" data-ok="">C · Systems give plants the right amount of light.</div>
-          </div>
-          <div class="qitem" data-qn="46" data-loi="37" data-loi-tay="1" data-cum="37:this probably won’t be a problem for long."><div class="qt"><span class="qno">14</span>How do you think the speaker feels about using vertical farms for food production?</div>
-            <div class="qopt" data-q="lr8" data-ok="">A · He thinks it is a good idea.</div>
-            <div class="qopt" data-q="lr8">B · He thinks it is a bad idea.</div>
-            <div class="qopt" data-q="lr8">C · He thinks there are better ideas.</div>
-          </div>
-        </div>
-      </div>
-    </div>
-  </div></div>
-<div class="ket"></div>
-<div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
-</section>
-<section class="phan" data-si="11" data-p="4">
-<div class="phead"><span class="pso">Phần 4/9</span> · ✍ Chapter review · grammar · câu 15–22</div>
+<div class="phead"><span class="pso">Phần 3/6</span> · ✍ Chapter review · grammar · câu 10–12</div>
 
 <div class="cham"><div class="kick k-sky"><span class="dot"></span>Chapter review · grammar</div>
   <h2>Choose the correct form ⛓</h2>
   <div class="vi">Chọn dạng đúng. 🔑 chấm điểm.</div>
   <div class="grid">
-    <div class="crow" data-qn="41"><span class="qno">15</span> I <b>___</b> to John for a really long time. But I’ll see him today.<span class="qopt inline" data-q="lg9">not speak</span><span class="qopt inline" data-q="lg9">not spoken</span><span class="qopt inline" data-q="lg9" data-ok="">have not spoken</span><span class="qopt inline" data-q="lg9">not have spoken</span></div>
-    <div class="crow" data-qn="42"><span class="qno">16</span> A: Mark, <b>___</b> ever had fresh bananas? B: I think so. They were really good.<span class="qopt inline" data-q="lg10">you</span><span class="qopt inline" data-q="lg10">have</span><span class="qopt inline" data-q="lg10" data-ok="">have you</span><span class="qopt inline" data-q="lg10">you have</span></div>
-    <div class="crow" data-qn="43"><span class="qno">17</span> Tony <b>___</b> on a farm 10 years ago. Now, he works at a restaurant.<span class="qopt inline" data-q="lg11">work</span><span class="qopt inline" data-q="lg11" data-ok="">worked</span><span class="qopt inline" data-q="lg11">is working</span><span class="qopt inline" data-q="lg11">has worked</span></div>
-    <div class="crow" data-qn="44"><span class="qno">18</span> A: Do we have any fresh vegetables to eat? B: No. I haven’t <b>___</b> the shopping yet.<span class="qopt inline" data-q="lg12">do</span><span class="qopt inline" data-q="lg12">did</span><span class="qopt inline" data-q="lg12" data-ok="">done</span><span class="qopt inline" data-q="lg12">doing</span></div>
-<div class="crow" data-qn="29"><span class="qno">19</span> Marshal hasn’t <b>___</b> a break from studying yet today.<span class="qopt inline" data-q="lg13" data-ok="">taken</span><span class="qopt inline" data-q="lg13">took</span><span class="qopt inline" data-q="lg13">take</span><span class="qopt inline" data-q="lg13">taking</span></div>
-    <div class="crow" data-qn="30"><span class="qno">20</span> Colin <b>___</b> to many different countries.<span class="qopt inline" data-q="lg14">is</span><span class="qopt inline" data-q="lg14">was</span><span class="qopt inline" data-q="lg14">been</span><span class="qopt inline" data-q="lg14" data-ok="">has been</span></div>
-    <div class="crow" data-qn="31"><span class="qno">21</span> A: I <b>___</b> a mistake on my application form. Can I have another? B: Of course. Here you are.<span class="qopt inline" data-q="lg15">just make</span><span class="qopt inline" data-q="lg15">made just</span><span class="qopt inline" data-q="lg15">has just made</span><span class="qopt inline" data-q="lg15" data-ok="">have just made</span></div>
-    <div class="crow" data-qn="32"><span class="qno">22</span> A: Fouad, <b>___</b> today? B: No, not yet.<span class="qopt inline" data-q="lg16">eaten yet</span><span class="qopt inline" data-q="lg16">you have eaten yet</span><span class="qopt inline" data-q="lg16">has not eaten yet</span><span class="qopt inline" data-q="lg16" data-ok="">have you eaten yet</span></div>
+    <div class="crow" data-qn="41"><span class="qno">10</span> I <b>___</b> to John for a really long time. But I’ll see him today.<span class="qopt inline" data-q="lg9">not speak</span><span class="qopt inline" data-q="lg9">not spoken</span><span class="qopt inline" data-q="lg9" data-ok="">have not spoken</span><span class="qopt inline" data-q="lg9">not have spoken</span></div>
+    <div class="crow" data-qn="43"><span class="qno">11</span> Tony <b>___</b> on a farm 10 years ago. Now, he works at a restaurant.<span class="qopt inline" data-q="lg11">work</span><span class="qopt inline" data-q="lg11" data-ok="">worked</span><span class="qopt inline" data-q="lg11">is working</span><span class="qopt inline" data-q="lg11">has worked</span></div>
+    <div class="crow" data-qn="30"><span class="qno">12</span> Colin <b>___</b> to many different countries.<span class="qopt inline" data-q="lg14">is</span><span class="qopt inline" data-q="lg14">was</span><span class="qopt inline" data-q="lg14">been</span><span class="qopt inline" data-q="lg14" data-ok="">has been</span></div>
   </div></div>
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
-<section class="phan" data-si="13" data-p="5">
-<div class="phead"><span class="pso">Phần 5/9</span> · ✍ Grammar A · will or be going to? · câu 23–25</div>
+<section class="phan" data-si="18" data-p="4" id="extra">
+<div class="phead"><span class="pso">Phần 4/6 · EXTRA</span> · 🎧 Dictation · Round 1 · câu 13–17</div>
+<details class="hoc"><summary>📘 Học trước khi làm · 🗣 Speaking 1/3 · frame</summary><div class="kick k-amber"><span class="dot"></span>Speaking practice</div>
+  <h2>Listen and repeat. 🗣</h2>
+  <div class="spStep"><span class="st on"><b>1</b><i>frame</i></span><span class="ar">→</span><span class="st"><b>2</b><i>prepare</i></span><span class="ar">→</span><span class="st"><b>3</b><i>speak</i></span></div><div class="spStepTen">frame</div>
+  <div class="vi">Bài nói ngắn theo mẹo của Sonia — thầy đọc, lớp tắt mic đọc theo.</div>
+  <div class="card"><div class="big">Good afternoon. Today I’m going to tell you about <span class="spO"></span>.<br>I have <span class="spO"></span>.<br>In the future, <span class="spO"></span> will <span class="spO"></span>.<br>To sum up, <span class="spO"></span>.</div></div>
+  <div class="sub goiY">💡 Model: <i>Good afternoon. Today I’m going to tell you about rooftop gardens. I have seen one in Hà Nội. In the future, more cities will grow food on roofs. To sum up, rooftop gardens can help cities.</i></div></details><details class="hoc"><summary>📘 Học trước khi làm · 🗣 Speaking 2/3 · prepare</summary><div class="kick k-amber"><span class="dot"></span>Speaking practice</div>
+  <h2>Choose one topic. Plan your talk. ⏱ 2 min</h2>
+  <div class="spStep"><span class="st xong"><b>✓</b><i>frame</i></span><span class="ar">→</span><span class="st on"><b>2</b><i>prepare</i></span><span class="ar">→</span><span class="st"><b>3</b><i>speak</i></span></div><div class="spStepTen">prepare</div>
+  <div class="vi">Chọn MỘT đề, ghi ngắn (ô này không gửi đi). Mẹo Sonia: nhìn camera · nói chậm · kể một câu chuyện.</div>
+  <div class="grid"><div class="card"><div class="big">🏙 rooftop gardens</div><div class="sub goiY">have seen · will grow</div></div><div class="card"><div class="big">🍓 a farm near my town</div><div class="sub goiY">have visited · will sell</div></div><div class="card"><div class="big">🤖 robots on farms</div><div class="sub goiY">have watched · will help</div></div></div></details><details class="hoc"><summary>📘 Học trước khi làm · 🗣 Speaking 3/3 · speak</summary><div class="kick k-amber"><span class="dot"></span>Speaking practice</div>
+  <div></div>
+  <h2 class="c4lenh">Give your short talk. Look at the camera. Listen to one correction. Say it again.</h2>
+  <div class="spStep"><span class="st xong"><b>✓</b><i>frame</i></span><span class="ar">→</span><span class="st xong"><b>✓</b><i>prepare</i></span><span class="ar">→</span><span class="st on"><b>3</b><i>speak</i></span></div><div class="spStepTen">speak</div>
+  <div class="vi">Mỗi lúc một lệnh: ① nói – sửa một lỗi – nói lại · ② thêm một câu · ③ mẹo nào khó nhất.</div>
+  <div class="card c4khung"><div class="big">Good afternoon. Today I’m going to tell you about <span class="spO"></span>.<br>I have <span class="spO"></span>.<br>In the future, <span class="spO"></span> will <span class="spO"></span>.<br>To sum up, <span class="spO"></span>.</div></div></details>
+<div class="cham"><div class="kick k-sky"><span class="dot"></span>🎮 End-of-lesson game · Dictation</div><div class="vgHang"></div>
+  <h2>Listen twice and fill the gap 🎧</h2>
+<div class="vi">Nghe câu 2 lần, rồi điền 1 từ còn thiếu trước khi hết giờ ⏱. Không phân biệt chữ hoa, chữ thường.</div>
+  <div class="dictBar"><span class="dictSo">Next: 1/5</span><span class="dictDem"></span></div>
+  <div class="dictGhi">📌 Bắt buộc ở nhà (5 câu · 1 từ) — Bấm ▶ ở từng câu để nghe lại thoải mái, không giới hạn thời gian.</div>
+  <div class="grid">
+    <div class="crow dictRow" data-qn="120" data-dt-a="40.52" data-dt-b="44.00"><span class="dictDau"><span class="qno">13</span><audio controls preload="none" src="audio/assess-test8.mp3#t=40.52,44.00"></audio></span>Simply put, we will need to <input class="gap" data-a="produce" placeholder="1 word"> more food.</div>
+    <div class="crow dictRow" data-qn="121" data-dt-a="65.74" data-dt-b="71.94"><span class="dictDau"><span class="qno">14</span><audio controls preload="none" src="audio/assess-test8.mp3#t=65.74,71.94"></audio></span>We will grow food inside and on top of buildings in <input class="gap" data-a="cities" placeholder="1 word">.</div>
+    <div class="crow dictRow" data-qn="122" data-dt-a="112.92" data-dt-b="116.66"><span class="dictDau"><span class="qno">15</span><audio controls preload="none" src="audio/assess-test8.mp3#t=112.92,116.66"></audio></span>How can you grow plants in a <input class="gap" data-a="building" placeholder="1 word">?</div>
+    <div class="crow dictRow" data-qn="123" data-dt-a="164.04" data-dt-b="167.02"><span class="dictDau"><span class="qno">16</span><audio controls preload="none" src="audio/assess-test8.mp3#t=164.04,167.02"></audio></span><input class="gap" data-a="Lights" placeholder="1 word"> need a lot of energy.</div>
+    <div class="crow dictRow" data-qn="124" data-dt-a="177.86" data-dt-b="180.04"><span class="dictDau"><span class="qno">17</span><audio controls preload="none" src="audio/assess-test8.mp3#t=177.86,180.04"></audio></span>The energy <input class="gap" data-a="costs" placeholder="1 word"> a lot and it’s not good for the environment.</div>
+  </div></div>
+<div class="ket"></div>
+<div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
+</section>
+<section class="phan" data-si="20" data-p="5">
+<div class="phead"><span class="pso">Phần 5/6 · EXTRA</span> · ✍ Grammar A · will or be going to? · câu 18–20</div>
 <details class="hoc"><summary>📘 Học trước khi làm · ✍ Grammar · will or be going to?</summary><div class="kick k-lav"><span class="dot"></span>Grammar for speaking · bổ sung</div>
   <h2>will or be going to? ✍</h2>
   <div class="vi">will = sẽ (dự đoán, ý kiến; quyết định ngay lúc nói) · be going to = định / dự định (kế hoạch) — hoặc sẽ / sắp xảy ra (có dấu hiệu).</div>
@@ -299,7 +413,7 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
     <div>Ví dụ · farming of the future</div>
     <div><b class="gm-v">will</b></div>
     <div>dự đoán, ý kiến về tương lai · quyết định ngay lúc nói</div>
-    <div>I think farms <b class="gm-v">will</b> use more robots. · OK, I<b class="gm-v">’ll</b> help you.</div>
+    <div>I think drones <b class="gm-v">will</b> help farmers. · OK, I<b class="gm-v">’ll</b> help you.</div>
     <div><b class="gm-c">be going to</b></div>
     <div>kế hoạch đã định sẵn</div>
     <div>We<b class="gm-c">’re going to</b> visit a vertical farm next week.</div>
@@ -308,97 +422,20 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
     <div>Look at those clouds — it<b class="gm-c">’s going to</b> rain.</div>
   </div>
   <div class="card"><div class="big">💡 Dự đoán chung chung</div>
-    <div class="sub">Cả hai đều dùng được: <i>I think it will / it’s going to be hot.</i> Bài này luyện những chỗ một cách nói <b>hợp hơn</b>.</div></div>
-  <div class="vi">🗣 Hỏi nhanh: «“The phone is ringing” — will hay going to?» · «Bạn đã mua vé rồi — will hay going to?»</div></details>
+    <div class="sub">Cả hai đều dùng được: <i>I think it will / it’s going to be hot.</i> Bài này luyện những chỗ một cách nói <b>hợp hơn</b>.</div></div></details>
 <div class="cham"><div class="kick k-lav"><span class="dot"></span>Game · will or be going to?</div>
   <h2>will or be going to? ✍</h2>
   <div class="vi">Chọn cách nói phù hợp nhất với tình huống. 🔑 chấm điểm.</div>
   <div class="grid">
-    <div class="crow tight" data-qn="101"><span class="qno">23</span> I think farms ___ more robots in the future.<span class="qopt inline" data-q="npc8l2101" data-ok="">will use</span><span class="qopt inline" data-q="npc8l2101">will using</span></div>
-    <div class="crow tight" data-qn="102"><span class="qno">24</span> We’ve bought the tickets. We ___ visit the farm on Saturday.<span class="qopt inline" data-q="npc8l2102">will</span><span class="qopt inline" data-q="npc8l2102" data-ok="">are going to</span></div>
-    <div class="crow tight" data-qn="103"><span class="qno">25</span> “The phone is ringing.” — “I ___ answer it.”<span class="qopt inline" data-q="npc8l2103" data-ok="">’ll</span><span class="qopt inline" data-q="npc8l2103">’m going to</span></div>
+    <div class="crow tight" data-qn="101"><span class="qno">18</span> I think farms ___ more robots in the future.<span class="qopt inline" data-q="npc8l2101" data-ok="">will use</span><span class="qopt inline" data-q="npc8l2101">will using</span></div>
+    <div class="crow tight" data-qn="102"><span class="qno">19</span> We’ve bought the tickets. We ___ visit the farm on Saturday.<span class="qopt inline" data-q="npc8l2102">will</span><span class="qopt inline" data-q="npc8l2102" data-ok="">are going to</span></div>
+    <div class="crow tight" data-qn="103"><span class="qno">20</span> “The phone is ringing.” — “I ___ answer it.”<span class="qopt inline" data-q="npc8l2103" data-ok="">’ll</span><span class="qopt inline" data-q="npc8l2103">’m going to</span></div>
   </div></div>
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
-<section class="phan" data-si="19" data-p="6" id="extra">
-<div class="phead"><span class="pso">Phần 6/9 · EXTRA</span> · 📝 Sonia&#x27;s presentation · câu 31–36</div>
-<details class="hoc"><summary>📘 Học trước khi làm · 💬 Thảo luận · Presenting and the future</summary><div class="kick k-green"><span class="dot"></span>💬 Discussion · a few questions · not graded</div>
-  <h2>Presenting and the future 💬</h2>
-  <div class="sub">Think about the questions for two minutes. Your teacher will call 2–3 students.</div>
-  <div class="vi">Tự nghĩ 2 phút, thầy gọi 2–3 em. Không ghi chú, không thu âm, không chấm điểm.</div>
-  <div class="grid">
-    <div class="card"><div class="num">1</div><div class="big">Which of Sonia’s six tips is the hardest for you? Why?</div><div class="sub">For me, the hardest one is <b>…</b> because <b>…</b></div></div>
-    <div class="card"><div class="num">2</div><div class="big">Think about this course. What is one thing you have done well?</div><div class="sub">I <b>have</b> … / I <b>have learned</b> …</div></div>
-    <div class="card"><div class="num">3</div><div class="big">Do you think there will be vertical farms in Vietnam in 20 years? Why / Why not?</div><div class="sub">I think there <b>will</b> / <b>won’t</b> be …, because…</div></div>
-  </div></details>
-<div class="cham"><div class="rws-body">
-    <div class="rws-left">
-      <div class="rhead">Audio · two friends after class</div>
-      <div class="lws-player">
-        <audio controls preload="none" src="audio/USA2_OC_SB_aud_SAG_CH8_05b.mp3"></audio>
-        <div><div>Part two · Sonia</div><div class="lbl">what went right</div></div>
-      </div>
-      <div class="lws-player">
-      </div>
-      <div class="rtext">
-        <p class="rp" data-p="1"><span class="pn">💡</span><span><span class="rs">The friend describes Sonia’s presentation on sustainable agriculture — it was amazing.</span> <span class="rs">Write down the six things she did well; you will use this list yourself.</span></span></p>
-      </div>
-    </div>
-    <div class="rws-right">
-      <div class="rhead">Questions 31–36</div>
-      <div class="rqs">
-        <div class="qgroup">
-          <div class="qhead">Questions 31–36 · Complete the notes</div>
-          <span class="qrule">Write <b>ONE WORD ONLY</b> for each answer</span>
-          <div class="qvi-vi">👉 Điền MỘT từ vào mỗi chỗ trống. Đây là sáu điều Sonia làm tốt.</div>
-          <div class="qitem" data-qn="7" id="rq29" data-loi="92" data-loi-may="1" data-cum="92:she made the presentation into a story" data-cum-t="29.29-40.01"><div class="qline"><span class="qno">31</span>She made the presentation into a <input class="gap" data-a="story" placeholder="noun">, not a list of facts.</div></div>
-          <div class="qitem" data-qn="8" id="rq30" data-loi="94" data-loi-may="1" data-cum="94:she was really good at describing the situation" data-cum-t="42.41-48.1"><div class="qline"><span class="qno">32</span>She was really good at <input class="gap" data-a="describing" placeholder="verb (-ing)"> the situation.</div></div>
-          <div class="qitem" data-qn="9" id="rq31" data-loi="97" data-loi-may="1" data-cum="97:she made good eye contact" data-cum-t="60.61-65.74"><div class="qline"><span class="qno">33</span>She made good <input class="gap" data-a="eye" placeholder="noun"> contact.</div></div>
-          <div class="qitem" data-qn="10" id="rq32" data-loi="98" data-loi-may="1" data-cum="98:she spoke slowly and clearly" data-cum-t="66.15-69.87"><div class="qline"><span class="qno">34</span>She spoke <input class="gap" data-a="slowly" placeholder="adverb"> and clearly — no mic needed.</div></div>
-          <div class="qitem" data-qn="11" id="rq33" data-loi="103" data-loi-may="1" data-cum="103:she used images" data-cum-t="85.77-89.18"><div class="qline"><span class="qno">35</span>Her slides were easy to read; she used <input class="gap" data-a="images" placeholder="plural noun">, but not too many.</div></div>
-          <div class="qitem" data-qn="12" id="rq34" data-loi="107" data-loi-may="1" data-cum="107:practiced" data-cum-t="95.19-103.87"><div class="qline"><span class="qno">36</span>Everything came from her — you could tell she had <input class="gap" data-a="practiced|practised" placeholder="verb (past participle)">.</div></div>
-        </div>
-      </div>
-    </div>
-  </div></div>
-<div class="ket"></div>
-<div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
-</section>
-<section class="phan" data-si="20" data-p="7">
-<div class="phead"><span class="pso">Phần 7/9 · EXTRA</span> · ✍ Grammar ⭐ · will or be going to? · luyện ở nhà · câu 37–39</div>
-
-<div class="cham"><div class="kick k-lav"><span class="dot"></span>⭐ Extra · luyện ở nhà</div>
-  <h2>will or be going to? ✍</h2>
-  <div class="vi">Chọn cách nói phù hợp nhất với tình huống. 🔑 chấm điểm.</div>
-  <div class="grid">
-    <div class="crow tight" data-qn="104"><span class="qno">37</span> Look at those dark clouds! It ___ rain.<span class="qopt inline" data-q="npc8l2104">will</span><span class="qopt inline" data-q="npc8l2104" data-ok="">is going to</span></div>
-    <div class="crow tight" data-qn="105"><span class="qno">38</span> My parents ___ start a small garden this spring — they’ve already bought the seeds.<span class="qopt inline" data-q="npc8l2105">will</span><span class="qopt inline" data-q="npc8l2105" data-ok="">are going to</span></div>
-    <div class="crow tight" data-qn="106"><span class="qno">39</span> Chọn câu ĐÚNG:<span class="qopt inline" data-q="npc8l2106" data-ok="">Farms will need less water.</span><span class="qopt inline" data-q="npc8l2106">Farms will needs less water.</span></div>
-  </div></div>
-<div class="ket"></div>
-<div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
-</section>
-<section class="phan" data-si="21" data-p="8">
-<div class="phead"><span class="pso">Phần 8/9 · EXTRA</span> · 🎧 Dictation · Round 1 · câu 26–30</div>
-
-<div class="cham"><div class="kick k-sky"><span class="dot"></span>🎮 End-of-lesson game · Dictation</div><div class="vgHang"></div>
-  <h2>Listen twice and fill the gap 🎧</h2>
-<div class="vi">Nghe câu 2 lần, rồi điền 1 từ còn thiếu trước khi hết giờ ⏱. Không phân biệt chữ hoa, chữ thường.</div>
-  <div class="dictBar"><span class="dictSo">Next: 1/5</span><span class="dictDem"></span></div>
-  <div class="dictGhi">📌 Bắt buộc ở nhà (5 câu · 1 từ) — Bấm ▶ ×2 để nghe lại thoải mái, không giới hạn thời gian.</div>
-  <div class="grid">
-    <div class="crow dictRow" data-qn="120" data-dt-a="47.09" data-dt-b="57.10" data-tu="47.24:47.32,47.38:47.76,47.84:47.98,48.10:48.54,48.62:49.46,49.58:49.74,49.78:50.12,50.24:51.70,51.76:52.12,52.18:52.28,52.32:52.66,52.74:53.16,53.24:53.72,53.98:54.08,54.14:54.64,54.72:54.84,54.92:55.58,55.64:55.70,55.74:55.82,55.86:56.80"><span class="dictDau"><span class="qno">26</span></span>The amount of <input class="gap" data-a="rural" placeholder="1 word"> farmland is getting smaller—every year the world loses about 1 percent of farmland in the countryside.</div>
-    <div class="crow dictRow" data-qn="121" data-dt-a="78.39" data-dt-b="83.52" data-tu="78.54:78.68,78.76:78.88,78.96:79.28,79.70:80.14,80.30:80.72,81.32:81.44,81.50:81.70,81.76:81.90,82.00:82.46,82.54:82.70,82.78:83.22"><span class="dictDau"><span class="qno">27</span></span>This is called <input class="gap" data-a="vertical" placeholder="1 word"> farming, and it’s the future of food.</div>
-    <div class="crow dictRow" data-qn="122" data-dt-a="106.63" data-dt-b="110.70" data-tu="106.78:107.00,107.08:107.40,107.46:107.74,107.82:108.42,108.84:109.04,109.10:109.44,109.50:109.72,109.78:110.40"><span class="dictDau"><span class="qno">28</span></span>These farms grow plants on things like <input class="gap" data-a="shelves" placeholder="1 word">.</div>
-    <div class="crow dictRow" data-qn="123" data-dt-a="124.21" data-dt-b="128.32" data-tu="124.36:124.58,124.64:125.14,125.24:125.90,126.00:126.28,126.36:126.40,126.56:126.78,126.84:126.96,127.04:127.28,127.34:127.46,127.52:127.72,127.80:128.02"><span class="dictDau"><span class="qno">29</span></span>Their glass walls <input class="gap" data-a="allow" placeholder="1 word"> a lot of light to come in.</div>
-    <div class="crow dictRow" data-qn="124" data-dt-a="138.17" data-dt-b="142.02" data-tu="138.32:138.44,138.50:138.74,138.82:139.30,139.40:140.26,140.32:140.42,140.50:140.84,140.88:141.02,141.06:141.24,141.32:141.72"><span class="dictDau"><span class="qno">30</span></span>They give plants <input class="gap" data-a="exactly" placeholder="1 word"> the amount that they need.</div>
-  </div></div>
-<div class="ket"></div>
-<div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
-</section>
-<section class="phan" data-si="22" data-p="9">
-<div class="phead"><span class="pso">Phần 9/9 · EXTRA</span> · 🎧 Dictation · Round 2 · câu 40–44</div>
+<section class="phan" data-si="21" data-p="6">
+<div class="phead"><span class="pso">Phần 6/6 · EXTRA</span> · 🎧 Dictation · Round 2 · câu 21–23</div>
 
 <div class="cham"><div class="kick k-sky"><span class="dot"></span>🎮 End-of-lesson game · Dictation</div><div class="vgHang"></div>
   <h2>Listen twice and fill the gap 🎧</h2>
@@ -406,18 +443,16 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
   <div class="dictBar"><span class="dictSo">Next: 1/5</span><span class="dictDem"></span></div>
   <div class="dictGhi">⭐ Tự chọn ở nhà (5 câu) — Thử thách thêm để luyện nghe, không giới hạn thời gian.</div>
   <div class="grid">
-    <div class="crow dictRow" data-qn="125" data-dt-a="40.67" data-dt-b="44.66" data-tu="40.82:41.20,41.26:41.48,41.94:42.06,42.10:42.26,42.32:42.56,42.62:42.74,42.80:43.30,43.56:43.88,43.98:44.36"><span class="dictDau"><span class="qno">40</span></span>Simply put, we will need to <input class="gap" data-a="produce" placeholder="1 word"> more food.</div>
-    <div class="crow dictRow" data-qn="126" data-dt-a="117.91" data-dt-b="123.94" data-tu="118.06:118.36,118.94:119.18,119.24:119.68,119.78:120.38,120.46:120.56,120.62:120.76,120.86:122.04,122.14:122.36,122.46:122.76,122.82:122.96,123.04:123.64"><span class="dictDau"><span class="qno">41</span></span>Well, some vertical farms are in <input class="gap" data-a="greenhouses" placeholder="1 word"> on top of buildings.</div>
-    <div class="crow dictRow" data-qn="127" data-dt-a="128.81" data-dt-b="137.90" data-tu="128.96:129.20,129.26:129.66,129.80:130.44,130.56:130.76,130.90:131.36,131.42:131.86,131.94:133.20,133.26:133.54,133.64:134.22,134.68:134.90,135.00:135.44,135.50:135.72,135.78:136.46,136.52:136.62,136.68:137.04,137.10:137.22,137.28:137.60"><span class="dictDau"><span class="qno">42</span></span>Other vertical farms use special lighting systems—it’s not sunlight, but farmers can <input class="gap" data-a="control" placeholder="1 word"> the amount of light.</div>
-    <div class="crow dictRow" data-qn="128" data-dt-a="151.93" data-dt-b="158.60" data-tu="152.08:152.22,152.30:152.54,152.88:153.04,153.14:153.34,153.40:153.66,154.06:154.28,154.34:154.90,155.10:155.44,155.54:156.02,156.06:156.16,156.24:156.28,156.34:157.00,157.08:157.82,157.90:158.30"><span class="dictDau"><span class="qno">43</span></span>In fact, they use about 90 percent less water than a <input class="gap" data-a="traditional" placeholder="1 word"> intensive farm.</div>
-    <div class="crow dictRow" data-qn="129" data-dt-a="178.01" data-dt-b="182.66" data-tu="178.16:178.28,178.36:178.80,178.90:179.34,179.46:179.50,179.60:180.16,180.24:180.32,180.36:180.52,180.58:180.86,180.94:181.16,181.24:181.38,181.44:181.54,181.58:182.36"><span class="dictDau"><span class="qno">44</span></span>The energy <input class="gap" data-a="costs" placeholder="1 word"> a lot and it’s not good for the environment.</div>
+    <div class="crow dictRow" data-qn="125" data-dt-a="166.86" data-dt-b="178.26"><span class="dictDau"><span class="qno">21</span><audio controls preload="none" src="audio/assess-test8.mp3#t=166.86,178.26"></audio></span>Also, vertical farms grow plants all year <input class="gap" data-a="long" placeholder="1 word">—another advantage—but that means using even more energy to keep the buildings warm.</div>
+    <div class="crow dictRow" data-qn="126" data-dt-a="59.34" data-dt-b="63.08"><span class="dictDau"><span class="qno">22</span><audio controls preload="none" src="audio/assess-test8.mp3#t=59.34,63.08"></audio></span>Instead of growing out to make <input class="gap" data-a="bigger" placeholder="1 word"> farms, we will grow up.</div>
+    <div class="crow dictRow" data-qn="127" data-dt-a="57.48" data-dt-b="59.58"><span class="dictDau"><span class="qno">23</span><audio controls preload="none" src="audio/assess-test8.mp3#t=57.48,59.58"></audio></span>What’s the <input class="gap" data-a="solution" placeholder="1 word">?</div>
   </div></div>
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
 <section class="phan" id="btvn"><div class="phead">✍️ Bài về nhà</div><div class="kick k-amber"><span class="dot"></span>📚 Bài tập về nhà · Lesson 4</div>
   <h2>Bài tập về nhà 📚</h2>
-<div class="btvnDs"><div class="btvnTieu">📚 Bắt buộc · Required</div><div class="btvnDong">🔁 Làm lại các câu em làm sai</div><div class="btvnDong">⭐ Làm phần Extra</div><div class="btvnDong">🎯 Bài riêng của em: 5 câu</div><div class="btvnTieu">Tự chọn · Optional</div><div class="btvnDong">📒 Ghi vào vở: từ vựng + ngữ pháp (chép tay)</div><div class="btvnDong">🃏 Học từ vựng bài mới</div></div>
+<div class="btvnDs"><div class="btvnTieu">📚 Bắt buộc · Required</div><div class="btvnDong">🎧 Dictation Round 1 (5 câu, cuối bài) · 🗣 nói lại bài nói ngắn một lần ở nhà</div><div class="btvnDong">🔁 Làm lại các câu em làm sai</div><div class="btvnDong">⭐ Làm phần Extra</div><div class="btvnDong">🎯 Bài riêng của em: 5 câu</div><div class="btvnTieu">Tự chọn · Optional</div><div class="btvnDong">📒 Ghi vào vở: từ vựng + ngữ pháp (chép tay)</div><div class="btvnDong">🃏 Học từ vựng bài mới</div></div>
 </section>
 </main>
 <div id="tong">Chưa nộp phần nào</div>

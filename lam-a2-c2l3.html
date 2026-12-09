@@ -1,5 +1,150 @@
 <!DOCTYPE html>
 <html lang="en"><head><script>/* ==VA-DUPHONGGH-05-12== ban du phong GitHub: tieng -> kho tieng-1/tieng-2 */(function(){var T1="https://xuancongspk4d-cmd.github.io/tieng-1/",T2="https://xuancongspk4d-cmd.github.io/tieng-2/";function map(u){try{if(!u||typeof u!=="string")return u;var x=new URL(u,location.href),k=null;if(x.hostname==="audio.thaycong.com")k=x.pathname.slice(1);else if(x.origin===location.origin&&/^\/audio\//i.test(x.pathname))k=x.pathname.slice(7);if(k===null)return u;var d=decodeURIComponent(k);if(/^(USA1|USA2|USOC|assess)/i.test(d.split("/").pop()))return u;if(d.indexOf("/")<0)return T1+k+x.search;if(d.indexOf("luyen-noi/")===0)return "https://audio.thaycong.com/"+k;return T2+k+x.search;}catch(e){return u;}}window.__duPhongTieng=map;function boc(P){var d=Object.getOwnPropertyDescriptor(P,"src");if(d&&d.set)Object.defineProperty(P,"src",{get:d.get,set:function(v){d.set.call(this,map(v));},configurable:true});}boc(HTMLMediaElement.prototype);boc(HTMLSourceElement.prototype);var sa=Element.prototype.setAttribute;Element.prototype.setAttribute=function(n,v){if((this instanceof HTMLMediaElement||this instanceof HTMLSourceElement)&&String(n).toLowerCase()==="src")v=map(v);return sa.call(this,n,v);};var A=window.Audio;if(A){var N=function(s){return arguments.length?new A(map(s)):new A();};N.prototype=A.prototype;window.Audio=N;}var f=window.fetch;if(f)window.fetch=function(i,o){try{if(typeof i==="string")i=map(i);else if(i instanceof URL)i=map(String(i));else if(typeof Request!=="undefined"&&i instanceof Request){var m=map(i.url);if(m!==i.url)i=new Request(m,i);}}catch(_){}return f.call(this,i,o);};var xo=XMLHttpRequest.prototype.open;XMLHttpRequest.prototype.open=function(m,u){arguments[1]=map(u);return xo.apply(this,arguments);};function quet(){try{var e=document.querySelectorAll("audio[src],source[src],video[src]");for(var i=0;i<e.length;i++){var s=e[i].getAttribute("src"),m=map(s);if(m!==s)sa.call(e[i],"src",m);}}catch(_){}}var n=0,t=setInterval(function(){quet();if(++n>40)clearInterval(t);},500);document.addEventListener("DOMContentLoaded",quet);})();</script><meta name="robots" content="noindex,nofollow"><meta charset="utf-8"><!--VA-LAMNHE-25-09 · trang làm bài nhẹ — SINH TỪ trang học bằng sinh_lam_nhe.py, đừng sửa tay-->
+<script id="VA-HANGCHONOP-09-12">
+/* ==VA-HANGCHONOP-09-12== · HÀNG CHỜ NỘP BÀI KHI SUPABASE / MẠNG HỎNG (thầy 09/12: «làm thêm lớp đó cho khi supabase hỏng»).
+   Bọc window.fetch, CHỈ nhìn POST tới /rest/v1/submissions (bài làm). Gửi hỏng vì MẠNG (fetch ném lỗi) hoặc MÁY CHỦ 5xx / 408 / 429
+   → cất nguyên yêu cầu vào localStorage['hangChoNop'] + báo em «bài đã giữ trên máy, sẽ tự gửi lại».
+   KHÔNG đổi kết quả trả về: mã nộp vẫn nhận đúng lỗi như cũ (vẫn hiện nút nộp lại, sổ lỗi VA-SOLOI vẫn ghi).
+   Tự gửi lại: 4 giây sau khi mở trang · khi có mạng lại (online) · khi quay lại tab · mỗi 60 giây khi còn bài chờ.
+   2xx → xoá khỏi hàng · 4xx (409 trùng, 400 hồ sơ không còn…) → bỏ (gửi lại cũng vô ích) · mạng/5xx → giữ, thử sau. Quá 7 ngày → bỏ.
+   Chống trùng: cùng nội dung (body) chỉ giữ một bản; em bấm nộp lại mà lần ấy vào được → xoá bản đang chờ trùng nội dung.
+   Không giữ: BOARD-… (tín hiệu trên lớp), GAME-…, phiếu bình chọn (poll) — gửi muộn vô nghĩa.
+   Chèn ở VÙNG NGOÀI gói, ngay sau <head>, TRƯỚC mọi lớp bọc fetch khác → thấy body cuối cùng; gửi lại bằng fetch gốc. Nguồn: va_hangchonop.py */
+(function () {
+  var W = window;
+  if (W.__hangChoNop) return; W.__hangChoNop = 1;
+  var goc = W.fetch;
+  if (typeof goc !== 'function') return;
+  var KHOA = 'hangChoNop', TOI_DA = 40, HAN = 7 * 864e5, CO_BAN = 300000;
+  function doc() {
+    try { var a = JSON.parse(W.localStorage.getItem(KHOA) || '[]'); return Array.isArray(a) ? a : []; } catch (_) { return []; }
+  }
+  function luu(a) {
+    try {
+      if (!a.length) W.localStorage.removeItem(KHOA);
+      else W.localStorage.setItem(KHOA, JSON.stringify(a));
+      return true;
+    } catch (_) { return false; }
+  }
+  function laNop(u, o) {
+    try {
+      if (typeof u !== 'string' || !o || typeof o.body !== 'string') return false;
+      if (String(o.method || '').toUpperCase() !== 'POST') return false;
+      return /\/rest\/v1\/submissions(\?|$)/.test(u);
+    } catch (_) { return false; }
+  }
+  function nenGiu(body) {
+    try {
+      var g = JSON.parse(body); if (!g || typeof g !== 'object' || Array.isArray(g)) return false;
+      var ls = String(g.lesson || '');
+      if (/^(BOARD|GAME)-/.test(ls)) return false;
+      var it = g.items;
+      if (Array.isArray(it) && it[0] && (it[0].q === 'poll' || it[0].q === 'here')) return false;
+      return true;
+    } catch (_) { return false; }
+  }
+  function layDau(o) {
+    var h = {}, src = o.headers;
+    try {
+      if (src && typeof src.forEach === 'function' && !Array.isArray(src)) src.forEach(function (v, k) { h[k] = v; });
+      else if (Array.isArray(src)) src.forEach(function (p) { h[p[0]] = p[1]; });
+      else if (src) for (var k in src) if (Object.prototype.hasOwnProperty.call(src, k)) h[k] = src[k];
+    } catch (_) {}
+    return h;
+  }
+  function loiTam(st) { return st >= 500 || st === 408 || st === 429; }
+  var hop = null, hen = 0;
+  function bao(chu, mau) {
+    try {
+      var D = W.document; if (!D || !D.body) return;
+      if (!hop) {
+        hop = D.createElement('div'); hop.id = 'hangChoNopBao';
+        hop.style.cssText = 'position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:2147482000;max-width:92vw;'
+          + 'box-sizing:border-box;padding:12px 16px;border-radius:12px;font:600 15px/1.4 system-ui,sans-serif;'
+          + 'box-shadow:0 6px 24px rgba(0,0,0,.35);text-align:center;';
+        D.body.appendChild(hop);
+      }
+      hop.style.background = mau || '#7a4b00'; hop.style.color = '#fff'; hop.textContent = chu; hop.style.display = 'block';
+      clearTimeout(hen); hen = setTimeout(function () { if (hop) hop.style.display = 'none'; }, 9000);
+    } catch (_) {}
+  }
+  function giu(u, o) {
+    var a = doc(), b = o.body;
+    if (b.length > CO_BAN) return false;
+    for (var i = 0; i < a.length; i++) if (a[i].b === b) return true;
+    a.push({ luc: Date.now(), u: u, h: layDau(o), b: b, n: 0 });
+    while (a.length > TOI_DA) a.shift();
+    return luu(a);
+  }
+  function boTrung(b) {
+    var a = doc(), c = a.filter(function (x) { return x.b !== b; });
+    if (c.length !== a.length) luu(c);
+  }
+  var dangGui = false;
+  function guiLai() {
+    if (dangGui) return;
+    var a = doc(); if (!a.length) return;
+    var bay = Date.now();
+    a = a.filter(function (x) { return x && x.u && typeof x.b === 'string' && bay - (x.luc || 0) < HAN; });
+    luu(a);
+    var x = null;
+    for (var i = 0; i < a.length; i++) if (!a[i].dang || bay - a[i].dang > 30000) { x = a[i]; break; }
+    if (!x) return;
+    x.dang = bay; luu(a);
+    dangGui = true;
+    var xong = function (bo) {
+      dangGui = false;
+      var c = doc(), con = [];
+      for (var j = 0; j < c.length; j++) {
+        if (c[j].b === x.b) { if (!bo) { c[j].dang = 0; c[j].n = (c[j].n || 0) + 1; con.push(c[j]); } }
+        else con.push(c[j]);
+      }
+      luu(con);
+      if (bo === 'ok') {
+        if (!con.length) bao('✅ Đã gửi xong bài đang chờ lên máy chủ.', '#1f6b3a');
+        setTimeout(guiLai, 300);
+      }
+    };
+    try {
+      goc.call(W, x.u, { method: 'POST', headers: x.h, body: x.b }).then(function (r) {
+        var st = (r && r.status) || 0;
+        if (r && r.ok) xong('ok');
+        else if (st && !loiTam(st)) xong('bo');
+        else xong(false);
+      }, function () { xong(false); });
+    } catch (_) { xong(false); }
+  }
+  W.fetch = function (u, o) {
+    var nop = laNop(u, o);
+    var p = goc.apply(this, arguments);
+    if (!nop) return p;
+    var b = o.body;
+    return p.then(function (r) {
+      try {
+        if (r && r.ok) boTrung(b);
+        else if (r && loiTam(r.status) && nenGiu(b) && giu(u, o))
+          bao('📶 Máy chủ đang trục trặc — bài của em đã được GIỮ TRÊN MÁY và sẽ tự gửi lại. Đừng xoá dữ liệu trình duyệt nhé.');
+      } catch (_) {}
+      return r;
+    }, function (e) {
+      try {
+        if (nenGiu(b) && giu(u, o))
+          bao('📶 Mạng đang trục trặc — bài của em đã được GIỮ TRÊN MÁY và sẽ tự gửi lại khi có mạng.');
+      } catch (_) {}
+      throw e;
+    });
+  };
+  W.fetch.__daBocHangCho = 1;
+  W.__hangChoNopXem = function () { return doc(); };
+  W.__hangChoNopGui = guiLai;
+  try {
+    setTimeout(guiLai, 4000);
+    setInterval(function () { if (doc().length) guiLai(); }, 60000);
+    W.addEventListener('online', function () { setTimeout(guiLai, 1500); });
+    W.document.addEventListener('visibilitychange', function () { if (!W.document.hidden) setTimeout(guiLai, 1000); });
+  } catch (_) {}
+})();
+</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>A2 LS Ch2 L3 · Cash Is Leaving China · làm bài</title>
 <style>
@@ -64,111 +209,89 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <div class="vi">Trang này dùng khi trang học trên máy không mở được. Số câu giống hệt trang học. Làm xong phần nào bấm «📤 Nộp phần này» — biết điểm ngay.</div>
 <div id="vao"></div>
 <section class="phan" data-si="7" data-p="1">
-<div class="phead"><span class="pso">Phần 1/8</span> · ✍ Skill check · definitions · câu 1–4</div>
+<div class="phead"><span class="pso">Phần 1/6</span> · ✍ Skill check · the meaning · câu 1–3</div>
 <details class="hoc"><summary>📘 Học trước khi làm · Today&#x27;s plan</summary><div class="kick k-sky"><span class="dot"></span>Lesson 3 · Apply and Soft Skills</div>
   <h2>Today’s plan · 60 minutes</h2>
   <div class="sub">Getting started + wrap-up · 10 min</div>
   <div class="road">
-    <div class="stop here">
-      <div class="ic">🃏</div>
-      <div class="lb">Words</div>
-      <div class="n">Vocabulary + matching · 7&nbsp;min</div>
-    </div>
-    <div class="stop">
-      <div class="ic">🗂</div>
-      <div class="lb">Skill</div>
-      <div class="n">Definitions + practice · 8&nbsp;min</div>
-    </div>
-    <div class="stop">
-      <div class="ic">🎧</div>
-      <div class="lb">Listen</div>
-      <div class="n">China going cashless · 25&nbsp;min</div>
-    </div>
-    <div class="stop">
-      <div class="ic">💭</div>
-      <div class="lb">Think &amp; share</div>
-      <div class="n">Before and after listening · 10&nbsp;min</div>
-    </div>
+    <div class="stop here"><div class="ic">📊</div><div class="lb">Start</div><div class="n">Poll · 5 min</div></div>
+    <div class="stop"><div class="ic">🗂</div><div class="lb">Words</div><div class="n">8 words · 6 min</div></div>
+    <div class="stop"><div class="ic">🔎</div><div class="lb">Skill</div><div class="n">Definitions · 6 min</div></div>
+    <div class="stop"><div class="ic">🎧</div><div class="lb">Listen</div><div class="n">Teen Time · 27 min</div></div>
+    <div class="stop"><div class="ic">✍</div><div class="lb">Use it</div><div class="n">Your words · 8 min</div></div>
+    <div class="stop"><div class="ic">🏁</div><div class="lb">Wrap-up</div><div class="n">Review + homework · 5 min</div></div>
   </div>
-  <div class="sub vBuffer">⏳ Buffer: 10&nbsp;min</div></details><details class="hoc"><summary>📘 Học trước khi làm · Skill · Definitions &amp; restatements</summary><div class="kick"><span class="dot"></span>Vocabulary strategy</div>
-  <h2>How speakers <span class="glow">explain</span> a new word 🗂</h2>
-  <div class="sub">Listen for two kinds of clue: a <b>defining verb</b> or a <b>restatement</b>.</div>
-  <div class="vi">Người nói thường giải thích ngay từ mới. Nghe hai loại tín hiệu này.</div>
+  <div class="sub vBuffer">⏳ Buffer: 10&nbsp;min</div></details><details class="hoc"><summary>📘 Học trước khi làm · Skill · Listen for the meaning</summary><div class="kick"><span class="dot"></span>Listening skill · definitions &amp; restatements</div>
+  <h2>Listen for the meaning 🔎</h2>
+  <div class="vi">Người nói giải thích từ mới. Nghe «In other words», «That means» hoặc «A ___ is …» — nghĩa đứng ngay sau.</div>
   <div class="grid twocol">
-    <div class="card">
-      <div class="big">DV · defining verb</div>
-      <div class="sub">clue words: <b>is</b> · <b>are</b> · <b>means</b></div>
-      <div class="sub">“A <b>neighbour</b> <b>is</b> a person who lives near you.”</div>
-      <div class="sub">“<b>Recycling</b> <b>means</b> using old materials again.”</div>
-    </div>
-    <div class="card">
-      <div class="big">R · restatement</div>
-      <div class="sub">clue words: <b>that is</b> · <b>in other words</b> · <b>or</b></div>
-      <div class="sub">“A <b>neighbour</b>, <b>or</b> someone who lives near you, can help you.”</div>
-      <div class="sub">“The shop is <b>crowded</b>. <b>In other words</b>, there are a lot of people inside.”</div>
-    </div>
+    <div class="card"><div class="sub">Speakers explain new words. Listen for <b>“In other words”</b>, <b>“That means”</b> or <b>“A ___ is …”</b>.</div></div>
+    <div class="card"><div class="sub">The <b>meaning</b> comes next.</div></div>
   </div>
-  <div class="pill amber neoO">💡 Speakers may <b>pause</b> or <b>slow down</b> when they explain a word. Listen for the clue words too.</div></details>
-<div class="cham"><div class="kick k-sky"><span class="dot"></span>Game · defining verb hay restatement?</div>
-  <h2>How did the speaker explain it? 🗂</h2>
-  <div class="vi">Read each sentence. Choose Defining verb or Restatement.</div><div class="vi">Defining verb (is / are / means) hay restatement (or / that is / in other words)? 🔑 chấm điểm.</div>
-  <div class="grid">
-    <div class="crow" data-qn="1"><span class="qno">1</span> <b>Generation Z</b> is a group of people born after 1995.<span class="qopt inline" data-q="st231" data-ok="">Defining verb</span><span class="qopt inline" data-q="st231">Restatement</span></div>
-    <div class="crow" data-qn="2"><span class="qno">2</span> Many people worry about <b>safety</b>, or the protection of their personal information.<span class="qopt inline" data-q="st232">Defining verb</span><span class="qopt inline" data-q="st232" data-ok="">Restatement</span></div>
-    <div class="crow" data-qn="3"><span class="qno">3</span> “…<b>biometrics</b>, that is, your fingerprint or your face.”<span class="qopt inline" data-q="st233">Defining verb</span><span class="qopt inline" data-q="st233" data-ok="">Restatement</span></div>
-    <div class="crow" data-qn="4"><span class="qno">4</span> A <b>credit card balance</b> is the amount you still owe on your credit card.<span class="qopt inline" data-q="st234" data-ok="">Defining verb</span><span class="qopt inline" data-q="st234">Restatement</span></div>
+  <div class="card"><div class="sub">Example: <i>I’m broke. In other words, I have no money.</i></div><div class="sub">What does <b>broke</b> mean? <span class="rev"> ✅ having no money</span></div></div></details>
+<div class="cham"><div class="kick k-sky"><span class="dot"></span>Skill check · 3 questions</div>
+  <h2>What does it mean? ✍</h2>
+  <div class="vi">Bấm ▶ nghe từng câu (nghe lại được). Nghe phần giải thích rồi chọn nghĩa đúng. 🔑 chấm điểm.</div>
+  <div class="rqs">
+        <div class="qgroup">
+          <div class="qhead">Questions 1–3 · Multiple choice</div>
+          <span class="qrule">Listen. Choose the correct letter, <b>A</b>, <b>B</b> or <b>C</b></span>
+          <div class="qitem" data-qn="150" id="rq1"><div class="qt"><span class="qno">1</span><audio controls preload="none" src="audio/a2/a2-c2l3-sk1.mp3"></audio>What is a <b>receipt</b>?</div>
+            <div class="qopt" data-q="sk1">A · money you get back</div>
+            <div class="qopt" data-q="sk1" data-ok="">B · a piece of paper that shows what you paid</div>
+            <div class="qopt" data-q="sk1">C · a kind of card</div></div>
+          <div class="qitem" data-qn="151" id="rq2"><div class="qt"><span class="qno">2</span><audio controls preload="none" src="audio/a2/a2-c2l3-sk2.mp3"></audio><b>Thrifty</b> means ___</div>
+            <div class="qopt" data-q="sk2">A · rich</div>
+            <div class="qopt" data-q="sk2" data-ok="">B · careful with money</div>
+            <div class="qopt" data-q="sk2">C · very busy</div></div>
+          <div class="qitem" data-qn="152" id="rq3"><div class="qt"><span class="qno">3</span><audio controls preload="none" src="audio/a2/a2-c2l3-sk3.mp3"></audio>What is a <b>fund</b>?</div>
+            <div class="qopt" data-q="sk3" data-ok="">A · money kept for a special use</div>
+            <div class="qopt" data-q="sk3">B · a class party</div>
+            <div class="qopt" data-q="sk3">C · a school shop</div></div>
+        </div>
   </div></div>
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
 <section class="phan" data-si="9" data-p="2">
-<div class="phead"><span class="pso">Phần 2/8</span> · 🎧 Listen · China going cashless · câu 5–7</div>
-<details class="hoc"><summary>📘 Học trước khi làm · 🎧 Before you listen · cashless cities</summary><div class="kick k-coral"><span class="dot"></span>Before you listen · think and share</div>
-  <h2>Which places could go cashless? 🌏</h2>
-  <div class="sub">Think about the questions for 30 seconds. Then the teacher will call 2–3 students to answer out loud.</div><div class="vi">Nghĩ 30 giây — thầy gọi 2–3 em trả lời.</div>
-  <div class="note">📝 Notes for discussion · not graded</div>
-  <div class="grid">
-    <div class="card"><div class="big">1 · What is it?</div><div class="sub">What is a cashless business? A cashless city?</div></div>
-    <div class="card"><div class="big">2 · How do you feel?</div><div class="sub">Would you like to live in one? Why / why not?</div></div>
-    <div class="card"><div class="big">3 · Where?</div><div class="sub">Name cities or countries that may be cashless.</div></div>
-  </div></details>
+<div class="phead"><span class="pso">Phần 2/6</span> · 🎧 Listen 1 · Understand the situation · câu 4–6</div>
+
 <div class="cham"><div class="rws-body">
     <div class="rws-left">
-      <div class="rhead">Audio · radio show</div>
+      <div class="rhead">Audio · Teen Time · Your money</div>
       <div class="lws-player" data-anca="VA-ANCABAI-26-11">
-        <audio controls preload="none" src="audio/USA2_OC_SB_aud_BUS_CH2_05a_cham.mp3"></audio>
-        <div><div>Play the whole show</div><div class="lbl">Host · Dr. Bohan Yu</div></div>
+        <audio controls preload="none" src="audio/a2/a2-c2l3-nghe.mp3"></audio>
+        <div><div>Play the whole show</div><div class="lbl">Mai and Mr. Nam</div></div>
       </div>
       <div class="lws-player">
-        <audio controls preload="none" src="audio/USA2_OC_SB_aud_BUS_CH2_05a_cham.mp3#t=0,133.64"></audio>
-        <div><div>Questions 5–7 · the part you need</div><div class="lbl">0:00 – 2:14 · not the whole show</div></div>
+        <audio controls preload="none" src="audio/a2/a2-c2l3-nghe.mp3#t=0,112.536"></audio>
+        <div><div>Questions 4–6 · the whole show</div><div class="lbl">0:00 – 1:52 · listen once, all the way</div></div>
       </div>
       <div class="lws-player">
       </div>
-      <div class="card"></div>
       <div class="rtext">
-        <p class="rp" data-p="1"><span class="pn">💡</span><span><span class="rs">A radio host interviews Dr. Bohan Yu, a professor of economics.</span> <span class="rs">Listen for the main ideas and the words she uses to explain them.</span></span></p>
+        <p class="rp" data-p="1"><span class="pn">💡</span><span><span class="rs">An imaginary radio show.</span> <span class="rs">Mai talks to Mr. Nam about students and money. Listen once. Who is Mr. Nam? What is the problem?</span></span></p>
       </div>
     </div>
     <div class="rws-right">
-      <div class="rhead">Questions 5–7</div>
+      <div class="rhead">Questions 4–6</div>
       <div class="rqs">
         <div class="qgroup">
-          <div class="qhead">Questions 5–7 · Multiple choice</div>
-          <span class="qrule">Choose the correct letter, <b>A</b>, <b>B</b> or <b>C</b></span>
-          <div class="qvi-vi">Listen for the topic and the main changes. Answer Questions 5–7.</div><div class="qvi-vi">👉 Nghe lấy chủ đề và những thay đổi chính.</div>
-          <div class="qitem" data-qn="17" id="rq5" data-loi="9" data-loi-may="1" data-cum="9:world is changing the way we buy and sell" data-cum-t="36.47-45.16"><div class="qt"><span class="qno">5</span>What is the research mainly about?</div>
-            <div class="qopt" data-q="ap1">A · how people choose a phone</div>
-            <div class="qopt" data-q="ap1" data-ok="">B · changes in how people pay for things</div>
-            <div class="qopt" data-q="ap1">C · changes in what people buy</div></div>
-          <div class="qitem" data-qn="18" id="rq6" data-loi="17" data-cum="17:the Chinese are some of the world’s leaders in developing and using the newest technology" data-cum-t="81.08-90.75"><div class="qt"><span class="qno">6</span>According to Dr. Yu, why can China go cashless?</div>
-            <div class="qopt" data-q="ap2">A · People no longer need banks.</div>
-            <div class="qopt" data-q="ap2" data-ok="">B · People there develop and use new technology.</div>
-            <div class="qopt" data-q="ap2">C · All shops have stopped accepting cash.</div></div>
-          <div class="qitem" data-qn="19" id="rq7" data-loi="21,32" data-loi-may="1" data-cum="21:two mobile apps that are taking over the way" data-cum-t="113.02-133.2"><div class="qt"><span class="qno">7</span>What is taking the place of cash?</div>
-            <div class="qopt" data-q="ap3">A · credit cards from the bank</div>
-            <div class="qopt" data-q="ap3" data-ok="">B · mobile payment apps</div>
-            <div class="qopt" data-q="ap3">C · gift cards from department stores</div></div>
+          <div class="qhead">Questions 4–6 · Multiple choice</div>
+          <span class="qrule">Listen. Choose the best answer.</span>
+          <div class="qvi-vi">👉 Nghe liền mạch cả bài, chọn đáp án rồi nộp. <span>Ở nhà: bấm ▶ nghe lại bao nhiêu lần cũng được.</span></div>
+          <div class="qitem" data-qn="153" id="rq4" data-loi="1" data-cum="1:He&#x27;s a teacher who runs our school&#x27;s Money Club." data-cum-t="0.0-10.14"><div class="qt"><span class="qno">4</span>Who is <b>Mr. Nam</b>?</div>
+            <div class="qopt" data-q="n1">A · a game designer</div>
+            <div class="qopt" data-q="n1" data-ok="">B · a teacher from the school Money Club</div>
+            <div class="qopt" data-q="n1">C · a bank worker</div></div>
+          <div class="qitem" data-qn="154" id="rq5" data-loi="4" data-cum="4:One big reason is in-app purchases." data-cum-t="20.75-31.68"><div class="qt"><span class="qno">5</span>Why do some students <b>run out of money</b>?</div>
+            <div class="qopt" data-q="n2" data-ok="">A · They keep buying things in games and apps.</div>
+            <div class="qopt" data-q="n2">B · They need to buy new phones.</div>
+            <div class="qopt" data-q="n2">C · They get less pocket money than before.</div></div>
+          <div class="qitem" data-qn="155" id="rq6" data-loi="12" data-cum="12:First, make a budget." data-cum-t="69.73-79.84"><div class="qt"><span class="qno">6</span>What does Mr. Nam give in the <b>second half</b> of the show?</div>
+            <div class="qopt" data-q="n3">A · the results of a survey</div>
+            <div class="qopt" data-q="n3" data-ok="">B · ideas to spend less</div>
+            <div class="qopt" data-q="n3">C · a list of good apps</div></div>
         </div>
       </div>
     </div>
@@ -177,48 +300,42 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
 <section class="phan" data-si="10" data-p="3">
-<div class="phead"><span class="pso">Phần 3/8</span> · 🎧 Sections 1–3 · multiple choice · câu 8–11</div>
+<div class="phead"><span class="pso">Phần 3/6</span> · 🎧 Listen 2 · Complete the notes · câu 7–12</div>
 
 <div class="cham"><div class="rws-body">
     <div class="rws-left">
-      <div class="rhead">Audio · radio show</div>
+      <div class="rhead">Audio · Teen Time · Your money</div>
       <div class="lws-player" data-anca="VA-ANCABAI-26-11">
-        <audio controls preload="none" src="audio/USA2_OC_SB_aud_BUS_CH2_05a_cham.mp3"></audio>
-        <div><div>Play the whole show</div><div class="lbl">Host · Dr. Bohan Yu</div></div>
+        <audio controls preload="none" src="audio/a2/a2-c2l3-nghe.mp3"></audio>
+        <div><div>Play the whole show</div><div class="lbl">Mai and Mr. Nam</div></div>
       </div>
       <div class="lws-player">
-        <audio controls preload="none" src="audio/USA2_OC_SB_aud_BUS_CH2_05a_cham.mp3#t=133.64,292.73"></audio>
-        <div><div>Questions 8–11 · the part you need</div><div class="lbl">2:14 – 4:53 · not the whole show</div></div>
+        <audio controls preload="none" src="audio/a2/a2-c2l3-nghe.mp3#t=0,67.11"></audio>
+        <div><div>Part 1 · Questions 7–9 · the problem</div><div class="lbl">0:00 – 1:07</div></div>
+      </div>
+      <div class="lws-player">
+        <audio controls preload="none" src="audio/a2/a2-c2l3-nghe.mp3#t=67.11,112.536"></audio>
+        <div><div>Part 2 · Questions 10–12 · what students can do</div><div class="lbl">1:07 – 1:52</div></div>
       </div>
       <div class="lws-player">
       </div>
       <div class="rtext">
-        <p class="rp" data-p="1"><span class="pn">💡</span><span><span class="rs">Listen again for details about payment apps, government support and shopping abroad.</span> <span class="rs">Choose A, B or C.</span></span></p>
+        <p class="rp" data-p="1"><span class="pn">💡</span><span><span class="rs">Part 1: the problem.</span> <span class="rs">Part 2: what students can do.</span> <span class="rs">Write ONE WORD OR A NUMBER.</span></span></p>
       </div>
     </div>
     <div class="rws-right">
-      <div class="rhead">Questions 8–11</div>
+      <div class="rhead">Questions 7–12</div>
       <div class="rqs">
         <div class="qgroup">
-          <div class="qhead">Questions 8–11 · Multiple choice</div>
-          <span class="qrule">Choose the correct letter, <b>A</b>, <b>B</b> or <b>C</b></span>
-          <div class="qvi-vi">👉 Câu hỏi đi theo thứ tự bài nghe.</div>
-          <div class="qitem" data-qn="20" id="rq8" data-loi="26" data-cum="26:About 93 percent of purchases made with a mobile app" data-cum-t="155.53-164.93"><div class="qt"><span class="qno">8</span>Last year, what share of mobile-app purchases used these two apps?</div>
-            <div class="qopt" data-q="tf8">A · 19%</div>
-            <div class="qopt" data-q="tf8">B · 60%</div>
-            <div class="qopt" data-q="tf8" data-ok="">C · 93%</div></div>
-          <div class="qitem" data-qn="21" id="rq9" data-loi="36" data-cum="36:government is even providing the machines to businesses" data-cum-t="236.53-244.09"><div class="qt"><span class="qno">9</span>What is the Chinese government doing?</div>
-            <div class="qopt" data-q="tf9">A · stopping people from using paper money</div>
-            <div class="qopt" data-q="tf9" data-ok="">B · giving businesses machines for mobile payments</div>
-            <div class="qopt" data-q="tf9">C · building a new subway</div></div>
-          <div class="qitem" data-qn="22" id="rq10" data-loi="40,41" data-cum="41:Chinese citizens can buy and sell items from other countries" data-cum-t="267.77-281.77"><div class="qt"><span class="qno">10</span>Dr. Yu says the apps allow “global purchases”. What does this mean?</div>
-            <div class="qopt" data-q="tf10">A · buying things with cash</div>
-            <div class="qopt" data-q="tf10" data-ok="">B · buying foreign products and selling abroad</div>
-            <div class="qopt" data-q="tf10">C · buying things at department stores</div></div>
-          <div class="qitem" data-qn="23" id="rq11" data-loi="42" data-cum="42:such as Japan, Korea, and Hong Kong" data-cum-t="282.42-292.48"><div class="qt"><span class="qno">11</span>Where are Chinese payment apps becoming popular with tourists?</div>
-            <div class="qopt" data-q="tf11" data-ok="">A · Japan, Korea and Hong Kong</div>
-            <div class="qopt" data-q="tf11">B · Sweden and Norway</div>
-            <div class="qopt" data-q="tf11">C · Europe and Australia</div></div>
+          <div class="qhead">Questions 7–12 · Complete the notes</div>
+          <span class="qrule">Fill in each gap. <b>ONE WORD OR A NUMBER</b></span>
+          <div class="qvi-vi">👉 Phần 1 (the problem) → câu 7–9 · Phần 2 (what students can do) → câu 10–12. Đọc các ô trước khi nghe. <span>Đáp án là số thì gõ bằng chữ số.</span></div>
+          <div class="qitem" data-qn="156" id="rq7" data-loi="4" data-cum="4:new clothes for your character" data-cum-t="20.75-31.68"><div class="qline"><span class="qno">7</span>Example of an in-app purchase: new <input class="gap" data-a="clothes" placeholder="noun"> for a game character</div></div>
+          <div class="qitem" data-qn="157" id="rq8" data-loi="8" data-cum="8:three hundred thousand dong" data-cum-t="47.55-54.52"><div class="qline"><span class="qno">8</span>Survey: one student spent <input class="gap" data-a="300|three hundred" placeholder="number"> thousand dong a month</div></div>
+          <div class="qitem" data-qn="158" id="rq9" data-loi="10" data-cum="10:without thinking first" data-cum-t="59.47-66.2"><div class="qline"><span class="qno">9</span>Impulse buy = buy suddenly, without <input class="gap" data-a="thinking" placeholder="word"> first</div></div>
+          <div class="qitem" data-qn="159" id="rq10" data-loi="12" data-cum="12:A budget is a plan" data-cum-t="69.73-79.84"><div class="qline"><span class="qno">10</span>Budget = a <input class="gap" data-a="plan" placeholder="noun"> for spending your money</div></div>
+          <div class="qitem" data-qn="160" id="rq11" data-loi="14" data-cum="14:Wait one day before you buy" data-cum-t="82.45-93.46"><div class="qline"><span class="qno">11</span>Before you buy, wait one <input class="gap" data-a="day" placeholder="noun">.</div></div>
+          <div class="qitem" data-qn="161" id="rq12" data-loi="16" data-cum="16:talk to your parents" data-cum-t="96.13-108.66"><div class="qline"><span class="qno">12</span>Also talk to your <input class="gap" data-a="parents" placeholder="noun">.</div></div>
         </div>
       </div>
     </div>
@@ -226,131 +343,31 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
-<section class="phan" data-si="11" data-p="4">
-<div class="phead"><span class="pso">Phần 4/8</span> · 📝 Complete the notes · câu 12–16</div>
-
-<div class="cham"><div class="rws-body">
-    <div class="rws-left">
-      <div class="rhead">Audio · radio show</div>
-      <div class="lws-player">
-        <audio controls preload="none" src="audio/USA2_OC_SB_aud_BUS_CH2_05a_cham.mp3#t=50.34,267.5"></audio>
-        <div><div>Questions 12–16 · the part you need</div><div class="lbl">0:50 – 4:28 · not the whole show</div></div>
-      </div>
-      <div class="lws-player" data-anca="VA-ANCABAI-26-11">
-        <audio controls preload="none" src="audio/USA2_OC_SB_aud_BUS_CH2_05a_cham.mp3"></audio>
-        <div><div>Play the whole show</div><div class="lbl">Host · Dr. Bohan Yu</div></div>
-      </div>
-      <div class="lws-player">
-      </div>
-      <div class="card">
-        <div class="big">📝 Note outline · from the book</div>
-        <div>
-        <div>The World is Changing How We Buy and Sell</div>
-        <div>I. International study</div>
-        <div>A. China</div>
-        <div>1. Prediction: ______</div>
-        <div>2. Economy: ______</div>
-        <div>B. Reasons</div>
-        <div>1. Newest:</div>
-        <div>a. WeChat Pay</div>
-        <div>b. Alipay</div>
-        <div>2. Used</div>
-        <div>a. Department stores, supermarkets, and restaurants</div>
-        <div>b. ______</div>
-        <div>C. Signs Cash Leaving China</div>
-        <div>1. Government transportation systems accepting mobile apps</div>
-        <div>2. Partners with: ______</div>
-        </div>
-      </div>
-    </div>
-    <div class="rws-right">
-      <div class="rhead">Questions 12–16</div>
-      <div class="rqs">
-        <div class="qgroup">
-          <div class="qhead">Questions 12–16 · Complete the notes</div>
-          <span class="qrule">Write <b>ONE WORD AND/OR A NUMBER</b> for each answer</span>
-          <div class="qvi-vi">👉 Điền MỘT từ vào mỗi chỗ trống. Chú ý chính tả.</div>
-          <div class="qitem" data-qn="29" id="rq17" data-loi="12" data-loi-may="1" data-cum="12:in ten years" data-cum-t="52.62-60.86"><div class="qline"><span class="qno">12</span>Prediction: China will stop using cash within <input class="gap" data-a="ten|10" placeholder="number"> years.</div></div>
-          <div class="qitem" data-qn="28" id="rq16" data-loi="13" data-cum="13:the second largest" data-cum-t="61.1-66.33"><div class="qline"><span class="qno">13</span>China’s economy: ranked <input class="gap" data-a="second|2nd|2" placeholder="number"> in the world.</div></div>
-          <div class="qitem" data-qn="31" id="rq19" data-loi="29" data-cum="29:vegetable markets" data-cum-t="176.15-187.55"><div class="qline"><span class="qno">14</span>Another place to pay by app: <input class="gap" data-a="vegetable" placeholder="noun"> markets.</div></div>
-          <div class="qitem" data-qn="32" id="rq20" data-loi="34" data-cum="34:the shanghai subway" data-cum-t="213.35-223.91"><div class="qline"><span class="qno">15</span>Transportation sign: the Shanghai <input class="gap" data-a="subway" placeholder="noun">.</div></div>
-          <div class="qitem" data-qn="33" id="rq21" data-loi="39" data-cum="39:partners with a company in california" data-cum-t="255.81-267.23"><div class="qline"><span class="qno">16</span>Location of the apps’ business partner: <input class="gap" data-a="California" placeholder="name">.</div></div>
-        </div>
-      </div>
-    </div>
-  </div></div>
-<div class="ket"></div>
-<div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
-</section>
-<section class="phan" data-si="17" data-p="5" id="extra">
-<div class="phead"><span class="pso">Phần 5/8 · EXTRA</span> · 🔗 Match the sentence parts · câu 22–26</div>
-<details class="hoc"><summary>📘 Học trước khi làm · 💭 Think critically · cybercrime</summary><div class="kick k-lav"><span class="dot"></span>Think critically · your opinion</div>
-  <h2>“Things are happening faster than we think.” 💭</h2>
-  <div class="sub">Choose one question and prepare one or two sentences. The teacher will call 2–3 students.</div><div class="vi">Chọn một câu, chuẩn bị 1–2 câu trả lời — thầy gọi 2–3 em, không chấm điểm.</div>
-  <div class="note">📝 Notes for discussion · not graded</div>
-  <div class="grid">
-    <div class="grid">
-      <div class="card"><div class="sub">1 · Do you want to live in a cashless society? Why?</div></div>
-      <div class="card"><div class="sub">2 · Would it be difficult for some people? Who?</div></div>
-      <div class="card"><div class="sub">3 · What are some disadvantages of a cashless society?</div></div>
-      <div class="card"><div class="sub">4 · What problems might criminals cause with mobile payments?</div></div>
-      <div class="card"><div class="big">🌐 Culture note · cybercrime</div>
-        <div class="sub"><b>Cybercrime</b> is crime carried out online, such as stealing personal information or money.</div></div>
-    </div>
-    <div class="card"></div>
-  </div></details>
-<div class="cham"><div class="kick k-sky"><span class="dot"></span>Game 2 · finish the sentence</div>
-  <h2>Match the sentence parts 🔗</h2>
-  <div class="vi">Chọn vế sau đúng cho mỗi câu. 🔑 mới hiện đáp án.</div>
-  <div class="grid">
-    <div class="crow" data-qn="34"><span class="qno">22</span> The study predicts that China will…<span class="qopt inline" data-q="ms1" data-ok="">stop using cash within ten years.</span><span class="qopt inline" data-q="ms1">stop using payment apps within ten years.</span><span class="qopt inline" data-q="ms1">use only bank cards within ten years.</span></div>
-    <div class="crow" data-qn="35"><span class="qno">23</span> WeChat Pay and Alipay are…<span class="qopt inline" data-q="ms2">services for sending parcels.</span><span class="qopt inline" data-q="ms2" data-ok="">apps that people use to make payments.</span><span class="qopt inline" data-q="ms2">shops that sell smartphones.</span></div>
-    <div class="crow" data-qn="36"><span class="qno">24</span> Customers use these apps when they…<span class="qopt inline" data-q="ms3">collect free gifts from banks.</span><span class="qopt inline" data-q="ms3">apply for jobs in shops.</span><span class="qopt inline" data-q="ms3" data-ok="">buy products or pay for services.</span></div>
-    <div class="crow" data-qn="37"><span class="qno">25</span> To support mobile payments, the government…<span class="qopt inline" data-q="ms4" data-ok="">supplies businesses with payment equipment.</span><span class="qopt inline" data-q="ms4">asks businesses to accept only cash.</span><span class="qopt inline" data-q="ms4">gives every customer a new phone.</span></div>
-    <div class="crow" data-qn="38"><span class="qno">26</span> Chinese tourists can use these apps…<span class="qopt inline" data-q="ms5">only after returning to China.</span><span class="qopt inline" data-q="ms5" data-ok="">in places including Japan and Korea.</span><span class="qopt inline" data-q="ms5">only to book flights to Europe.</span></div>
-  </div></div>
-<div class="ket"></div>
-<div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
-</section>
-<section class="phan" data-si="18" data-p="6">
-<div class="phead"><span class="pso">Phần 6/8 · EXTRA</span> · 📊 Think visually · the graph · câu 27–29</div>
-
-<div class="cham"><div class="kick k-sky"><span class="dot"></span>Read the graph</div>
-  <h2>Chinese smartphone owners paying by app 📊</h2>
-  <div class="vi">Đọc biểu đồ rồi chọn đáp án. Sau đó tập nói câu mô tả tăng / giảm.</div>
-  <div class="grid">
-    <div class="card vDoThi"></div>
-    <div class="grid">
-      <div class="crow" data-qn="45"><span class="qno">27</span> In which year was the percentage just below 79%?<span class="qopt inline" data-q="tv1">A · 2018</span><span class="qopt inline" data-q="tv1" data-ok="">B · 2019</span><span class="qopt inline" data-q="tv1">C · 2020</span></div>
-      <div class="crow" data-qn="46"><span class="qno">28</span> From 2017 to 2021, the percentage of owners using payment apps…<span class="qopt inline" data-q="tv2" data-ok="">goes up every year</span><span class="qopt inline" data-q="tv2">goes down every year</span><span class="qopt inline" data-q="tv2">holds steady</span></div>
-      <div class="crow" data-qn="47"><span class="qno">29</span> In 2021 the number is about…<span class="qopt inline" data-q="tv3">76.3%</span><span class="qopt inline" data-q="tv3">78.5%</span><span class="qopt inline" data-q="tv3" data-ok="">80.3%</span></div>
-      <div class="card"><div class="big">🗣 After checking</div>
-        <div class="sub">After checking your answers, describe the change from 2017 to 2021.</div></div>
-    </div>
-  </div></div>
-<div class="ket"></div>
-<div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
-</section>
-<section class="phan" data-si="19" data-p="7">
-<div class="phead"><span class="pso">Phần 7/8 · EXTRA</span> · 🎧 Dictation · Round 1 · câu 17–21</div>
-
+<section class="phan" data-si="16" data-p="4" id="extra">
+<div class="phead"><span class="pso">Phần 4/6 · EXTRA</span> · 🎧 Dictation · Round 1 · câu 13–17</div>
+<details class="hoc"><summary>📘 Học trước khi làm · ✍ Use what you heard</summary><div class="kick k-amber"><span class="dot"></span>✍ Use what you heard · not graded</div>
+  <h2>Your money, your words 💬</h2>
+  <div class="vi">Nói lại một từ mới bằng lời của em. Em khá viết thêm câu 2.</div>
+  <div class="sub"><b>Use your notes. Complete sentence 1. If you have time, add sentence 2.</b></div>
+  <div class="note"><div class="big">An impulse buy is when you ___. For example, ___.</div><div class="big">Next time, I’ll ___ before I buy something.</div></div>
+  <div class="sub goiY">💡 Help: buy something suddenly · wait one day · make a budget · ask my parents</div></details>
 <div class="cham"><div class="kick k-sky"><span class="dot"></span>🎮 End-of-lesson game · Dictation</div><div class="vgHang"></div>
   <h2>Listen twice and fill the gap 🎧</h2>
 <div class="vi">Nghe câu 2 lần, rồi điền 1 từ còn thiếu trước khi hết giờ ⏱. Không phân biệt chữ hoa, chữ thường.</div>
   <div class="dictBar"><span class="dictSo">Next: 1/5</span><span class="dictDem"></span></div>
-  <div class="dictGhi">📌 Bắt buộc ở nhà (5 câu · 1 từ) — Bấm ▶ ×2 để nghe lại thoải mái, không giới hạn thời gian.</div>
+  <div class="dictGhi">📌 Bắt buộc ở nhà (5 câu · 1 từ) — Bấm ▶ ở từng câu để nghe lại thoải mái, không giới hạn thời gian.</div>
   <div class="grid">
-    <div class="crow dictRow" data-qn="120" data-dt-a="28.12" data-dt-b="33.70" data-tu="28.30:28.70,28.80:29.00,29.50:29.59,29.64:29.82,29.86:29.98,30.07:30.25,30.32:30.43,30.52:30.84,30.89:30.95,31.00:31.68,31.75:31.82,31.84:31.91,31.98:32.64,32.73:32.89,32.98:33.36"><span class="dictDau"><span class="qno">17</span></span>Professor Yu, you’re going to tell us about the results of an important new <input class="gap" data-a="study" placeholder="1 word">.</div>
-    <div class="crow dictRow" data-qn="121" data-dt-a="81.08" data-dt-b="90.75" data-tu="81.25:81.59,82.25:82.48,82.55:82.68,82.73:83.27,83.34:83.43,83.52:84.27,84.36:84.55,84.66:84.86,84.93:85.05,85.11:85.27,85.34:85.77,85.93:86.50,86.57:86.70,86.77:87.80,87.89:88.00,88.23:88.68,88.77:88.95,89.05:89.45,89.52:90.41"><span class="dictDau"><span class="qno">18</span></span>Well, this is because the Chinese are some of the world’s <input class="gap" data-a="leaders" placeholder="1 word"> in developing and using the newest technology.</div>
-    <div class="crow dictRow" data-qn="122" data-dt-a="165.03" data-dt-b="173.89" data-tu="165.20:165.36,165.43:165.66,165.77:166.48,166.55:167.11,167.18:167.30,167.34:167.52,167.61:168.02,168.14:168.45,168.52:168.84,168.98:169.32,169.39:169.59,169.64:169.75,169.82:170.52,170.64:171.20,171.36:172.39,172.48:172.61,172.68:173.55"><span class="dictDau"><span class="qno">19</span></span>And the interesting thing is that people aren’t only using them at <input class="gap" data-a="department" placeholder="1 word"> stores, supermarkets, and restaurants.</div>
-    <div class="crow dictRow" data-qn="123" data-dt-a="198.76" data-dt-b="206.07" data-tu="198.93:199.18,199.70:200.02,200.14:200.30,200.41:200.55,200.61:200.95,201.18:201.68,201.80:202.50,202.57:202.80,202.86:203.59,203.68:203.80,203.98:204.48,204.57:204.95,205.02:205.73"><span class="dictDau"><span class="qno">20</span></span>Well, this is a very strong <input class="gap" data-a="sign" placeholder="1 word"> that China is leaving cash behind.</div>
-    <div class="crow dictRow" data-qn="124" data-dt-a="282.42" data-dt-b="292.48" data-tu="282.59:282.84,282.98:283.34,283.43:283.59,283.70:284.07,284.11:284.70,284.77:284.98,285.07:285.84,285.93:286.07,286.16:286.61,286.68:287.23,287.27:287.91,288.34:288.55,288.64:288.82,288.89:289.55,290.07:290.70,291.11:291.27,291.34:291.55,291.66:292.14"><span class="dictDau"><span class="qno">21</span></span>These apps are also becoming more popular in favorite <input class="gap" data-a="tourist" placeholder="1 word"> places, such as Japan, Korea, and Hong Kong.</div>
+    <div class="crow dictRow" data-qn="120" data-dt-a="11.75" data-dt-b="13.13"><span class="dictDau"><span class="qno">13</span><audio controls preload="none" src="audio/a2/a2-c2l3-nghe.mp3#t=11.75,13.13"></audio></span>Thanks for having <input class="gap" data-a="me" placeholder="1 word">.</div>
+    <div class="crow dictRow" data-qn="121" data-dt-a="41.17" data-dt-b="44.43"><span class="dictDau"><span class="qno">14</span><audio controls preload="none" src="audio/a2/a2-c2l3-nghe.mp3#t=41.17,44.43"></audio></span>But students buy <input class="gap" data-a="them" placeholder="1 word"> again and again.</div>
+    <div class="crow dictRow" data-qn="122" data-dt-a="59.47" data-dt-b="61.73"><span class="dictDau"><span class="qno">15</span><audio controls preload="none" src="audio/a2/a2-c2l3-nghe.mp3#t=59.47,61.73"></audio></span>Many are impulse <input class="gap" data-a="buys" placeholder="1 word">.</div>
+    <div class="crow dictRow" data-qn="123" data-dt-a="76.59" data-dt-b="79.79"><span class="dictDau"><span class="qno">16</span><audio controls preload="none" src="audio/a2/a2-c2l3-nghe.mp3#t=76.59,79.79"></audio></span>Write down how much you get and what you <input class="gap" data-a="need" placeholder="1 word">.</div>
+    <div class="crow dictRow" data-qn="124" data-dt-a="91.23" data-dt-b="93.41"><span class="dictDau"><span class="qno">17</span><audio controls preload="none" src="audio/a2/a2-c2l3-nghe.mp3#t=91.23,93.41"></audio></span>If not, you <input class="gap" data-a="save" placeholder="1 word"> the money.</div>
   </div></div>
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
-<section class="phan" data-si="20" data-p="8">
-<div class="phead"><span class="pso">Phần 8/8 · EXTRA</span> · 🎧 Dictation · Round 2 · câu 30–34</div>
+<section class="phan" data-si="17" data-p="5">
+<div class="phead"><span class="pso">Phần 5/6 · EXTRA</span> · 🎧 Dictation · Round 2 · câu 18–22</div>
 
 <div class="cham"><div class="kick k-sky"><span class="dot"></span>🎮 End-of-lesson game · Dictation</div><div class="vgHang"></div>
   <h2>Listen twice and fill the gap 🎧</h2>
@@ -358,18 +375,38 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
   <div class="dictBar"><span class="dictSo">Next: 1/5</span><span class="dictDem"></span></div>
   <div class="dictGhi">⭐ Tự chọn ở nhà (5 câu · 1 từ) — Thử thách thêm để luyện nghe, không giới hạn thời gian.</div>
   <div class="grid">
-    <div class="crow dictRow" data-qn="125" data-dt-a="24.13" data-dt-b="30.66" data-tu="24.28:24.42,24.48:24.72,24.76:24.86,24.94:25.10,25.18:25.36,25.44:25.68,25.74:25.84,25.94:26.44,26.50:26.58,26.64:26.92,26.96:27.16,27.30:27.62,27.68:28.36,28.74:29.02,29.14:29.44,29.48:29.58,29.64:30.36"><span class="dictDau"><span class="qno">30</span></span>How many of you think about the choices you make with small <input class="gap" data-a="purchases" placeholder="1 word">, like fruits and vegetables?</div>
-    <div class="crow dictRow" data-qn="126" data-dt-a="63.49" data-dt-b="71.70" data-tu="63.64:63.72,63.84:64.44,64.58:64.86,64.88:66.16,66.26:66.72,66.76:66.92,66.98:67.06,67.16:67.74,68.42:68.58,68.64:68.76,68.84:69.62,69.70:69.98,70.10:70.36,70.42:70.72,70.80:71.40"><span class="dictDau"><span class="qno">31</span></span>The Alpha is $200 cheaper than the Omega, but the Omega has much better <input class="gap" data-a="features" placeholder="1 word">.</div>
-    <div class="crow dictRow" data-qn="127" data-dt-a="75.23" data-dt-b="83.32" data-tu="75.38:75.74,75.80:76.22,76.26:76.38,76.46:76.58,76.64:76.86,76.92:77.76,78.42:78.48,78.54:78.76,78.86:78.90,78.96:79.12,79.18:79.54,79.62:79.82,80.36:80.64,80.70:81.10,81.16:81.44,81.50:82.20,82.28:83.02"><span class="dictDau"><span class="qno">32</span></span>Both brands have a good reputation — I know I can trust them — and both have three-year <input class="gap" data-a="warranties" placeholder="1 word">.</div>
-    <div class="crow dictRow" data-qn="128" data-dt-a="117.97" data-dt-b="124.62" data-tu="118.12:118.24,118.32:118.66,118.72:118.88,118.94:119.20,119.26:119.56,119.60:119.72,119.76:119.92,119.96:120.08,120.12:120.52,121.22:121.36,121.42:121.54,121.58:121.68,121.74:122.32,122.40:122.76,122.84:123.26,123.36:123.64,123.72:123.86,123.92:124.32"><span class="dictDau"><span class="qno">33</span></span>She also thought about things that can go wrong — what if the laptop stops <input class="gap" data-a="working" placeholder="1 word"> after two months?</div>
-    <div class="crow dictRow" data-qn="129" data-dt-a="152.31" data-dt-b="156.82" data-tu="152.46:152.62,153.12:153.30,153.34:153.52,153.58:153.68,153.74:154.34,154.40:154.66,154.72:155.10,155.14:155.60,155.66:155.78,155.84:156.52"><span class="dictDau"><span class="qno">34</span></span>But what would you compare with <input class="gap" data-a="different" placeholder="1 word"> products or services?</div>
+    <div class="crow dictRow" data-qn="125" data-dt-a="0.00" data-dt-b="2.17"><span class="dictDau"><span class="qno">18</span><audio controls preload="none" src="audio/a2/a2-c2l3-nghe.mp3#t=0.00,2.17"></audio></span>Welcome <input class="gap" data-a="back" placeholder="1 word"> to Teen Time.</div>
+    <div class="crow dictRow" data-qn="126" data-dt-a="56.61" data-dt-b="58.85"><span class="dictDau"><span class="qno">19</span><audio controls preload="none" src="audio/a2/a2-c2l3-nghe.mp3#t=56.61,58.85"></audio></span>Why do they buy so <input class="gap" data-a="often" placeholder="1 word">?</div>
+    <div class="crow dictRow" data-qn="127" data-dt-a="94.13" data-dt-b="95.95"><span class="dictDau"><span class="qno">20</span><audio controls preload="none" src="audio/a2/a2-c2l3-nghe.mp3#t=94.13,95.95"></audio></span>That's easy to <input class="gap" data-a="remember" placeholder="1 word">.</div>
+    <div class="crow dictRow" data-qn="128" data-dt-a="32.23" data-dt-b="33.89"><span class="dictDau"><span class="qno">21</span><audio controls preload="none" src="audio/a2/a2-c2l3-nghe.mp3#t=32.23,33.89"></audio></span>Are they <input class="gap" data-a="expensive" placeholder="1 word">?</div>
+    <div class="crow dictRow" data-qn="129" data-dt-a="34.55" data-dt-b="36.77"><span class="dictDau"><span class="qno">22</span><audio controls preload="none" src="audio/a2/a2-c2l3-nghe.mp3#t=34.55,36.77"></audio></span>One item doesn't cost <input class="gap" data-a="much" placeholder="1 word">.</div>
+  </div></div>
+<div class="ket"></div>
+<div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
+</section>
+<section class="phan" data-si="18" data-p="6">
+<div class="phead"><span class="pso">Phần 6/6 · EXTRA</span> · ✍ Vocabulary review · câu 23–27</div>
+
+<div class="cham"><div class="kick k-green"><span class="dot"></span>Review six words</div>
+  <h2>Complete the sentences 🗂</h2>
+  <div class="sub">Tap a word, then tap a gap. Use six of the eight words, each one once.</div>
+  <div class="vi">Bấm một từ rồi bấm vào chỗ trống. 🔑 chấm điểm.</div>
+  <div id="chips">
+    <span class="tuchip">enough</span><span class="tuchip">expensive</span><span class="tuchip">impulse buy</span><span class="tuchip">in-app purchase</span><span class="tuchip">listener</span><span class="tuchip">save</span><span class="tuchip">suddenly</span><span class="tuchip">survey</span>
+  </div>
+  <div class="grid twocol">
+    <div class="qitem card" data-qn="34"><div class="sub"><span class="qno">23</span> I put 10,000 dong in my piggy bank every week. I want to <select class="blank" data-w="save"><option value="">— chọn —</option><option>enough</option><option>expensive</option><option>impulse buy</option><option>in-app purchase</option><option>listener</option><option>save</option><option>suddenly</option><option>survey</option></select> money for a new bike.</div></div>
+    <div class="qitem card" data-qn="35"><div class="sub"><span class="qno">24</span> The phone was too <select class="blank" data-w="expensive"><option value="">— chọn —</option><option>enough</option><option>expensive</option><option>impulse buy</option><option>in-app purchase</option><option>listener</option><option>save</option><option>suddenly</option><option>survey</option></select>, so I didn’t buy it.</div></div>
+    <div class="qitem card" data-qn="36"><div class="sub"><span class="qno">25</span> Our class did a <select class="blank" data-w="survey"><option value="">— chọn —</option><option>enough</option><option>expensive</option><option>impulse buy</option><option>in-app purchase</option><option>listener</option><option>save</option><option>suddenly</option><option>survey</option></select> about students’ favorite snacks.</div></div>
+    <div class="qitem card" data-qn="37"><div class="sub"><span class="qno">26</span> Every <select class="blank" data-w="listener"><option value="">— chọn —</option><option>enough</option><option>expensive</option><option>impulse buy</option><option>in-app purchase</option><option>listener</option><option>save</option><option>suddenly</option><option>survey</option></select> of this radio show can send a question to Mai.</div></div>
+    <div class="qitem card" data-qn="38"><div class="sub"><span class="qno">27</span> It started to rain <select class="blank" data-w="suddenly"><option value="">— chọn —</option><option>enough</option><option>expensive</option><option>impulse buy</option><option>in-app purchase</option><option>listener</option><option>save</option><option>suddenly</option><option>survey</option></select>, and we all ran inside.</div></div>
   </div></div>
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
 <section class="phan" id="btvn"><div class="phead">✍️ Bài về nhà</div><div class="kick k-amber"><span class="dot"></span>📚 Bài tập về nhà · Lesson 3</div>
   <h2>Bài tập về nhà 📚</h2>
-<div class="btvnDs"><div class="btvnTieu">📚 Bắt buộc · Required</div><div class="btvnDong">🔁 Làm lại các câu em làm sai</div><div class="btvnDong">⭐ Làm phần Extra</div><div class="btvnDong">🎯 Bài riêng của em: 5 câu</div><div class="btvnTieu">Tự chọn · Optional</div><div class="btvnDong">📒 Ghi vào vở: từ vựng + kỹ năng (chép tay)</div><div class="btvnDong">🃏 Học từ vựng bài mới</div></div>
+<div class="btvnDs"><div class="btvnTieu">📚 Bắt buộc · Required</div><div class="btvnDong">🎧 Dictation Round 1 (5 câu, cuối bài) · Round 2 tự chọn</div><div class="btvnDong">🔁 Làm lại các câu em làm sai</div><div class="btvnDong">⭐ Làm phần Extra</div><div class="btvnDong">🎯 Bài riêng của em: 5 câu</div><div class="btvnTieu">Tự chọn · Optional</div><div class="btvnDong">📒 Ghi vào vở: từ vựng + kỹ năng (chép tay)</div><div class="btvnDong">🃏 Học từ vựng bài mới</div></div>
   <div class="sub">💬 <b>Exit ticket (say it):</b> explain one new word from today with “in other words”. 👋 See you in <span class="glow">Lesson 4</span>!</div>
 </section>
 </main>

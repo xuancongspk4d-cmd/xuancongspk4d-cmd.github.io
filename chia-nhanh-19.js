@@ -3,7 +3,7 @@
 (function(W){
   var KHO = [{"so":1,"ten":"✓ can + V","luat":"can + động từ nguyên mẫu, mọi chủ ngữ cùng dạng: ✓ · she / swim → can swim.","tu":[["swim","swim",0],["cook","cook",0],["draw","draw",0],["dance","dance",0],["sing","sing",0],["read","read",0],["run","run",0],["jump","jump",0],["climb","climb",0],["write","write",0],["paint","paint",0],["help","help",0]]},{"so":2,"ten":"❌ can't + V","luat":"can't (= cannot) + động từ nguyên mẫu: ❌ · they / skate → can't skate (nhận cả cannot · cant).","tu":[["skate","skate",0],["drive","drive",0],["fly","fly",0],["ski","ski",0],["surf","surf",0],["dive","dive",0],["ride","ride",0],["walk","walk",0],["speak","speak",0],["play","play",0],["hear","hear",0],["sleep","sleep",0]]}], TRONG_BAI = ["swim", "cook", "draw", "dance", "sing", "run", "skate", "drive", "ride", "play", "speak", "walk"];
   var TY = {1: 10, 2: 10}, TY12 = {1: 6, 2: 6};   /* VA-CHIANHANH19-24-11: nhóm 1 = can + V · nhóm 2 = can’t + V */   /* VA-GIASOI8: lượt trên lớp 12 từ (thầy chốt 19/11) */
-  var CHU = ['I', 'you', 'she', 'he', 'we', 'they', 'Tom', 'my mum', 'my friends', 'Lan'];
+  var CHU = ['I', 'you', 'she', 'he', 'we', 'they', 'Tom', 'my mom', 'my friends', 'Lan'];
   var CON_VAT = {}, MOC1 = ['\u2713'], MOC2 = ['\u274c'];
   function tronMix(a, daRa){   /* ==VA-CHIAMIX-23-11== lượt 2–3: thẻ đã ra thay bằng từ chưa ra CÙNG nhóm, lập thẻ bằng chính rut() của file này */
     daRa = daRa || {}; var dung = {}; a.forEach(function(x){ dung[x.v] = 1; });

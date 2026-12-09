@@ -1,5 +1,150 @@
 <!DOCTYPE html>
 <html lang="en"><head><script>/* ==VA-DUPHONGGH-05-12== ban du phong GitHub: tieng -> kho tieng-1/tieng-2 */(function(){var T1="https://xuancongspk4d-cmd.github.io/tieng-1/",T2="https://xuancongspk4d-cmd.github.io/tieng-2/";function map(u){try{if(!u||typeof u!=="string")return u;var x=new URL(u,location.href),k=null;if(x.hostname==="audio.thaycong.com")k=x.pathname.slice(1);else if(x.origin===location.origin&&/^\/audio\//i.test(x.pathname))k=x.pathname.slice(7);if(k===null)return u;var d=decodeURIComponent(k);if(/^(USA1|USA2|USOC|assess)/i.test(d.split("/").pop()))return u;if(d.indexOf("/")<0)return T1+k+x.search;if(d.indexOf("luyen-noi/")===0)return "https://audio.thaycong.com/"+k;return T2+k+x.search;}catch(e){return u;}}window.__duPhongTieng=map;function boc(P){var d=Object.getOwnPropertyDescriptor(P,"src");if(d&&d.set)Object.defineProperty(P,"src",{get:d.get,set:function(v){d.set.call(this,map(v));},configurable:true});}boc(HTMLMediaElement.prototype);boc(HTMLSourceElement.prototype);var sa=Element.prototype.setAttribute;Element.prototype.setAttribute=function(n,v){if((this instanceof HTMLMediaElement||this instanceof HTMLSourceElement)&&String(n).toLowerCase()==="src")v=map(v);return sa.call(this,n,v);};var A=window.Audio;if(A){var N=function(s){return arguments.length?new A(map(s)):new A();};N.prototype=A.prototype;window.Audio=N;}var f=window.fetch;if(f)window.fetch=function(i,o){try{if(typeof i==="string")i=map(i);else if(i instanceof URL)i=map(String(i));else if(typeof Request!=="undefined"&&i instanceof Request){var m=map(i.url);if(m!==i.url)i=new Request(m,i);}}catch(_){}return f.call(this,i,o);};var xo=XMLHttpRequest.prototype.open;XMLHttpRequest.prototype.open=function(m,u){arguments[1]=map(u);return xo.apply(this,arguments);};function quet(){try{var e=document.querySelectorAll("audio[src],source[src],video[src]");for(var i=0;i<e.length;i++){var s=e[i].getAttribute("src"),m=map(s);if(m!==s)sa.call(e[i],"src",m);}}catch(_){}}var n=0,t=setInterval(function(){quet();if(++n>40)clearInterval(t);},500);document.addEventListener("DOMContentLoaded",quet);})();</script><meta name="robots" content="noindex,nofollow"><meta charset="utf-8"><!--VA-LAMNHE-25-09 · trang làm bài nhẹ — SINH TỪ trang học bằng sinh_lam_nhe.py, đừng sửa tay-->
+<script id="VA-HANGCHONOP-09-12">
+/* ==VA-HANGCHONOP-09-12== · HÀNG CHỜ NỘP BÀI KHI SUPABASE / MẠNG HỎNG (thầy 09/12: «làm thêm lớp đó cho khi supabase hỏng»).
+   Bọc window.fetch, CHỈ nhìn POST tới /rest/v1/submissions (bài làm). Gửi hỏng vì MẠNG (fetch ném lỗi) hoặc MÁY CHỦ 5xx / 408 / 429
+   → cất nguyên yêu cầu vào localStorage['hangChoNop'] + báo em «bài đã giữ trên máy, sẽ tự gửi lại».
+   KHÔNG đổi kết quả trả về: mã nộp vẫn nhận đúng lỗi như cũ (vẫn hiện nút nộp lại, sổ lỗi VA-SOLOI vẫn ghi).
+   Tự gửi lại: 4 giây sau khi mở trang · khi có mạng lại (online) · khi quay lại tab · mỗi 60 giây khi còn bài chờ.
+   2xx → xoá khỏi hàng · 4xx (409 trùng, 400 hồ sơ không còn…) → bỏ (gửi lại cũng vô ích) · mạng/5xx → giữ, thử sau. Quá 7 ngày → bỏ.
+   Chống trùng: cùng nội dung (body) chỉ giữ một bản; em bấm nộp lại mà lần ấy vào được → xoá bản đang chờ trùng nội dung.
+   Không giữ: BOARD-… (tín hiệu trên lớp), GAME-…, phiếu bình chọn (poll) — gửi muộn vô nghĩa.
+   Chèn ở VÙNG NGOÀI gói, ngay sau <head>, TRƯỚC mọi lớp bọc fetch khác → thấy body cuối cùng; gửi lại bằng fetch gốc. Nguồn: va_hangchonop.py */
+(function () {
+  var W = window;
+  if (W.__hangChoNop) return; W.__hangChoNop = 1;
+  var goc = W.fetch;
+  if (typeof goc !== 'function') return;
+  var KHOA = 'hangChoNop', TOI_DA = 40, HAN = 7 * 864e5, CO_BAN = 300000;
+  function doc() {
+    try { var a = JSON.parse(W.localStorage.getItem(KHOA) || '[]'); return Array.isArray(a) ? a : []; } catch (_) { return []; }
+  }
+  function luu(a) {
+    try {
+      if (!a.length) W.localStorage.removeItem(KHOA);
+      else W.localStorage.setItem(KHOA, JSON.stringify(a));
+      return true;
+    } catch (_) { return false; }
+  }
+  function laNop(u, o) {
+    try {
+      if (typeof u !== 'string' || !o || typeof o.body !== 'string') return false;
+      if (String(o.method || '').toUpperCase() !== 'POST') return false;
+      return /\/rest\/v1\/submissions(\?|$)/.test(u);
+    } catch (_) { return false; }
+  }
+  function nenGiu(body) {
+    try {
+      var g = JSON.parse(body); if (!g || typeof g !== 'object' || Array.isArray(g)) return false;
+      var ls = String(g.lesson || '');
+      if (/^(BOARD|GAME)-/.test(ls)) return false;
+      var it = g.items;
+      if (Array.isArray(it) && it[0] && (it[0].q === 'poll' || it[0].q === 'here')) return false;
+      return true;
+    } catch (_) { return false; }
+  }
+  function layDau(o) {
+    var h = {}, src = o.headers;
+    try {
+      if (src && typeof src.forEach === 'function' && !Array.isArray(src)) src.forEach(function (v, k) { h[k] = v; });
+      else if (Array.isArray(src)) src.forEach(function (p) { h[p[0]] = p[1]; });
+      else if (src) for (var k in src) if (Object.prototype.hasOwnProperty.call(src, k)) h[k] = src[k];
+    } catch (_) {}
+    return h;
+  }
+  function loiTam(st) { return st >= 500 || st === 408 || st === 429; }
+  var hop = null, hen = 0;
+  function bao(chu, mau) {
+    try {
+      var D = W.document; if (!D || !D.body) return;
+      if (!hop) {
+        hop = D.createElement('div'); hop.id = 'hangChoNopBao';
+        hop.style.cssText = 'position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:2147482000;max-width:92vw;'
+          + 'box-sizing:border-box;padding:12px 16px;border-radius:12px;font:600 15px/1.4 system-ui,sans-serif;'
+          + 'box-shadow:0 6px 24px rgba(0,0,0,.35);text-align:center;';
+        D.body.appendChild(hop);
+      }
+      hop.style.background = mau || '#7a4b00'; hop.style.color = '#fff'; hop.textContent = chu; hop.style.display = 'block';
+      clearTimeout(hen); hen = setTimeout(function () { if (hop) hop.style.display = 'none'; }, 9000);
+    } catch (_) {}
+  }
+  function giu(u, o) {
+    var a = doc(), b = o.body;
+    if (b.length > CO_BAN) return false;
+    for (var i = 0; i < a.length; i++) if (a[i].b === b) return true;
+    a.push({ luc: Date.now(), u: u, h: layDau(o), b: b, n: 0 });
+    while (a.length > TOI_DA) a.shift();
+    return luu(a);
+  }
+  function boTrung(b) {
+    var a = doc(), c = a.filter(function (x) { return x.b !== b; });
+    if (c.length !== a.length) luu(c);
+  }
+  var dangGui = false;
+  function guiLai() {
+    if (dangGui) return;
+    var a = doc(); if (!a.length) return;
+    var bay = Date.now();
+    a = a.filter(function (x) { return x && x.u && typeof x.b === 'string' && bay - (x.luc || 0) < HAN; });
+    luu(a);
+    var x = null;
+    for (var i = 0; i < a.length; i++) if (!a[i].dang || bay - a[i].dang > 30000) { x = a[i]; break; }
+    if (!x) return;
+    x.dang = bay; luu(a);
+    dangGui = true;
+    var xong = function (bo) {
+      dangGui = false;
+      var c = doc(), con = [];
+      for (var j = 0; j < c.length; j++) {
+        if (c[j].b === x.b) { if (!bo) { c[j].dang = 0; c[j].n = (c[j].n || 0) + 1; con.push(c[j]); } }
+        else con.push(c[j]);
+      }
+      luu(con);
+      if (bo === 'ok') {
+        if (!con.length) bao('✅ Đã gửi xong bài đang chờ lên máy chủ.', '#1f6b3a');
+        setTimeout(guiLai, 300);
+      }
+    };
+    try {
+      goc.call(W, x.u, { method: 'POST', headers: x.h, body: x.b }).then(function (r) {
+        var st = (r && r.status) || 0;
+        if (r && r.ok) xong('ok');
+        else if (st && !loiTam(st)) xong('bo');
+        else xong(false);
+      }, function () { xong(false); });
+    } catch (_) { xong(false); }
+  }
+  W.fetch = function (u, o) {
+    var nop = laNop(u, o);
+    var p = goc.apply(this, arguments);
+    if (!nop) return p;
+    var b = o.body;
+    return p.then(function (r) {
+      try {
+        if (r && r.ok) boTrung(b);
+        else if (r && loiTam(r.status) && nenGiu(b) && giu(u, o))
+          bao('📶 Máy chủ đang trục trặc — bài của em đã được GIỮ TRÊN MÁY và sẽ tự gửi lại. Đừng xoá dữ liệu trình duyệt nhé.');
+      } catch (_) {}
+      return r;
+    }, function (e) {
+      try {
+        if (nenGiu(b) && giu(u, o))
+          bao('📶 Mạng đang trục trặc — bài của em đã được GIỮ TRÊN MÁY và sẽ tự gửi lại khi có mạng.');
+      } catch (_) {}
+      throw e;
+    });
+  };
+  W.fetch.__daBocHangCho = 1;
+  W.__hangChoNopXem = function () { return doc(); };
+  W.__hangChoNopGui = guiLai;
+  try {
+    setTimeout(guiLai, 4000);
+    setInterval(function () { if (doc().length) guiLai(); }, 60000);
+    W.addEventListener('online', function () { setTimeout(guiLai, 1500); });
+    W.document.addEventListener('visibilitychange', function () { if (!W.document.hidden) setTimeout(guiLai, 1000); });
+  } catch (_) {}
+})();
+</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>A2 LS Ch4 L2 · Giving Your Reasons · làm bài</title>
 <style>
@@ -77,16 +222,16 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
   <div class="sub vBuffer">⏳ Buffer: 10&nbsp;min</div></details><details class="hoc"><summary>📘 Học trước khi làm · Skill · Give your opinion</summary><div class="kick"><span class="dot"></span>Speaking skill · give your opinion</div>
   <h2>Give your opinion 💬</h2>
   <div class="vi">Nói ý kiến, hai lý do, rồi hỏi lại bạn.</div>
-  <div class="card"><div class="sub"><span class="pill">Opinion</span> <i>I like this story app.</i><br><span class="pill">Reason</span> <i><b>First,</b> it is easy to use.</i><br><span class="pill">Reason</span> <i><b>Also,</b> the pictures are clear.</i><br><span class="pill amber">Ask</span> <i><b>What do you think?</b></i></div></div></details><details class="hoc"><summary>📘 Học trước khi làm · ✍ Grammar · because / because of</summary><div class="kick k-lav"><span class="dot"></span>Grammar for speaking · 1 of 2</div>
+  <div class="card"><div class="sub"><span class="pill">Opinion</span> <i>I like this story app.</i><audio controls preload="none" src="audio/A2_LS_C4L2_op1_v4.mp3"></audio><br><span class="pill">Reason</span> <i><b>First,</b> it is easy to use.</i><audio controls preload="none" src="audio/A2_LS_C4L2_op2_v4.mp3"></audio><br><span class="pill">Reason</span> <i><b>Also,</b> the pictures are clear.</i><audio controls preload="none" src="audio/A2_LS_C4L2_op3_v4.mp3"></audio><br><span class="pill amber">Ask</span> <i><b>What do you think?</b></i><audio controls preload="none" src="audio/A2_LS_C4L2_op4_v4.mp3"></audio></div></div></details><details class="hoc"><summary>📘 Học trước khi làm · ✍ Grammar · because / because of</summary><div class="kick k-lav"><span class="dot"></span>Grammar for speaking · 1 of 2</div>
   <h2><span class="glow">because</span> or <span class="glow">because of</span>? ✍</h2>
   <div class="vi">because + mệnh đề (chủ ngữ + động từ). because of + danh từ hoặc cụm danh từ.</div>
   <div class="grid">
     <div class="card">
       <div class="big">because</div>
-      <div class="sub">+ subject + verb — một mệnh đề</div></div>
+      <div class="sub">+ subject + verb</div></div>
     <div class="card">
       <div class="big">because of</div>
-      <div class="sub">+ noun / noun phrase — danh từ hoặc cụm danh từ</div></div>
+      <div class="sub">+ noun / noun phrase</div></div>
   </div>
   <div class="gt">
     <div class="gc"><div class="lbl">BECAUSE</div>I like social media <b>because</b> <u>it’s fun</u>.</div>
@@ -139,8 +284,8 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
-<section class="phan" data-si="19" data-p="4" id="extra">
-<div class="phead"><span class="pso">Phần 4/8 · EXTRA</span> · 🎧 At home · Required listening · Pine Point · câu 18–21</div>
+<section class="phan" data-si="18" data-p="4" id="extra">
+<div class="phead"><span class="pso">Phần 4/8 · EXTRA</span> · 🎧 Dictation · Round 1 · câu 13–17</div>
 <details class="hoc"><summary>📘 Học trước khi làm · 🗣 Speaking 1/3 · frame</summary><div class="kick k-amber"><span class="dot"></span>Speaking practice</div>
   <h2>Give your opinion and two reasons. 🗣</h2>
   <div class="spStep"><span class="st on"><b>1</b><i>frame</i></span><span class="ar">→</span><span class="st"><b>2</b><i>prepare</i></span><span class="ar">→</span><span class="st"><b>3</b><i>speak</i></span></div><div class="spStepTen">frame</div>
@@ -161,7 +306,25 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
   <h2 class="c4lenh">Read aloud. Listen to one correction. Say it again.</h2>
   <div class="spStep"><span class="st xong"><b>✓</b><i>frame</i></span><span class="ar">→</span><span class="st xong"><b>✓</b><i>prepare</i></span><span class="ar">→</span><span class="st on"><b>3</b><i>speak</i></span></div><div class="spStepTen">speak</div>
   <div class="vi">Mỗi lúc một lệnh: ① đọc – sửa một lỗi – nói lại câu vừa sửa · ② đổi một chi tiết · ③ không nhìn khung.</div>
-  <div class="card c4khung"><div class="big">I like / don't like <span class="spO"></span>.<br>First, <span class="spO"></span>. Also, <span class="spO"></span>.<br>What do you think?</div></div></details><details class="hoc"><summary>📘 Học trước khi làm · 📌 Pine Point words · listen first</summary><div class="kick k-lav"><span class="dot"></span>Pine Point · 8 words — read before you listen</div>
+  <div class="card c4khung"><div class="big">I like / don't like <span class="spO"></span>.<br>First, <span class="spO"></span>. Also, <span class="spO"></span>.<br>What do you think?</div></div></details>
+<div class="cham"><div class="kick k-sky"><span class="dot"></span>🎮 End-of-lesson game · Dictation</div><div class="vgHang"></div>
+  <h2>Listen twice and fill the gap 🎧</h2>
+<div class="vi">Nghe câu 2 lần, rồi điền 1 từ còn thiếu trước khi hết giờ ⏱. Không phân biệt chữ hoa, chữ thường.</div>
+  <div class="dictBar"><span class="dictSo">Next: 1/5</span><span class="dictDem"></span></div>
+  <div class="dictGhi">📌 Bắt buộc ở nhà (5 câu · 1 từ) — Bấm ▶ ở từng câu để nghe lại thoải mái, không giới hạn thời gian.</div>
+  <div class="grid">
+    <div class="crow dictRow" data-qn="120" data-dt-a="31.23" data-dt-b="34.67" data-tu="31.39:31.54,31.60:31.85,31.92:32.08,32.15:32.63,33.14:33.58,33.64:34.36"><span class="dictDau"><span class="qno">13</span><audio controls preload="none" src="audio/USA2_OC_SB_aud_STY_CH4_03_cham.mp3#t=31.23,34.67"></audio></span>We call these stories digital <input class="gap" data-a="narratives" placeholder="1 word">.</div>
+    <div class="crow dictRow" data-qn="121" data-dt-a="34.79" data-dt-b="41.71" data-tu="34.95:35.73,35.79:36.00,36.06:36.17,36.25:36.46,36.53:36.93,37.35:37.77,38.17:38.59,38.78:39.05,39.12:39.96,40.02:40.15,40.23:40.51,40.57:40.76,40.82:41.39"><span class="dictDau"><span class="qno">14</span><audio controls preload="none" src="audio/USA2_OC_SB_aud_STY_CH4_03_cham.mp3#t=34.79,41.71"></audio></span>Storytellers like to use <input class="gap" data-a="video" placeholder="1 word">, audio, text, and pictures to tell these stories.</div>
+    <div class="crow dictRow" data-qn="122" data-dt-a="42.16" data-dt-b="49.07" data-tu="42.32:42.82,42.91:43.09,43.20:43.47,43.62:44.34,44.42:44.51,44.59:44.69,44.76:45.22,45.45:45.85,45.96:46.69,46.80:47.01,47.07:47.16,47.26:47.62,47.68:47.87,47.94:48.76"><span class="dictDau"><span class="qno">15</span><audio controls preload="none" src="audio/USA2_OC_SB_aud_STY_CH4_03_cham.mp3#t=42.16,49.07"></audio></span>“Welcome to Pine Point” is a popular digital story about a town that <input class="gap" data-a="disappeared" placeholder="1 word">.</div>
+    <div class="crow dictRow" data-qn="123" data-dt-a="49.46" data-dt-b="52.38" data-tu="49.62:49.92,49.98:50.36,50.48:50.63,50.74:50.91,50.97:51.05,51.12:51.56,51.64:52.06"><span class="dictDau"><span class="qno">16</span><audio controls preload="none" src="audio/USA2_OC_SB_aud_STY_CH4_03_cham.mp3#t=49.46,52.38"></audio></span>Pine Point was once a <input class="gap" data-a="mining" placeholder="1 word"> town.</div>
+    <div class="crow dictRow" data-qn="124" data-dt-a="52.64" data-dt-b="55.50" data-tu="52.80:52.91,52.97:53.14,53.28:53.54,53.62:53.73,53.83:54.19,54.27:54.59,54.65:55.18"><span class="dictDau"><span class="qno">17</span><audio controls preload="none" src="audio/USA2_OC_SB_aud_STY_CH4_03_cham.mp3#t=52.64,55.50"></audio></span>It was once a very <input class="gap" data-a="busy" placeholder="1 word"> place.</div>
+  </div></div>
+<div class="ket"></div>
+<div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
+</section>
+<section class="phan" data-si="20" data-p="5">
+<div class="phead"><span class="pso">Phần 5/8 · EXTRA</span> · 🎧 At home · Required listening · Pine Point · câu 18–21</div>
+<details class="hoc"><summary>📘 Học trước khi làm · 📌 Pine Point words · listen first</summary><div class="kick k-lav"><span class="dot"></span>Pine Point · 8 words — read before you listen</div>
   <h2>Vocabulary preview 📁</h2>
   <div class="vi">Bấm vào thẻ để xem nghĩa. Bấm 🔊 để nghe cách đọc.</div>
   <div class="grid">
@@ -216,8 +379,8 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
-<section class="phan" data-si="20" data-p="5">
-<div class="phead"><span class="pso">Phần 5/8 · EXTRA</span> · ✅ How do they feel? · câu 22–25</div>
+<section class="phan" data-si="21" data-p="6">
+<div class="phead"><span class="pso">Phần 6/8 · EXTRA</span> · ✅ How do they feel? · câu 22–25</div>
 
 <div class="cham"><div class="rws-body">
     <div class="rws-left">
@@ -252,8 +415,8 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
-<section class="phan" data-si="21" data-p="6">
-<div class="phead"><span class="pso">Phần 6/8 · EXTRA</span> · 💬 Different ways to give reasons · câu 26–29</div>
+<section class="phan" data-si="22" data-p="7">
+<div class="phead"><span class="pso">Phần 7/8 · EXTRA</span> · 💬 Different ways to give reasons · câu 26–29</div>
 
 <div class="cham"><div class="kick k-amber"><span class="dot"></span>Extra · reasons and results</div>
   <h2>Different ways to give reasons 💬</h2>
@@ -268,8 +431,8 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
-<section class="phan" data-si="23" data-p="7">
-<div class="phead"><span class="pso">Phần 7/8 · EXTRA</span> · 🎧 Dictation · Round 1 · câu 13–17</div>
+<section class="phan" data-si="24" data-p="8">
+<div class="phead"><span class="pso">Phần 8/8 · EXTRA</span> · 🎧 Dictation · Round 2 · câu 30–34</div>
 <details class="hoc"><summary>📘 Học trước khi làm · 🎤 Bài nói về nhà</summary><div class="kick k-amber"><span class="dot"></span>🎤 Bài nói về nhà · Videos and posts</div>
   <h2>Record and submit each answer separately 🎤<span class="note gyCho"></span></h2>
   <div class="card"><div class="big">✅ Required: Record your opinion and two reasons. Use your corrected sentences.</div><div class="vi">Thu âm ý kiến và hai lý do. Dùng câu đã sửa trên lớp.</div><div class="sub">☐ I gave my opinion. &nbsp;☐ I gave two reasons. &nbsp;☐ I asked "What do you think?"</div></div>
@@ -288,31 +451,13 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
   <h2>Listen twice and fill the gap 🎧</h2>
 <div class="vi">Nghe câu 2 lần, rồi điền 1 từ còn thiếu trước khi hết giờ ⏱. Không phân biệt chữ hoa, chữ thường.</div>
   <div class="dictBar"><span class="dictSo">Next: 1/5</span><span class="dictDem"></span></div>
-  <div class="dictGhi">📌 Bắt buộc ở nhà (5 câu · 1 từ) — Bấm ▶ ×2 để nghe lại thoải mái, không giới hạn thời gian.</div>
-  <div class="grid">
-    <div class="crow dictRow" data-qn="120" data-dt-a="31.23" data-dt-b="34.67" data-tu="31.39:31.54,31.60:31.85,31.92:32.08,32.15:32.63,33.14:33.58,33.64:34.36"><span class="dictDau"><span class="qno">13</span></span>We call these stories digital <input class="gap" data-a="narratives" placeholder="1 word">.</div>
-    <div class="crow dictRow" data-qn="121" data-dt-a="34.79" data-dt-b="41.71" data-tu="34.95:35.73,35.79:36.00,36.06:36.17,36.25:36.46,36.53:36.93,37.35:37.77,38.17:38.59,38.78:39.05,39.12:39.96,40.02:40.15,40.23:40.51,40.57:40.76,40.82:41.39"><span class="dictDau"><span class="qno">14</span></span>Storytellers like to use <input class="gap" data-a="video" placeholder="1 word">, audio, text, and pictures to tell these stories.</div>
-    <div class="crow dictRow" data-qn="122" data-dt-a="42.16" data-dt-b="49.07" data-tu="42.32:42.82,42.91:43.09,43.20:43.47,43.62:44.34,44.42:44.51,44.59:44.69,44.76:45.22,45.45:45.85,45.96:46.69,46.80:47.01,47.07:47.16,47.26:47.62,47.68:47.87,47.94:48.76"><span class="dictDau"><span class="qno">15</span></span>“Welcome to Pine Point” is a popular digital story about a town that <input class="gap" data-a="disappeared" placeholder="1 word">.</div>
-    <div class="crow dictRow" data-qn="123" data-dt-a="49.46" data-dt-b="52.38" data-tu="49.62:49.92,49.98:50.36,50.48:50.63,50.74:50.91,50.97:51.05,51.12:51.56,51.64:52.06"><span class="dictDau"><span class="qno">16</span></span>Pine Point was once a <input class="gap" data-a="mining" placeholder="1 word"> town.</div>
-    <div class="crow dictRow" data-qn="124" data-dt-a="61.88" data-dt-b="69.14" data-tu="62.04:62.34,62.40:62.88,62.99:63.22,63.28:63.85,64.02:64.44,64.84:64.99,65.09:65.64,65.71:65.92,66.00:66.63,67.20:67.77,67.83:68.02,68.06:68.82"><span class="dictDau"><span class="qno">17</span></span>Since people and businesses left, the town was flattened; everything was <input class="gap" data-a="destroyed" placeholder="1 word">.</div>
-  </div></div>
-<div class="ket"></div>
-<div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
-</section>
-<section class="phan" data-si="24" data-p="8">
-<div class="phead"><span class="pso">Phần 8/8 · EXTRA</span> · 🎧 Dictation · Round 2 · câu 30–34</div>
-
-<div class="cham"><div class="kick k-sky"><span class="dot"></span>🎮 End-of-lesson game · Dictation</div><div class="vgHang"></div>
-  <h2>Listen twice and fill the gap 🎧</h2>
-<div class="vi">Nghe câu 2 lần, rồi điền 1 từ còn thiếu trước khi hết giờ ⏱. Không phân biệt chữ hoa, chữ thường.</div>
-  <div class="dictBar"><span class="dictSo">Next: 1/5</span><span class="dictDem"></span></div>
   <div class="dictGhi">⭐ Tự chọn ở nhà (5 câu · 1 từ) — Thử thách thêm để luyện nghe, không giới hạn thời gian.</div>
   <div class="grid">
-    <div class="crow dictRow" data-qn="125" data-dt-a="0.33" data-dt-b="3.03" data-tu="0.48:0.65,0.74:0.93,0.97:1.05,1.12:1.22,1.28:1.58,1.64:1.75,1.83:2.72"><span class="dictDau"><span class="qno">30</span></span>We live in a world of <input class="gap" data-a="technology" placeholder="1 word">.</div>
-    <div class="crow dictRow" data-qn="126" data-dt-a="21.88" data-dt-b="27.20" data-tu="22.04:22.11,22.17:22.25,22.32:22.80,22.84:22.97,23.14:23.73,23.79:23.94,24.00:24.13,24.17:24.32,24.46:24.93,24.97:25.09,25.16:25.56,25.64:25.83,25.92:26.19,26.27:26.88"><span class="dictDau"><span class="qno">31</span></span>It is <input class="gap" data-a="important" placeholder="1 word"> to see that they are changing the ways we tell stories.</div>
-    <div class="crow dictRow" data-qn="127" data-dt-a="69.34" data-dt-b="75.77" data-tu="69.49:69.62,69.71:70.08,70.23:70.88,70.97:71.05,71.12:71.37,71.45:71.64,71.71:71.81,71.89:72.27,72.34:72.51,72.63:72.88,72.97:73.20,73.26:73.79,73.92:74.21,74.32:74.59,74.63:74.82,74.91:75.45"><span class="dictDau"><span class="qno">32</span></span>The <input class="gap" data-a="digital" placeholder="1 word"> narrative is about how the people who once lived there feel about their town.</div>
-    <div class="crow dictRow" data-qn="128" data-dt-a="84.14" data-dt-b="90.53" data-tu="84.29:84.67,84.74:85.03,85.12:85.45,85.49:85.62,85.73:86.40,86.44:86.86,86.93:87.01,87.05:87.24,87.31:88.06,88.15:88.27,88.36:88.69,88.76:89.03,89.16:89.41,89.47:90.21"><span class="dictDau"><span class="qno">33</span></span>Others hate feeling the <input class="gap" data-a="sadness" placeholder="1 word"> because of their memories of seeing Pine Point destroyed.</div>
-    <div class="crow dictRow" data-qn="129" data-dt-a="102.75" data-dt-b="108.55" data-tu="102.91:102.99,103.03:103.16,103.26:103.58,104.23:104.57,104.63:104.99,105.03:105.56,105.68:106.13,106.51:106.63,106.67:106.80,106.88:107.20,107.26:107.41,107.45:108.23"><span class="dictDau"><span class="qno">34</span></span>In the <input class="gap" data-a="end" placeholder="1 word">, most people dislike learning that the town was destroyed.</div>
+    <div class="crow dictRow" data-qn="125" data-dt-a="0.33" data-dt-b="3.03" data-tu="0.48:0.65,0.74:0.93,0.97:1.05,1.12:1.22,1.28:1.58,1.64:1.75,1.83:2.72"><span class="dictDau"><span class="qno">30</span><audio controls preload="none" src="audio/USA2_OC_SB_aud_STY_CH4_03_cham.mp3#t=0.33,3.03"></audio></span>We live in a world of <input class="gap" data-a="technology" placeholder="1 word">.</div>
+    <div class="crow dictRow" data-qn="126" data-dt-a="21.88" data-dt-b="27.20" data-tu="22.04:22.11,22.17:22.25,22.32:22.80,22.84:22.97,23.14:23.73,23.79:23.94,24.00:24.13,24.17:24.32,24.46:24.93,24.97:25.09,25.16:25.56,25.64:25.83,25.92:26.19,26.27:26.88"><span class="dictDau"><span class="qno">31</span><audio controls preload="none" src="audio/USA2_OC_SB_aud_STY_CH4_03_cham.mp3#t=21.88,27.20"></audio></span>It is <input class="gap" data-a="important" placeholder="1 word"> to see that they are changing the ways we tell stories.</div>
+    <div class="crow dictRow" data-qn="127" data-dt-a="69.34" data-dt-b="75.77" data-tu="69.49:69.62,69.71:70.08,70.23:70.88,70.97:71.05,71.12:71.37,71.45:71.64,71.71:71.81,71.89:72.27,72.34:72.51,72.63:72.88,72.97:73.20,73.26:73.79,73.92:74.21,74.32:74.59,74.63:74.82,74.91:75.45"><span class="dictDau"><span class="qno">32</span><audio controls preload="none" src="audio/USA2_OC_SB_aud_STY_CH4_03_cham.mp3#t=69.34,75.77"></audio></span>The <input class="gap" data-a="digital" placeholder="1 word"> narrative is about how the people who once lived there feel about their town.</div>
+    <div class="crow dictRow" data-qn="128" data-dt-a="84.14" data-dt-b="90.53" data-tu="84.29:84.67,84.74:85.03,85.12:85.45,85.49:85.62,85.73:86.40,86.44:86.86,86.93:87.01,87.05:87.24,87.31:88.06,88.15:88.27,88.36:88.69,88.76:89.03,89.16:89.41,89.47:90.21"><span class="dictDau"><span class="qno">33</span><audio controls preload="none" src="audio/USA2_OC_SB_aud_STY_CH4_03_cham.mp3#t=84.14,90.53"></audio></span>Others hate feeling the <input class="gap" data-a="sadness" placeholder="1 word"> because of their memories of seeing Pine Point destroyed.</div>
+    <div class="crow dictRow" data-qn="129" data-dt-a="102.75" data-dt-b="108.55" data-tu="102.91:102.99,103.03:103.16,103.26:103.58,104.23:104.57,104.63:104.99,105.03:105.56,105.68:106.13,106.51:106.63,106.67:106.80,106.88:107.20,107.26:107.41,107.45:108.23"><span class="dictDau"><span class="qno">34</span><audio controls preload="none" src="audio/USA2_OC_SB_aud_STY_CH4_03_cham.mp3#t=102.75,108.55"></audio></span>In the <input class="gap" data-a="end" placeholder="1 word">, most people dislike learning that the town was destroyed.</div>
   </div></div>
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>

@@ -1,5 +1,150 @@
 <!DOCTYPE html>
 <html lang="en"><head><script>/* ==VA-DUPHONGGH-05-12== ban du phong GitHub: tieng -> kho tieng-1/tieng-2 */(function(){var T1="https://xuancongspk4d-cmd.github.io/tieng-1/",T2="https://xuancongspk4d-cmd.github.io/tieng-2/";function map(u){try{if(!u||typeof u!=="string")return u;var x=new URL(u,location.href),k=null;if(x.hostname==="audio.thaycong.com")k=x.pathname.slice(1);else if(x.origin===location.origin&&/^\/audio\//i.test(x.pathname))k=x.pathname.slice(7);if(k===null)return u;var d=decodeURIComponent(k);if(/^(USA1|USA2|USOC|assess)/i.test(d.split("/").pop()))return u;if(d.indexOf("/")<0)return T1+k+x.search;if(d.indexOf("luyen-noi/")===0)return "https://audio.thaycong.com/"+k;return T2+k+x.search;}catch(e){return u;}}window.__duPhongTieng=map;function boc(P){var d=Object.getOwnPropertyDescriptor(P,"src");if(d&&d.set)Object.defineProperty(P,"src",{get:d.get,set:function(v){d.set.call(this,map(v));},configurable:true});}boc(HTMLMediaElement.prototype);boc(HTMLSourceElement.prototype);var sa=Element.prototype.setAttribute;Element.prototype.setAttribute=function(n,v){if((this instanceof HTMLMediaElement||this instanceof HTMLSourceElement)&&String(n).toLowerCase()==="src")v=map(v);return sa.call(this,n,v);};var A=window.Audio;if(A){var N=function(s){return arguments.length?new A(map(s)):new A();};N.prototype=A.prototype;window.Audio=N;}var f=window.fetch;if(f)window.fetch=function(i,o){try{if(typeof i==="string")i=map(i);else if(i instanceof URL)i=map(String(i));else if(typeof Request!=="undefined"&&i instanceof Request){var m=map(i.url);if(m!==i.url)i=new Request(m,i);}}catch(_){}return f.call(this,i,o);};var xo=XMLHttpRequest.prototype.open;XMLHttpRequest.prototype.open=function(m,u){arguments[1]=map(u);return xo.apply(this,arguments);};function quet(){try{var e=document.querySelectorAll("audio[src],source[src],video[src]");for(var i=0;i<e.length;i++){var s=e[i].getAttribute("src"),m=map(s);if(m!==s)sa.call(e[i],"src",m);}}catch(_){}}var n=0,t=setInterval(function(){quet();if(++n>40)clearInterval(t);},500);document.addEventListener("DOMContentLoaded",quet);})();</script><meta name="robots" content="noindex,nofollow"><meta charset="utf-8"><!--VA-LAMNHE-25-09 · trang làm bài nhẹ — SINH TỪ trang học bằng sinh_lam_nhe.py, đừng sửa tay-->
+<script id="VA-HANGCHONOP-09-12">
+/* ==VA-HANGCHONOP-09-12== · HÀNG CHỜ NỘP BÀI KHI SUPABASE / MẠNG HỎNG (thầy 09/12: «làm thêm lớp đó cho khi supabase hỏng»).
+   Bọc window.fetch, CHỈ nhìn POST tới /rest/v1/submissions (bài làm). Gửi hỏng vì MẠNG (fetch ném lỗi) hoặc MÁY CHỦ 5xx / 408 / 429
+   → cất nguyên yêu cầu vào localStorage['hangChoNop'] + báo em «bài đã giữ trên máy, sẽ tự gửi lại».
+   KHÔNG đổi kết quả trả về: mã nộp vẫn nhận đúng lỗi như cũ (vẫn hiện nút nộp lại, sổ lỗi VA-SOLOI vẫn ghi).
+   Tự gửi lại: 4 giây sau khi mở trang · khi có mạng lại (online) · khi quay lại tab · mỗi 60 giây khi còn bài chờ.
+   2xx → xoá khỏi hàng · 4xx (409 trùng, 400 hồ sơ không còn…) → bỏ (gửi lại cũng vô ích) · mạng/5xx → giữ, thử sau. Quá 7 ngày → bỏ.
+   Chống trùng: cùng nội dung (body) chỉ giữ một bản; em bấm nộp lại mà lần ấy vào được → xoá bản đang chờ trùng nội dung.
+   Không giữ: BOARD-… (tín hiệu trên lớp), GAME-…, phiếu bình chọn (poll) — gửi muộn vô nghĩa.
+   Chèn ở VÙNG NGOÀI gói, ngay sau <head>, TRƯỚC mọi lớp bọc fetch khác → thấy body cuối cùng; gửi lại bằng fetch gốc. Nguồn: va_hangchonop.py */
+(function () {
+  var W = window;
+  if (W.__hangChoNop) return; W.__hangChoNop = 1;
+  var goc = W.fetch;
+  if (typeof goc !== 'function') return;
+  var KHOA = 'hangChoNop', TOI_DA = 40, HAN = 7 * 864e5, CO_BAN = 300000;
+  function doc() {
+    try { var a = JSON.parse(W.localStorage.getItem(KHOA) || '[]'); return Array.isArray(a) ? a : []; } catch (_) { return []; }
+  }
+  function luu(a) {
+    try {
+      if (!a.length) W.localStorage.removeItem(KHOA);
+      else W.localStorage.setItem(KHOA, JSON.stringify(a));
+      return true;
+    } catch (_) { return false; }
+  }
+  function laNop(u, o) {
+    try {
+      if (typeof u !== 'string' || !o || typeof o.body !== 'string') return false;
+      if (String(o.method || '').toUpperCase() !== 'POST') return false;
+      return /\/rest\/v1\/submissions(\?|$)/.test(u);
+    } catch (_) { return false; }
+  }
+  function nenGiu(body) {
+    try {
+      var g = JSON.parse(body); if (!g || typeof g !== 'object' || Array.isArray(g)) return false;
+      var ls = String(g.lesson || '');
+      if (/^(BOARD|GAME)-/.test(ls)) return false;
+      var it = g.items;
+      if (Array.isArray(it) && it[0] && (it[0].q === 'poll' || it[0].q === 'here')) return false;
+      return true;
+    } catch (_) { return false; }
+  }
+  function layDau(o) {
+    var h = {}, src = o.headers;
+    try {
+      if (src && typeof src.forEach === 'function' && !Array.isArray(src)) src.forEach(function (v, k) { h[k] = v; });
+      else if (Array.isArray(src)) src.forEach(function (p) { h[p[0]] = p[1]; });
+      else if (src) for (var k in src) if (Object.prototype.hasOwnProperty.call(src, k)) h[k] = src[k];
+    } catch (_) {}
+    return h;
+  }
+  function loiTam(st) { return st >= 500 || st === 408 || st === 429; }
+  var hop = null, hen = 0;
+  function bao(chu, mau) {
+    try {
+      var D = W.document; if (!D || !D.body) return;
+      if (!hop) {
+        hop = D.createElement('div'); hop.id = 'hangChoNopBao';
+        hop.style.cssText = 'position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:2147482000;max-width:92vw;'
+          + 'box-sizing:border-box;padding:12px 16px;border-radius:12px;font:600 15px/1.4 system-ui,sans-serif;'
+          + 'box-shadow:0 6px 24px rgba(0,0,0,.35);text-align:center;';
+        D.body.appendChild(hop);
+      }
+      hop.style.background = mau || '#7a4b00'; hop.style.color = '#fff'; hop.textContent = chu; hop.style.display = 'block';
+      clearTimeout(hen); hen = setTimeout(function () { if (hop) hop.style.display = 'none'; }, 9000);
+    } catch (_) {}
+  }
+  function giu(u, o) {
+    var a = doc(), b = o.body;
+    if (b.length > CO_BAN) return false;
+    for (var i = 0; i < a.length; i++) if (a[i].b === b) return true;
+    a.push({ luc: Date.now(), u: u, h: layDau(o), b: b, n: 0 });
+    while (a.length > TOI_DA) a.shift();
+    return luu(a);
+  }
+  function boTrung(b) {
+    var a = doc(), c = a.filter(function (x) { return x.b !== b; });
+    if (c.length !== a.length) luu(c);
+  }
+  var dangGui = false;
+  function guiLai() {
+    if (dangGui) return;
+    var a = doc(); if (!a.length) return;
+    var bay = Date.now();
+    a = a.filter(function (x) { return x && x.u && typeof x.b === 'string' && bay - (x.luc || 0) < HAN; });
+    luu(a);
+    var x = null;
+    for (var i = 0; i < a.length; i++) if (!a[i].dang || bay - a[i].dang > 30000) { x = a[i]; break; }
+    if (!x) return;
+    x.dang = bay; luu(a);
+    dangGui = true;
+    var xong = function (bo) {
+      dangGui = false;
+      var c = doc(), con = [];
+      for (var j = 0; j < c.length; j++) {
+        if (c[j].b === x.b) { if (!bo) { c[j].dang = 0; c[j].n = (c[j].n || 0) + 1; con.push(c[j]); } }
+        else con.push(c[j]);
+      }
+      luu(con);
+      if (bo === 'ok') {
+        if (!con.length) bao('✅ Đã gửi xong bài đang chờ lên máy chủ.', '#1f6b3a');
+        setTimeout(guiLai, 300);
+      }
+    };
+    try {
+      goc.call(W, x.u, { method: 'POST', headers: x.h, body: x.b }).then(function (r) {
+        var st = (r && r.status) || 0;
+        if (r && r.ok) xong('ok');
+        else if (st && !loiTam(st)) xong('bo');
+        else xong(false);
+      }, function () { xong(false); });
+    } catch (_) { xong(false); }
+  }
+  W.fetch = function (u, o) {
+    var nop = laNop(u, o);
+    var p = goc.apply(this, arguments);
+    if (!nop) return p;
+    var b = o.body;
+    return p.then(function (r) {
+      try {
+        if (r && r.ok) boTrung(b);
+        else if (r && loiTam(r.status) && nenGiu(b) && giu(u, o))
+          bao('📶 Máy chủ đang trục trặc — bài của em đã được GIỮ TRÊN MÁY và sẽ tự gửi lại. Đừng xoá dữ liệu trình duyệt nhé.');
+      } catch (_) {}
+      return r;
+    }, function (e) {
+      try {
+        if (nenGiu(b) && giu(u, o))
+          bao('📶 Mạng đang trục trặc — bài của em đã được GIỮ TRÊN MÁY và sẽ tự gửi lại khi có mạng.');
+      } catch (_) {}
+      throw e;
+    });
+  };
+  W.fetch.__daBocHangCho = 1;
+  W.__hangChoNopXem = function () { return doc(); };
+  W.__hangChoNopGui = guiLai;
+  try {
+    setTimeout(guiLai, 4000);
+    setInterval(function () { if (doc().length) guiLai(); }, 60000);
+    W.addEventListener('online', function () { setTimeout(guiLai, 1500); });
+    W.document.addEventListener('visibilitychange', function () { if (!W.document.hidden) setTimeout(guiLai, 1000); });
+  } catch (_) {}
+})();
+</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>A2 RW Ch2 L3 · Cashless Societies — Good for All? 🌏 · làm bài</title>
 <style>
@@ -63,81 +208,79 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <h1>A2 RW Ch2 L3 · Cashless Societies — Good for All? 🌏</h1>
 <div class="vi">Trang này dùng khi trang học trên máy không mở được. Số câu giống hệt trang học. Làm xong phần nào bấm «📤 Nộp phần này» — biết điểm ngay.</div>
 <div id="vao"></div>
-<section class="phan" data-si="4" data-p="1">
-<div class="phead"><span class="pso">Phần 1/6</span> · Review · Lessons 1 &amp; 2 · câu 1</div>
+<section class="phan" data-si="6" data-p="1">
+<div class="phead"><span class="pso">Phần 1/7</span> · Skill · Fact or opinion? · câu 1</div>
 
-<div class="cham"><div class="kick k-coral"><span class="dot"></span>Review · 🔄 What do you remember?</div>
-  <h2>Lessons 1 &amp; 2 — quick review</h2>
-<div class="vi">Ôn nhanh hai bài trước — nhớ lại rồi mới đi tiếp.</div>
+<div class="cham"><div class="kick"><span class="dot"></span>Reading skill · fact or opinion</div>
+  <h2>Fact or opinion? 🔎</h2>
+  <div class="vi">Fact kiểm chứng được bằng bằng chứng; opinion là điều ai đó nghĩ hoặc cảm thấy.</div>
   <div class="grid twocol">
-    <div class="card"><div class="big">💬 What is <b>scanning</b>?</div>
-      </div>
-    <div class="card"><div class="big">💬 Name <b>four</b> types of details.</div>
-      </div>
-    <div class="card"><div class="big">💬 Say one sentence with <b>such as</b>.</div>
-      </div>
-    <div class="card"><div class="big"><span class="qno">1</span>How do you form the <b>present perfect</b>?</div><div data-qn="3"><span class="qopt inline" data-q="rv234" data-ok="">have / has + past participle</span><span class="qopt inline" data-q="rv234">was / were + verb-ing</span><span class="qopt inline" data-q="rv234">will + base form</span></div></div>
-  </div></div>
-<div class="ket"></div>
-<div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
-</section>
-<section class="phan" data-si="7" data-p="2">
-<div class="phead"><span class="pso">Phần 2/6</span> · Skill check · What is a fact? · câu 2</div>
-
-<div class="cham"><div class="kick"><span class="dot"></span>Skill check · before we read</div>
-  <h2>Which information is a <b>fact</b>? 🔎</h2>
-<div class="vi">Kiểm tra xem em đã nắm kỹ năng chưa, trước khi dùng nó vào bài thật.</div>
-  <div class="sub"><span class="qno">2</span>Which sentence states a <b>fact</b> that can be checked?</div>
+    <div class="card"><div class="sub">A <b>fact</b> is something we can check with evidence.</div></div>
+    <div class="card"><div class="sub">An <b>opinion</b> tells us what someone thinks or feels.</div></div>
+  </div>
+  <div class="sub">Words like <i>“best”</i> and <i>“should”</i> often signal an opinion.</div>
+  <div class="sub"><span class="qno">1</span>Which sentence is a <b>fact</b>?</div>
   <div class="grid">
-    <div data-qn="4" class="qopt" data-q="e" data-ok="">a · The company opened its first store in 2018.</div> <div data-qn="5" class="qopt" data-q="e">b · The company’s stores are the best places to shop.</div> <div data-qn="6" class="qopt" data-q="e">c · Shopping at its stores is more enjoyable than shopping anywhere else.</div>
+    <div data-qn="4" class="qopt" data-q="e" data-ok="">a · The new café opened in 2024.</div> <div data-qn="5" class="qopt" data-q="e">b · The new café is the best place in town.</div> <div data-qn="6" class="qopt" data-q="e">c · Our town should have more cafés.</div>
   </div>
-  <div>
-  </div>
-  <div class="sub">🔎 Facts help with TRUE / FALSE / NOT GIVEN: <b>NOT GIVEN</b> = the text does not say.</div>
-  <div class="sub">💬 <b>How is scanning useful?</b></div></div>
+  <div></div></div>
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
-<section class="phan" data-si="9" data-p="3">
-<div class="phead"><span class="pso">Phần 3/6</span> · 💡 Main idea · skim first · câu 3–6</div>
+<section class="phan" data-si="8" data-p="2">
+<div class="phead"><span class="pso">Phần 2/7</span> · 💡 Main idea · skim first · câu 2–5</div>
 
 <div class="cham"><div class="rws-body">
     <div class="rws-left">
       <div class="rhead">Cashless Societies — Good for All?</div>
       <div class="rtext">
-        <p class="rp" data-p="1"><span class="pn">1</span><span><span class="rs">In 2016, Prime Minister Narendra Modi of India <b>ordered</b> the <b class="rw" data-nghia="the act of taking something away from a place">removal</b> of the 1,000 rupee note (valued at about $14.50).</span> <span class="rs">Most Indians were <b>upset</b> and ran to the bank to <b class="rw" data-nghia="to give something to someone who gives you something else">exchange</b> their money before it became useless.</span> <span class="rs">Modi's idea was to fight <b class="rw" data-nghia="dishonest behaviour, especially by people in power">corruption</b> and <b class="rw" data-nghia="when you avoid paying your taxes">tax evasion</b>, but the result was something else: millions of Indians joined the digital <b>economy</b>.</span></span></p>
-        <p class="rp" data-p="2"><span class="pn">2</span><span><span class="rs">Before Modi's order, cash was the most popular way to do business in India.</span> <span class="rs">According to some reports, 95 percent of all business was done in cash, and 90 percent of businesses did not have credit card readers or <b>accept</b> mobile payments.</span> <span class="rs">Now that has changed.</span> <span class="rs">Mobile payment companies <b>have become</b> popular.</span> <span class="rs">For example, Paytm, India's biggest mobile payment company, currently has 200 million registered users and 7 million sellers who accept payment.</span> <span class="rs">However, some are asking if a cashless society benefits everyone in India.</span></span></p>
-        <p class="rp" data-p="3"><span class="pn">3</span><span><span class="rs"><b class="rw" data-nghia="people who say that a person or idea is bad or wrong">Critics</b> worry that the poor will be hurt the most.</span> <span class="rs">Two hundred seventy million people live below the poverty line, which is like living on $1.25 a day in the United States.</span> <span class="rs">Many of those work in India's informal economy as day <b class="rw" data-nghia="people who do hard work with their hands">laborers</b>, housekeepers, drivers, and street <b class="rw" data-nghia="people who sell things, especially on the street">vendors</b>, for instance.</span> <span class="rs">Many cannot read or write and have always used cash.</span> <span class="rs">However, because the people who <b>employ</b> these workers use mobile payments, owning a smartphone is becoming necessary.</span></span></p>
-        <p class="rp" data-p="4"><span class="pn">4</span><span><span class="rs">Some street vendors <b>have accepted</b> the change and are using mobile payment apps, like Paytm.</span> <span class="rs">But others just can't.</span> <span class="rs">According to a study by Counterpoint Research, more than 1 billion Indians don't have smartphones.</span> <span class="rs">Smartphone prices are going down, but smartphones still are not cheap.</span> <span class="rs">When a government <b>creates</b> a cashless society, like Modi's government has, it must think about how to <b>include</b> the poor.</span> <span class="rs">Only then can a cashless society benefit everyone.</span></span></p>
+        <p class="rp" data-p="1"><span class="pn">1</span><span><span class="rs">On November 8, 2016, India's prime minister ordered a sudden change.</span> <span class="rs">From the next day, people could no longer use old 500-rupee and 1,000-rupee <b class="rw" data-nghia="paper money">notes</b> to pay in most places.</span> <span class="rs">A 1,000-rupee note was worth about $15.</span> <span class="rs">Many people were upset.</span> <span class="rs">They waited in long lines at banks to exchange their old notes.</span> <span class="rs">The government wanted to fight <b class="rw" data-nghia="dishonest behavior, especially by people in power">corruption</b>.</span> <span class="rs">It also wanted more people to pay without cash.</span></span></p>
+        <p class="rp" data-p="2"><span class="pn">2</span><span><span class="rs">Before the order, cash was the most common way to pay in India.</span> <span class="rs">One report puts cash at about 95 percent of payments.</span> <span class="rs">It also says about 90 percent of sellers did not take cards or phone payments.</span> <span class="rs">After the order, more people began using payment apps.</span> <span class="rs">In early 2017, one app said about 200 million people had signed up.</span></span></p>
+        <p class="rp" data-p="3"><span class="pn">3</span><span><span class="rs"><b class="rw" data-nghia="people who say an idea is bad or wrong">Critics</b> worried that poor people would be hurt the most.</span> <span class="rs">In 2011–12, about 270 million people in India lived below the national <b class="rw" data-nghia="the money a person needs to live">poverty line</b>.</span> <span class="rs">Many poor workers earn money in the <b class="rw" data-nghia="work that is not officially recorded">informal economy</b>.</span> <span class="rs">For example, they are <b class="rw" data-nghia="people paid each day for hard work">day laborers</b>, housekeepers, drivers and <b class="rw" data-nghia="people who sell things on the street">street vendors</b>.</span> <span class="rs">The people who employ them usually pay them in cash.</span></span></p>
+        <p class="rp" data-p="4"><span class="pn">4</span><span><span class="rs">Some street vendors began to use payment apps.</span> <span class="rs">But most people in India still did not use a smartphone.</span> <span class="rs">India had more than 1.3 billion people, and by early 2017 only about 300 million used one.</span> <span class="rs">A smartphone can cost more than some workers can afford.</span> <span class="rs">For example, a street vendor without a smartphone may have to ask customers to pay in cash.</span> <span class="rs">When a government creates a cashless society, it must include the poor.</span> <span class="rs">If it does not, a cashless society will not be good for everyone.</span></span></p>
       </div>
     </div>
     <div class="rws-right">
-      <div class="rhead">Questions 3–6 · Main idea of each paragraph</div>
+      <div class="rhead">Questions 2–5 · Main idea of each paragraph</div>
       <div class="rqs">
       <div class="qgroup">
-        <div class="qhead">Questions 3–6 · Main idea of each paragraph</div>
+        <div class="qhead">Questions 2–5 · Main idea of each paragraph</div>
         <span class="qrule">What is each paragraph mainly about? Choose <b>a</b>, <b>b</b> or <b>c</b>.</span>
-        <div class="qvi">Choose, then think of one reason. The teacher will call 2–3 students.</div>
-        <div class="qitem" data-qn="70"><div class="qt"><span class="qno">3</span>What is <b>paragraph 1</b> mainly about?</div>
-            <div class="qopt" data-q="m20">a · Who could be hurt the most</div>
-            <div class="qopt" data-q="m20" data-ok="">b · Removing a banknote: an unexpected result</div>
-            <div class="qopt" data-q="m20">c · Doing business before and after the order</div>
-          </div>
-        <div class="qitem" data-qn="43"><div class="qt"><span class="qno">4</span>What is <b>paragraph 2</b> mainly about?</div>
-            <div class="qopt" data-q="m21">a · Who could be hurt the most</div>
-            <div class="qopt" data-q="m21">b · Include the poor, or it won't work for everyone</div>
-            <div class="qopt" data-q="m21" data-ok="">c · Doing business before and after the order</div>
-          </div>
-        <div class="qitem" data-qn="44"><div class="qt"><span class="qno">5</span>What is <b>paragraph 3</b> mainly about?</div>
-            <div class="qopt" data-q="m22" data-ok="">a · Who could be hurt the most</div>
-            <div class="qopt" data-q="m22">b · Removing a banknote: an unexpected result</div>
-            <div class="qopt" data-q="m22">c · Include the poor, or it won't work for everyone</div>
-          </div>
-        <div class="qitem" data-qn="45"><div class="qt"><span class="qno">6</span>What is <b>paragraph 4</b> mainly about?</div>
-            <div class="qopt" data-q="m23">a · Removing a banknote: an unexpected result</div>
-            <div class="qopt" data-q="m23" data-ok="">b · Include the poor, or it won't work for everyone</div>
-            <div class="qopt" data-q="m23">c · Doing business before and after the order</div>
-          </div>
+        <div class="qvi">Read the whole paragraph. Choose its main idea, not one detail. — Đọc cả đoạn. Chọn ý chính, không chọn một chi tiết.</div>
+        <div class="qitem" data-qn="70" data-khoanh="ordered a sudden change"><div class="qt"><span class="qno">2</span>What is <b>paragraph 1</b> mainly about?</div><div class="qopt" data-q="m20" data-ok="">a · a sudden change to India's money and what happened next</div><div class="qopt" data-q="m20">b · how poor people earn money</div><div class="qopt" data-q="m20">c · why smartphones are expensive</div></div>
+        <div class="qitem" data-qn="43" data-khoanh="Before the order, cash was the most common way to pay in India|After the order, more people began using payment apps"><div class="qt"><span class="qno">3</span>What is <b>paragraph 2</b> mainly about?</div><div class="qopt" data-q="m21">a · who will be hurt the most</div><div class="qopt" data-q="m21" data-ok="">b · how payments changed after the order</div><div class="qopt" data-q="m21">c · how to include the poor</div></div>
+        <div class="qitem" data-qn="44" data-khoanh="Critics worried that poor people would be hurt the most"><div class="qt"><span class="qno">4</span>What is <b>paragraph 3</b> mainly about?</div><div class="qopt" data-q="m22" data-ok="">a · who could be hurt the most</div><div class="qopt" data-q="m22">b · why the notes were removed</div><div class="qopt" data-q="m22">c · how many people use apps</div></div>
+        <div class="qitem" data-qn="45" data-khoanh="most people in India still did not use a smartphone"><div class="qt"><span class="qno">5</span>What is <b>paragraph 4</b> mainly about?</div><div class="qopt" data-q="m23">a · how to exchange old notes</div><div class="qopt" data-q="m23">b · why cash was popular before</div><div class="qopt" data-q="m23" data-ok="">c · why poor people need help when a country goes cashless</div></div>
+      </div>
+      </div>
+    </div>
+  </div></div>
+<div class="ket"></div>
+<div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
+</section>
+<section class="phan" data-si="9" data-p="3">
+<div class="phead"><span class="pso">Phần 3/7</span> · 📖 Read · find the information · câu 6–8</div>
+
+<div class="cham"><div class="rws-body">
+    <div class="rws-left">
+      <div class="rhead">Cashless Societies — Good for All?</div>
+      <div class="rtext">
+        <p class="rp" data-p="1"><span class="pn">1</span><span><span class="rs">On November 8, 2016, India's prime minister ordered a sudden change.</span> <span class="rs">From the next day, people could no longer use old 500-rupee and 1,000-rupee <b class="rw" data-nghia="paper money">notes</b> to pay in most places.</span> <span class="rs">A 1,000-rupee note was worth about $15.</span> <span class="rs">Many people were upset.</span> <span class="rs">They waited in long lines at banks to exchange their old notes.</span> <span class="rs">The government wanted to fight <b class="rw" data-nghia="dishonest behavior, especially by people in power">corruption</b>.</span> <span class="rs">It also wanted more people to pay without cash.</span></span></p>
+        <p class="rp" data-p="2"><span class="pn">2</span><span><span class="rs">Before the order, cash was the most common way to pay in India.</span> <span class="rs">One report puts cash at about 95 percent of payments.</span> <span class="rs">It also says about 90 percent of sellers did not take cards or phone payments.</span> <span class="rs">After the order, more people began using payment apps.</span> <span class="rs">In early 2017, one app said about 200 million people had signed up.</span></span></p>
+        <p class="rp" data-p="3"><span class="pn">3</span><span><span class="rs"><b class="rw" data-nghia="people who say an idea is bad or wrong">Critics</b> worried that poor people would be hurt the most.</span> <span class="rs">In 2011–12, about 270 million people in India lived below the national <b class="rw" data-nghia="the money a person needs to live">poverty line</b>.</span> <span class="rs">Many poor workers earn money in the <b class="rw" data-nghia="work that is not officially recorded">informal economy</b>.</span> <span class="rs">For example, they are <b class="rw" data-nghia="people paid each day for hard work">day laborers</b>, housekeepers, drivers and <b class="rw" data-nghia="people who sell things on the street">street vendors</b>.</span> <span class="rs">The people who employ them usually pay them in cash.</span></span></p>
+        <p class="rp" data-p="4"><span class="pn">4</span><span><span class="rs">Some street vendors began to use payment apps.</span> <span class="rs">But most people in India still did not use a smartphone.</span> <span class="rs">India had more than 1.3 billion people, and by early 2017 only about 300 million used one.</span> <span class="rs">A smartphone can cost more than some workers can afford.</span> <span class="rs">For example, a street vendor without a smartphone may have to ask customers to pay in cash.</span> <span class="rs">When a government creates a cashless society, it must include the poor.</span> <span class="rs">If it does not, a cashless society will not be good for everyone.</span></span></p>
+      </div>
+    </div>
+    <div class="rws-right">
+      <div class="rhead">Questions 6–8 · Find the information</div>
+      <div class="rqs">
+      <div class="qgroup">
+        <div class="qhead">Questions 6–8 · Find the information</div>
+        <span class="qrule">Write <b>ONE WORD OR A NUMBER</b> from the text in each gap.</span>
+        <div class="qvi">Find the key word. Read the sentence with that word. — Tìm từ khoá, đọc câu chứa từ đó.</div>
+        <div class="qitem" data-qn="27"><div class="qline"><span class="qno">6</span>About <input class="gap" data-a="95" placeholder="number"> percent of payments used cash before the order.</div></div>
+        <div class="qitem" data-qn="29"><div class="qline"><span class="qno">7</span>In early 2017, about <input class="gap" data-a="200" placeholder="number"> million people joined one payment app.</div></div>
+        <div class="qitem" data-qn="30"><div class="qline"><span class="qno">8</span>Many poor workers, like drivers and street <input class="gap" data-a="vendors" placeholder="noun">, are paid in cash.</div></div>
       </div>
       </div>
     </div>
@@ -146,35 +289,34 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
 <section class="phan" data-si="10" data-p="4">
-<div class="phead"><span class="pso">Phần 4/6</span> · 📖 Read · India ¶1–2 · câu 7–11</div>
+<div class="phead"><span class="pso">Phần 4/7</span> · ✔ True or False · câu 9–12</div>
 
 <div class="cham"><div class="rws-body">
     <div class="rws-left">
       <div class="rhead">Cashless Societies — Good for All?</div>
       <div class="rtext">
-        <p class="rp" data-p="1"><span class="pn">1</span><span><span class="rs">In 2016, Prime Minister Narendra Modi of India <b>ordered</b> the <b class="rw" data-nghia="the act of taking something away from a place">removal</b> of the 1,000 rupee note (valued at about $14.50).</span> <span class="rs">Most Indians were <b>upset</b> and ran to the bank to <b class="rw" data-nghia="to give something to someone who gives you something else">exchange</b> their money before it became useless.</span> <span class="rs">Modi's idea was to fight <b class="rw" data-nghia="dishonest behaviour, especially by people in power">corruption</b> and <b class="rw" data-nghia="when you avoid paying your taxes">tax evasion</b>, but the result was something else: millions of Indians joined the digital <b>economy</b>.</span></span></p>
-        <p class="rp" data-p="2"><span class="pn">2</span><span><span class="rs">Before Modi's order, cash was the most popular way to do business in India.</span> <span class="rs">According to some reports, 95 percent of all business was done in cash, and 90 percent of businesses did not have credit card readers or <b>accept</b> mobile payments.</span> <span class="rs">Now that has changed.</span> <span class="rs">Mobile payment companies <b>have become</b> popular.</span> <span class="rs">For example, Paytm, India's biggest mobile payment company, currently has 200 million registered users and 7 million sellers who accept payment.</span> <span class="rs">However, some are asking if a cashless society benefits everyone in India.</span></span></p>
-        <p class="rp" data-p="3"><span class="pn">3</span><span><span class="rs"><b class="rw" data-nghia="people who say that a person or idea is bad or wrong">Critics</b> worry that the poor will be hurt the most.</span> <span class="rs">Two hundred seventy million people live below the poverty line, which is like living on $1.25 a day in the United States.</span> <span class="rs">Many of those work in India's informal economy as day <b class="rw" data-nghia="people who do hard work with their hands">laborers</b>, housekeepers, drivers, and street <b class="rw" data-nghia="people who sell things, especially on the street">vendors</b>, for instance.</span> <span class="rs">Many cannot read or write and have always used cash.</span> <span class="rs">However, because the people who <b>employ</b> these workers use mobile payments, owning a smartphone is becoming necessary.</span></span></p>
-        <p class="rp" data-p="4"><span class="pn">4</span><span><span class="rs">Some street vendors <b>have accepted</b> the change and are using mobile payment apps, like Paytm.</span> <span class="rs">But others just can't.</span> <span class="rs">According to a study by Counterpoint Research, more than 1 billion Indians don't have smartphones.</span> <span class="rs">Smartphone prices are going down, but smartphones still are not cheap.</span> <span class="rs">When a government <b>creates</b> a cashless society, like Modi's government has, it must think about how to <b>include</b> the poor.</span> <span class="rs">Only then can a cashless society benefit everyone.</span></span></p>
+        <p class="rp" data-p="1"><span class="pn">1</span><span><span class="rs">On November 8, 2016, India's prime minister ordered a sudden change.</span> <span class="rs">From the next day, people could no longer use old 500-rupee and 1,000-rupee <b class="rw" data-nghia="paper money">notes</b> to pay in most places.</span> <span class="rs">A 1,000-rupee note was worth about $15.</span> <span class="rs">Many people were upset.</span> <span class="rs">They waited in long lines at banks to exchange their old notes.</span> <span class="rs">The government wanted to fight <b class="rw" data-nghia="dishonest behavior, especially by people in power">corruption</b>.</span> <span class="rs">It also wanted more people to pay without cash.</span></span></p>
+        <p class="rp" data-p="2"><span class="pn">2</span><span><span class="rs">Before the order, cash was the most common way to pay in India.</span> <span class="rs">One report puts cash at about 95 percent of payments.</span> <span class="rs">It also says about 90 percent of sellers did not take cards or phone payments.</span> <span class="rs">After the order, more people began using payment apps.</span> <span class="rs">In early 2017, one app said about 200 million people had signed up.</span></span></p>
+        <p class="rp" data-p="3"><span class="pn">3</span><span><span class="rs"><b class="rw" data-nghia="people who say an idea is bad or wrong">Critics</b> worried that poor people would be hurt the most.</span> <span class="rs">In 2011–12, about 270 million people in India lived below the national <b class="rw" data-nghia="the money a person needs to live">poverty line</b>.</span> <span class="rs">Many poor workers earn money in the <b class="rw" data-nghia="work that is not officially recorded">informal economy</b>.</span> <span class="rs">For example, they are <b class="rw" data-nghia="people paid each day for hard work">day laborers</b>, housekeepers, drivers and <b class="rw" data-nghia="people who sell things on the street">street vendors</b>.</span> <span class="rs">The people who employ them usually pay them in cash.</span></span></p>
+        <p class="rp" data-p="4"><span class="pn">4</span><span><span class="rs">Some street vendors began to use payment apps.</span> <span class="rs">But most people in India still did not use a smartphone.</span> <span class="rs">India had more than 1.3 billion people, and by early 2017 only about 300 million used one.</span> <span class="rs">A smartphone can cost more than some workers can afford.</span> <span class="rs">For example, a street vendor without a smartphone may have to ask customers to pay in cash.</span> <span class="rs">When a government creates a cashless society, it must include the poor.</span> <span class="rs">If it does not, a cashless society will not be good for everyone.</span></span></p>
       </div>
     </div>
     <div class="rws-right">
-      <div class="rhead">Questions 7–11</div>
+      <div class="rhead">Questions 9–12 · Fact or opinion · True or False</div>
       <div class="rqs">
       <div class="qgroup">
-        <div class="qhead">Questions 7–8 · Multiple choice</div>
+        <div class="qhead">Questions 9–10 · Fact or opinion</div>
         <span class="qrule">Choose the correct letter, <b>a</b>, <b>b</b> or <b>c</b></span>
-        <div class="qvi">Scan for the key words, then read the whole sentence.</div>
-        <div class="qitem" data-qn="25"><div class="qt"><span class="qno">7</span>Why did Modi remove the 1,000 rupee note?</div><div class="qopt" data-q="m3" data-ok="">a · to reduce corruption and tax evasion</div><div class="qopt" data-q="m3">b · to bring millions of people into the digital economy</div><div class="qopt" data-q="m3">c · to help mobile payment companies grow</div></div>
-        <div class="qitem" data-qn="32"><div class="qt"><span class="qno">8</span>According to Counterpoint Research, how many people in India have no smartphone?</div><div class="qopt" data-q="m10">a · 500 million</div><div class="qopt" data-q="m10">b · 270 million</div><div class="qopt" data-q="m10" data-ok="">c · more than 1 billion</div></div>
+        <div class="qvi">A fact can be checked. An opinion is what someone thinks. — Fact kiểm chứng được; opinion là điều ai đó nghĩ.</div>
+        <div class="qitem" data-qn="201" data-khoanh="about 270 million people in India lived below the national poverty line"><div class="qt"><span class="qno">9</span>Which statement gives a <b>fact</b>?</div><div class="qopt" data-q="c2f1" data-ok="">a · About 270 million people in India lived below the national poverty line in 2011–12.</div><div class="qopt" data-q="c2f1">b · Poor workers should use payment apps.</div><div class="qopt" data-q="c2f1">c · Going cashless is best for every shop.</div></div>
+        <div class="qitem" data-qn="202" data-khoanh="it must include the poor"><div class="qt"><span class="qno">10</span>Which statement gives an <b>opinion</b> from the article?</div><div class="qopt" data-q="c2f2">a · A 1,000-rupee note was worth about $15.</div><div class="qopt" data-q="c2f2" data-ok="">b · A cashless society must include the poor.</div><div class="qopt" data-q="c2f2">c · In early 2017, one app had about 200 million sign-ups.</div></div>
       </div>
       <div class="qgroup">
-        <div class="qhead">Questions 9–11 · Complete the sentences</div>
-        <span class="qrule">Write <b>ONE WORD AND/OR A NUMBER</b> from the passage for each answer.</span>
-        <div class="qvi">Scan the text and copy the words exactly.</div>
-        <div class="qitem" data-qn="27"><div class="qline"><span class="qno">9</span>In US dollars, the 1,000 rupee note had a value of about <input class="gap" data-a="$14.50|14.50" placeholder="number">.</div></div>
-        <div class="qitem" data-qn="29"><div class="qline"><span class="qno">10</span>About <input class="gap" data-a="200" placeholder="number"> million people have signed up to use Paytm.</div></div>
-        <div class="qitem" data-qn="30"><div class="qline"><span class="qno">11</span>As employers move to mobile payments, poor workers increasingly need a <input class="gap" data-a="smartphone" placeholder="noun">.</div></div>
+        <div class="qhead">Questions 11–12 · True or False</div>
+        <span class="qrule">Choose <b>TRUE</b> or <b>FALSE</b>. Find the sentence in the text.</span>
+        <div class="qvi">Then correct the FALSE sentence out loud.</div>
+        <div class="qitem" data-khoanh="could no longer use old 500-rupee and 1,000-rupee notes to pay in most places" data-qn="37"><div class="tfrow tfcheck"><div class="qt"><span class="qno">11</span>After the change, people could still pay with old notes in most places.</div><div class="tfwrap"><div class="qopt" data-q="tf27">True</div><div class="qopt" data-q="tf27" data-ok="">False</div></div><span class="fix">✓ From the next day, people could <b>no longer</b> use the old notes in most places.</span></div></div>
+        <div class="qitem" data-khoanh="Some street vendors began to use payment apps" data-qn="38"><div class="tfrow tfcheck"><div class="qt"><span class="qno">12</span>Some street vendors started using payment apps.</div><div class="tfwrap"><div class="qopt" data-q="tf28" data-ok="">True</div><div class="qopt" data-q="tf28">False</div></div></div></div>
       </div>
       </div>
     </div>
@@ -182,67 +324,83 @@ input.gap.dung{ border-color:var(--green); background:#e7fbef; } input.gap.sai{ 
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
-<section class="phan" data-si="11" data-p="5">
-<div class="phead"><span class="pso">Phần 5/6</span> · ✔ True or False · câu 12–16</div>
+<section class="phan" data-si="16" data-p="5" id="extra">
+<div class="phead"><span class="pso">Phần 5/7 · EXTRA</span> · 🔎 Word Hunt · Round 1 · câu 13–17</div>
+<details class="hoc"><summary>📘 Học trước khi làm · ✍ Use the text</summary><div class="kick k-green"><span class="dot"></span>✍ Use the text · not graded</div>
+  <h2>Use the text to complete your frame.</h2>
+  <div class="sub">Write one fact from the article. If you have time, add your opinion and give a reason.</div><div class="vi">Vế 1 bắt buộc: một fact trong bài. Em khá viết thêm vế 2: ý kiến của em và lý do.</div>
+  <div class="card"><div class="big">One fact from paragraph ___ is that ___.</div></div>
+  <div class="card"><div class="big">I think a cashless society <b>is / is not</b> good for everyone because ___.</div></div>
+  <div class="sub goiY">💡 Help: 2016 · 95 percent · early 2017 · 1.3 billion people</div></details>
+<div class="cham"><div class="kick k-sky"><span class="dot"></span>🎮 Game cuối buổi · Word Hunt · Round 1</div>
+  <h2>Find it fast 🔎</h2>
+<div class="vi">Mỗi lần một từ — chạm thật nhanh đúng từ ấy trong đoạn văn ⏱.</div>
+  <div class="dictBar"><span class="dictSo">Câu tiếp: 1/5</span><span class="dictDem"></span></div>
+  <div class="dictGhi">📌 Bắt buộc ở nhà (5 từ) — mỗi lần một từ: chạm đúng từ ấy trong đoạn văn. Xong cả 5 thì bấm 📤 Nộp bài.</div>
+  <div class="whCho"></div>
+  <div class="grid">
+    <div class="crow dictRow" data-qn="120" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">13</span></span>Find: <b class="whDich">upset</b> <input class="gap" data-a="upset" readonly></div>
+    <div class="crow dictRow" data-qn="121" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">14</span></span>Find: <b class="whDich">cash</b> <input class="gap" data-a="cash" readonly></div>
+    <div class="crow dictRow" data-qn="122" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">15</span></span>Find: <b class="whDich">customers</b> <input class="gap" data-a="customers" readonly></div>
+    <div class="crow dictRow" data-qn="123" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">16</span></span>Find: <b class="whDich">November</b> <input class="gap" data-a="November" readonly></div>
+    <div class="crow dictRow" data-qn="124" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">17</span></span>Find: <b class="whDich">2017</b> <input class="gap" data-a="2017" readonly></div>
+  </div>
+  <div class="whBao"></div>
+    <div class="whDoan" data-qn="120"><p><span class="wh">On</span> <span class="wh">November</span> <span class="wh">8,</span> <span class="wh">2016,</span> <span class="wh">India's</span> <span class="wh">prime</span> <span class="wh">minister</span> <span class="wh">ordered</span> <span class="wh">a</span> <span class="wh">sudden</span> <span class="wh">change.</span> <span class="wh">From</span> <span class="wh">the</span> <span class="wh">next</span> <span class="wh">day,</span> <span class="wh">people</span> <span class="wh">could</span> <span class="wh">no</span> <span class="wh">longer</span> <span class="wh">use</span> <span class="wh">old</span> <span class="wh">500-rupee</span> <span class="wh">and</span> <span class="wh">1,000-rupee</span> <span class="wh">notes</span> <span class="wh">to</span> <span class="wh">pay</span> <span class="wh">in</span> <span class="wh">most</span> <span class="wh">places.</span> <span class="wh">A</span> <span class="wh">1,000-rupee</span> <span class="wh">note</span> <span class="wh">was</span> <span class="wh">worth</span> <span class="wh">about</span> <span class="wh">$15.</span> <span class="wh">Many</span> <span class="wh">people</span> <span class="wh">were</span> <span class="wh">upset.</span> <span class="wh">They</span> <span class="wh">waited</span> <span class="wh">in</span> <span class="wh">long</span> <span class="wh">lines</span> <span class="wh">at</span> <span class="wh">banks</span> <span class="wh">to</span> <span class="wh">exchange</span> <span class="wh">their</span> <span class="wh">old</span> <span class="wh">notes.</span> <span class="wh">The</span> <span class="wh">government</span> <span class="wh">wanted</span> <span class="wh">to</span> <span class="wh">fight</span> <span class="wh">corruption.</span> <span class="wh">It</span> <span class="wh">also</span> <span class="wh">wanted</span> <span class="wh">more</span> <span class="wh">people</span> <span class="wh">to</span> <span class="wh">pay</span> <span class="wh">without</span> <span class="wh">cash.</span> <span class="wh">Before</span> <span class="wh">the</span> <span class="wh">order,</span> <span class="wh">cash</span> <span class="wh">was</span> <span class="wh">the</span> <span class="wh">most</span> <span class="wh">common</span> <span class="wh">way</span> <span class="wh">to</span> <span class="wh">pay</span> <span class="wh">in</span> <span class="wh">India.</span> <span class="wh">One</span> <span class="wh">report</span> <span class="wh">puts</span> <span class="wh">cash</span> <span class="wh">at</span> <span class="wh">about</span> <span class="wh">95</span> <span class="wh">percent</span> <span class="wh">of</span> <span class="wh">payments.</span></p></div>
+    <div class="whDoan" data-qn="121"><p><span class="wh">Critics</span> <span class="wh">worried</span> <span class="wh">that</span> <span class="wh">poor</span> <span class="wh">people</span> <span class="wh">would</span> <span class="wh">be</span> <span class="wh">hurt</span> <span class="wh">the</span> <span class="wh">most.</span> <span class="wh">In</span> <span class="wh">2011–12,</span> <span class="wh">about</span> <span class="wh">270</span> <span class="wh">million</span> <span class="wh">people</span> <span class="wh">in</span> <span class="wh">India</span> <span class="wh">lived</span> <span class="wh">below</span> <span class="wh">the</span> <span class="wh">national</span> <span class="wh">poverty</span> <span class="wh">line.</span> <span class="wh">Many</span> <span class="wh">poor</span> <span class="wh">workers</span> <span class="wh">earn</span> <span class="wh">money</span> <span class="wh">in</span> <span class="wh">the</span> <span class="wh">informal</span> <span class="wh">economy.</span> <span class="wh">For</span> <span class="wh">example,</span> <span class="wh">they</span> <span class="wh">are</span> <span class="wh">day</span> <span class="wh">laborers,</span> <span class="wh">housekeepers,</span> <span class="wh">drivers</span> <span class="wh">and</span> <span class="wh">street</span> <span class="wh">vendors.</span> <span class="wh">The</span> <span class="wh">people</span> <span class="wh">who</span> <span class="wh">employ</span> <span class="wh">them</span> <span class="wh">usually</span> <span class="wh">pay</span> <span class="wh">them</span> <span class="wh">in</span> <span class="wh">cash.</span> <span class="wh">Some</span> <span class="wh">street</span> <span class="wh">vendors</span> <span class="wh">began</span> <span class="wh">to</span> <span class="wh">use</span> <span class="wh">payment</span> <span class="wh">apps.</span> <span class="wh">But</span> <span class="wh">most</span> <span class="wh">people</span> <span class="wh">in</span> <span class="wh">India</span> <span class="wh">still</span> <span class="wh">did</span> <span class="wh">not</span> <span class="wh">use</span> <span class="wh">a</span> <span class="wh">smartphone.</span> <span class="wh">India</span> <span class="wh">had</span> <span class="wh">more</span> <span class="wh">than</span> <span class="wh">1.3</span> <span class="wh">billion</span> <span class="wh">people,</span> <span class="wh">and</span> <span class="wh">by</span> <span class="wh">early</span> <span class="wh">2017</span> <span class="wh">only</span> <span class="wh">about</span> <span class="wh">300</span> <span class="wh">million</span> <span class="wh">used</span> <span class="wh">one.</span></p></div>
+    <div class="whDoan" data-qn="122"><p><span class="wh">But</span> <span class="wh">most</span> <span class="wh">people</span> <span class="wh">in</span> <span class="wh">India</span> <span class="wh">still</span> <span class="wh">did</span> <span class="wh">not</span> <span class="wh">use</span> <span class="wh">a</span> <span class="wh">smartphone.</span> <span class="wh">India</span> <span class="wh">had</span> <span class="wh">more</span> <span class="wh">than</span> <span class="wh">1.3</span> <span class="wh">billion</span> <span class="wh">people,</span> <span class="wh">and</span> <span class="wh">by</span> <span class="wh">early</span> <span class="wh">2017</span> <span class="wh">only</span> <span class="wh">about</span> <span class="wh">300</span> <span class="wh">million</span> <span class="wh">used</span> <span class="wh">one.</span> <span class="wh">A</span> <span class="wh">smartphone</span> <span class="wh">can</span> <span class="wh">cost</span> <span class="wh">more</span> <span class="wh">than</span> <span class="wh">some</span> <span class="wh">workers</span> <span class="wh">can</span> <span class="wh">afford.</span> <span class="wh">For</span> <span class="wh">example,</span> <span class="wh">a</span> <span class="wh">street</span> <span class="wh">vendor</span> <span class="wh">without</span> <span class="wh">a</span> <span class="wh">smartphone</span> <span class="wh">may</span> <span class="wh">have</span> <span class="wh">to</span> <span class="wh">ask</span> <span class="wh">customers</span> <span class="wh">to</span> <span class="wh">pay</span> <span class="wh">in</span> <span class="wh">cash.</span> <span class="wh">When</span> <span class="wh">a</span> <span class="wh">government</span> <span class="wh">creates</span> <span class="wh">a</span> <span class="wh">cashless</span> <span class="wh">society,</span> <span class="wh">it</span> <span class="wh">must</span> <span class="wh">include</span> <span class="wh">the</span> <span class="wh">poor.</span> <span class="wh">If</span> <span class="wh">it</span> <span class="wh">does</span> <span class="wh">not,</span> <span class="wh">a</span> <span class="wh">cashless</span> <span class="wh">society</span> <span class="wh">will</span> <span class="wh">not</span> <span class="wh">be</span> <span class="wh">good</span> <span class="wh">for</span> <span class="wh">everyone.</span></p></div>
+    <div class="whDoan" data-qn="123"><p><span class="wh">On</span> <span class="wh">November</span> <span class="wh">8,</span> <span class="wh">2016,</span> <span class="wh">India's</span> <span class="wh">prime</span> <span class="wh">minister</span> <span class="wh">ordered</span> <span class="wh">a</span> <span class="wh">sudden</span> <span class="wh">change.</span> <span class="wh">From</span> <span class="wh">the</span> <span class="wh">next</span> <span class="wh">day,</span> <span class="wh">people</span> <span class="wh">could</span> <span class="wh">no</span> <span class="wh">longer</span> <span class="wh">use</span> <span class="wh">old</span> <span class="wh">500-rupee</span> <span class="wh">and</span> <span class="wh">1,000-rupee</span> <span class="wh">notes</span> <span class="wh">to</span> <span class="wh">pay</span> <span class="wh">in</span> <span class="wh">most</span> <span class="wh">places.</span> <span class="wh">A</span> <span class="wh">1,000-rupee</span> <span class="wh">note</span> <span class="wh">was</span> <span class="wh">worth</span> <span class="wh">about</span> <span class="wh">$15.</span> <span class="wh">Many</span> <span class="wh">people</span> <span class="wh">were</span> <span class="wh">upset.</span> <span class="wh">They</span> <span class="wh">waited</span> <span class="wh">in</span> <span class="wh">long</span> <span class="wh">lines</span> <span class="wh">at</span> <span class="wh">banks</span> <span class="wh">to</span> <span class="wh">exchange</span> <span class="wh">their</span> <span class="wh">old</span> <span class="wh">notes.</span> <span class="wh">The</span> <span class="wh">government</span> <span class="wh">wanted</span> <span class="wh">to</span> <span class="wh">fight</span> <span class="wh">corruption.</span></p></div>
+    <div class="whDoan" data-qn="124"><p><span class="wh">It</span> <span class="wh">also</span> <span class="wh">wanted</span> <span class="wh">more</span> <span class="wh">people</span> <span class="wh">to</span> <span class="wh">pay</span> <span class="wh">without</span> <span class="wh">cash.</span> <span class="wh">Before</span> <span class="wh">the</span> <span class="wh">order,</span> <span class="wh">cash</span> <span class="wh">was</span> <span class="wh">the</span> <span class="wh">most</span> <span class="wh">common</span> <span class="wh">way</span> <span class="wh">to</span> <span class="wh">pay</span> <span class="wh">in</span> <span class="wh">India.</span> <span class="wh">One</span> <span class="wh">report</span> <span class="wh">puts</span> <span class="wh">cash</span> <span class="wh">at</span> <span class="wh">about</span> <span class="wh">95</span> <span class="wh">percent</span> <span class="wh">of</span> <span class="wh">payments.</span> <span class="wh">It</span> <span class="wh">also</span> <span class="wh">says</span> <span class="wh">about</span> <span class="wh">90</span> <span class="wh">percent</span> <span class="wh">of</span> <span class="wh">sellers</span> <span class="wh">did</span> <span class="wh">not</span> <span class="wh">take</span> <span class="wh">cards</span> <span class="wh">or</span> <span class="wh">phone</span> <span class="wh">payments.</span> <span class="wh">After</span> <span class="wh">the</span> <span class="wh">order,</span> <span class="wh">more</span> <span class="wh">people</span> <span class="wh">began</span> <span class="wh">using</span> <span class="wh">payment</span> <span class="wh">apps.</span> <span class="wh">In</span> <span class="wh">early</span> <span class="wh">2017,</span> <span class="wh">one</span> <span class="wh">app</span> <span class="wh">said</span> <span class="wh">about</span> <span class="wh">200</span> <span class="wh">million</span> <span class="wh">people</span> <span class="wh">had</span> <span class="wh">signed</span> <span class="wh">up.</span> <span class="wh">Critics</span> <span class="wh">worried</span> <span class="wh">that</span> <span class="wh">poor</span> <span class="wh">people</span> <span class="wh">would</span> <span class="wh">be</span> <span class="wh">hurt</span> <span class="wh">the</span> <span class="wh">most.</span> <span class="wh">In</span> <span class="wh">2011–12,</span> <span class="wh">about</span> <span class="wh">270</span> <span class="wh">million</span> <span class="wh">people</span> <span class="wh">in</span> <span class="wh">India</span> <span class="wh">lived</span> <span class="wh">below</span> <span class="wh">the</span> <span class="wh">national</span> <span class="wh">poverty</span> <span class="wh">line.</span></p></div></div>
+<div class="ket"></div>
+<div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
+</section>
+<section class="phan" data-si="17" data-p="6">
+<div class="phead"><span class="pso">Phần 6/7 · EXTRA</span> · ✍ Vocabulary B · fill the gap · câu 18–23</div>
 
-<div class="cham"><div class="rws-body">
-    <div class="rws-left">
-      <div class="rhead">Cashless Societies — Good for All?</div>
-      <div class="rtext">
-        <p class="rp" data-p="1"><span class="pn">1</span><span><span class="rs">In 2016, Prime Minister Narendra Modi of India <b>ordered</b> the <b class="rw" data-nghia="the act of taking something away from a place">removal</b> of the 1,000 rupee note (valued at about $14.50).</span> <span class="rs">Most Indians were <b>upset</b> and ran to the bank to <b class="rw" data-nghia="to give something to someone who gives you something else">exchange</b> their money before it became useless.</span> <span class="rs">Modi's idea was to fight <b class="rw" data-nghia="dishonest behaviour, especially by people in power">corruption</b> and <b class="rw" data-nghia="when you avoid paying your taxes">tax evasion</b>, but the result was something else: millions of Indians joined the digital <b>economy</b>.</span></span></p>
-        <p class="rp" data-p="2"><span class="pn">2</span><span><span class="rs">Before Modi's order, cash was the most popular way to do business in India.</span> <span class="rs">According to some reports, 95 percent of all business was done in cash, and 90 percent of businesses did not have credit card readers or <b>accept</b> mobile payments.</span> <span class="rs">Now that has changed.</span> <span class="rs">Mobile payment companies <b>have become</b> popular.</span> <span class="rs">For example, Paytm, India's biggest mobile payment company, currently has 200 million registered users and 7 million sellers who accept payment.</span> <span class="rs">However, some are asking if a cashless society benefits everyone in India.</span></span></p>
-        <p class="rp" data-p="3"><span class="pn">3</span><span><span class="rs"><b class="rw" data-nghia="people who say that a person or idea is bad or wrong">Critics</b> worry that the poor will be hurt the most.</span> <span class="rs">Two hundred seventy million people live below the poverty line, which is like living on $1.25 a day in the United States.</span> <span class="rs">Many of those work in India's informal economy as day <b class="rw" data-nghia="people who do hard work with their hands">laborers</b>, housekeepers, drivers, and street <b class="rw" data-nghia="people who sell things, especially on the street">vendors</b>, for instance.</span> <span class="rs">Many cannot read or write and have always used cash.</span> <span class="rs">However, because the people who <b>employ</b> these workers use mobile payments, owning a smartphone is becoming necessary.</span></span></p>
-        <p class="rp" data-p="4"><span class="pn">4</span><span><span class="rs">Some street vendors <b>have accepted</b> the change and are using mobile payment apps, like Paytm.</span> <span class="rs">But others just can't.</span> <span class="rs">According to a study by Counterpoint Research, more than 1 billion Indians don't have smartphones.</span> <span class="rs">Smartphone prices are going down, but smartphones still are not cheap.</span> <span class="rs">When a government <b>creates</b> a cashless society, like Modi's government has, it must think about how to <b>include</b> the poor.</span> <span class="rs">Only then can a cashless society benefit everyone.</span></span></p>
-      </div>
-    </div>
-    <div class="rws-right">
-      <div class="rhead">Questions 12–16 · True / False / Not Given</div>
-      <div class="rqs">
-      <div class="qgroup">
-        <div class="qhead">Questions 12–16 · True / False / Not Given</div>
-        <span class="qrule">Choose <b>TRUE</b> if the statement agrees with the passage, <b>FALSE</b> if it disagrees, <b>NOT GIVEN</b> if there is no information.</span>
-        <div class="qvi">Then correct the FALSE sentences out loud.</div>
-        <div class="qitem" data-qn="37"><div class="tfrow tfcheck"><div class="qt"><span class="qno">12</span>Most Indians were happy when the 1,000 rupee note was removed.</div><div class="tfwrap"><div class="qopt" data-q="tf27">True</div><div class="qopt" data-q="tf27" data-ok="">False</div><div class="qopt" data-q="tf27">Not Given</div></div><span class="fix">✓ Most Indians were <b>upset</b> and ran to the bank.</span></div></div>
-        <div class="qitem" data-qn="38"><div class="tfrow tfcheck"><div class="qt"><span class="qno">13</span>Before the order, most businesses in India could not take mobile payments.</div><div class="tfwrap"><div class="qopt" data-q="tf28" data-ok="">True</div><div class="qopt" data-q="tf28">False</div><div class="qopt" data-q="tf28">Not Given</div></div></div></div>
-        <div class="qitem" data-qn="39"><div class="tfrow tfcheck"><div class="qt"><span class="qno">14</span>Paytm was started by the Indian government.</div><div class="tfwrap"><div class="qopt" data-q="tf29">True</div><div class="qopt" data-q="tf29">False</div><div class="qopt" data-q="tf29" data-ok="">Not Given</div></div><span class="fix">✓ The article does not say who started Paytm.</span></div></div>
-        <div class="qitem" data-qn="40"><div class="tfrow tfcheck"><div class="qt"><span class="qno">15</span>A large number of poor workers in India are unable to read.</div><div class="tfwrap"><div class="qopt" data-q="tf30" data-ok="">True</div><div class="qopt" data-q="tf30">False</div><div class="qopt" data-q="tf30">Not Given</div></div></div></div>
-        <div class="qitem" data-qn="41"><div class="tfrow tfcheck"><div class="qt"><span class="qno">16</span>Smartphones in India are becoming more expensive.</div><div class="tfwrap"><div class="qopt" data-q="tf31">True</div><div class="qopt" data-q="tf31" data-ok="">False</div><div class="qopt" data-q="tf31">Not Given</div></div><span class="fix">✓ Smartphone prices are going <b>down</b>.</span></div></div>
-      </div>
-      </div>
-    </div>
-  </div></div>
-<div class="ket"></div>
-<div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
-</section>
-<section class="phan" data-si="17" data-p="6" id="extra">
-<div class="phead"><span class="pso">Phần 6/6 · EXTRA</span> · ✍ Vocabulary B · fill the gap · câu 17–22</div>
-<details class="hoc"><summary>📘 Học trước khi làm · 🏠 Ở chỗ em thì sao?</summary><div class="kick k-green"><span class="dot"></span>Now about you · not graded</div>
-  <h2>What about where you live? 🏠</h2>
-  <div class="note">
-    <div class="sub">India removed the 1,000 rupee note. <b>Have payment habits changed where you live?</b></div>
-    <div class="vi">Ấn Độ bỏ tờ 1.000 rupee. Ở chỗ em, cách mọi người trả tiền có đổi không?</div>
-    <div class="sub">💡 What could help poor people use mobile payments? <b>Think alone for 30 seconds. Give one idea and one example.</b> The teacher will call 2–3 students.</div>
-    <div class="vi">Điều gì giúp người nghèo dùng được thanh toán di động? Tự nghĩ 30 giây, nêu một ý và một ví dụ — thầy gọi 2–3 em.</div>
-    <div class="vi">📝 Nói miệng, không chấm điểm.</div>
-  </div></details>
 <div class="cham"><div class="kick k-green"><span class="dot"></span>✍ Vocabulary · complete the sentences</div>
   <h2>Which word fits? 🌏💵</h2>
 <div class="vi">Chọn từ hợp nghĩa điền vào chỗ trống.</div>
-  <div class="sub">Chọn từ đúng cho mỗi câu. Bốn lựa chọn <b>cùng từ loại</b>, chỉ một từ hợp nghĩa.</div>
+  <div class="sub">Choose the best word for each sentence.</div><div class="vi">Bốn lựa chọn <b>cùng từ loại</b>, chỉ một từ hợp nghĩa.</div>
   <div class="grid">
-    <div class="crow" data-qn="86"><span class="qno">17</span>Please <select class="gap" data-a="exchange"><option value="">— choose —</option><option value="print">print</option><option value="exchange">exchange</option><option value="employ">employ</option><option value="include">include</option></select> this fifty-dollar note for five ten-dollar notes.</div>
-    <div class="crow" data-qn="87"><span class="qno">18</span>New payment apps <select class="gap" data-a="create"><option value="">— choose —</option><option value="accept">accept</option><option value="employ">employ</option><option value="create">create</option><option value="exchange">exchange</option></select> jobs for young programmers.</div>
-    <div class="crow" data-qn="88"><span class="qno">19</span>Tourism is an important part of the country’s <select class="gap" data-a="economy"><option value="">— choose —</option><option value="crime">crime</option><option value="fee">fee</option><option value="account">account</option><option value="economy">economy</option></select> because it brings in money and jobs.</div>
-    <div class="crow" data-qn="89"><span class="qno">20</span>To <select class="gap" data-a="employ"><option value="">— choose —</option><option value="employ">employ</option><option value="accept">accept</option><option value="create">create</option><option value="include">include</option></select> people is to give them paid work.</div>
-    <div class="crow" data-qn="90"><span class="qno">21</span>The new rules must <select class="gap" data-a="include"><option value="">— choose —</option><option value="exchange">exchange</option><option value="include">include</option><option value="create">create</option><option value="employ">employ</option></select> people who have no smartphone.</div>
-    <div class="crow" data-qn="91"><span class="qno">22</span>Many farmers were <select class="gap" data-a="upset"><option value="">— choose —</option><option value="famous">famous</option><option value="cheap">cheap</option><option value="upset">upset</option><option value="empty">empty</option></select> when they could no longer pay with the old notes.</div>
+    <div class="crow" data-qn="86"><span class="qno">18</span>Please <select class="gap" data-a="exchange"><option value="">— choose —</option><option value="print">print</option><option value="exchange">exchange</option><option value="employ">employ</option><option value="include">include</option></select> this fifty-dollar note for five ten-dollar notes.</div>
+    <div class="crow" data-qn="87"><span class="qno">19</span>New payment apps <select class="gap" data-a="create"><option value="">— choose —</option><option value="accept">accept</option><option value="employ">employ</option><option value="create">create</option><option value="exchange">exchange</option></select> jobs for young programmers.</div>
+    <div class="crow" data-qn="88"><span class="qno">20</span>Tourism is an important part of the country’s <select class="gap" data-a="economy"><option value="">— choose —</option><option value="crime">crime</option><option value="fee">fee</option><option value="account">account</option><option value="economy">economy</option></select> because it brings in money and jobs.</div>
+    <div class="crow" data-qn="89"><span class="qno">21</span>To <select class="gap" data-a="employ"><option value="">— choose —</option><option value="employ">employ</option><option value="accept">accept</option><option value="create">create</option><option value="include">include</option></select> people is to give them paid work.</div>
+    <div class="crow" data-qn="90"><span class="qno">22</span>The new rules must <select class="gap" data-a="include"><option value="">— choose —</option><option value="exchange">exchange</option><option value="include">include</option><option value="create">create</option><option value="employ">employ</option></select> people who have no smartphone.</div>
+    <div class="crow" data-qn="91"><span class="qno">23</span>Many farmers were <select class="gap" data-a="upset"><option value="">— choose —</option><option value="famous">famous</option><option value="cheap">cheap</option><option value="upset">upset</option><option value="empty">empty</option></select> when they could no longer pay with the old notes.</div>
   </div></div>
+<div class="ket"></div>
+<div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
+</section>
+<section class="phan" data-si="18" data-p="7">
+<div class="phead"><span class="pso">Phần 7/7 · EXTRA</span> · 🔎 Word Hunt · Round 2 · câu 24–28</div>
+
+<div class="cham"><div class="kick k-sky"><span class="dot"></span>🎮 Word Hunt · Round 2 · ở nhà</div>
+  <h2>Find it fast 🔎</h2>
+<div class="vi">Đọc nghĩa tiếng Anh — chạm thật nhanh từ đúng trong đoạn văn ⏱.</div>
+  <div class="dictBar"><span class="dictSo">Câu tiếp: 1/5</span><span class="dictDem"></span></div>
+  <div class="dictGhi">⭐ Tự chọn ở nhà (5 từ) — mỗi lần một nghĩa: chạm từ có nghĩa ấy trong đoạn văn. Xong cả 5 thì bấm 📤 Nộp bài. Chạm ĐÚNG DẠNG từ trong đoạn (có thể có -s, -ed…). Tap the word exactly as it appears in the passage.</div>
+  <div class="whCho"></div>
+  <div class="grid">
+    <div class="crow dictRow" data-qn="125" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">24</span></span>Find the word that means: <i class="whDich">to give one thing and receive another in return</i> <input class="gap" data-a="exchange" readonly></div>
+    <div class="crow dictRow" data-qn="126" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">25</span></span>Find the word that means: <i class="whDich">to make something new</i> <input class="gap" data-a="creates" readonly></div>
+    <div class="crow dictRow" data-qn="127" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">26</span></span>Find the word that means: <i class="whDich">the system of money and business in a country</i> <input class="gap" data-a="economy" readonly></div>
+    <div class="crow dictRow" data-qn="128" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">27</span></span>Find the word that means: <i class="whDich">to pay someone to work for you</i> <input class="gap" data-a="employ" readonly></div>
+    <div class="crow dictRow" data-qn="129" data-dt-a="0.00" data-dt-b="1.00"><span class="dictDau"><span class="qno">28</span></span>Find the word that means: <i class="whDich">to have someone or something as part of a group</i> <input class="gap" data-a="include" readonly></div>
+  </div>
+  <div class="whBao"></div>
+    <div class="whDoan" data-qn="125"><p><span class="wh">On</span> <span class="wh">November</span> <span class="wh">8,</span> <span class="wh">2016,</span> <span class="wh">India's</span> <span class="wh">prime</span> <span class="wh">minister</span> <span class="wh">ordered</span> <span class="wh">a</span> <span class="wh">sudden</span> <span class="wh">change.</span> <span class="wh">From</span> <span class="wh">the</span> <span class="wh">next</span> <span class="wh">day,</span> <span class="wh">people</span> <span class="wh">could</span> <span class="wh">no</span> <span class="wh">longer</span> <span class="wh">use</span> <span class="wh">old</span> <span class="wh">500-rupee</span> <span class="wh">and</span> <span class="wh">1,000-rupee</span> <span class="wh">notes</span> <span class="wh">to</span> <span class="wh">pay</span> <span class="wh">in</span> <span class="wh">most</span> <span class="wh">places.</span> <span class="wh">A</span> <span class="wh">1,000-rupee</span> <span class="wh">note</span> <span class="wh">was</span> <span class="wh">worth</span> <span class="wh">about</span> <span class="wh">$15.</span> <span class="wh">Many</span> <span class="wh">people</span> <span class="wh">were</span> <span class="wh">upset.</span> <span class="wh">They</span> <span class="wh">waited</span> <span class="wh">in</span> <span class="wh">long</span> <span class="wh">lines</span> <span class="wh">at</span> <span class="wh">banks</span> <span class="wh">to</span> <span class="wh">exchange</span> <span class="wh">their</span> <span class="wh">old</span> <span class="wh">notes.</span> <span class="wh">The</span> <span class="wh">government</span> <span class="wh">wanted</span> <span class="wh">to</span> <span class="wh">fight</span> <span class="wh">corruption.</span> <span class="wh">It</span> <span class="wh">also</span> <span class="wh">wanted</span> <span class="wh">more</span> <span class="wh">people</span> <span class="wh">to</span> <span class="wh">pay</span> <span class="wh">without</span> <span class="wh">cash.</span> <span class="wh">Before</span> <span class="wh">the</span> <span class="wh">order,</span> <span class="wh">cash</span> <span class="wh">was</span> <span class="wh">the</span> <span class="wh">most</span> <span class="wh">common</span> <span class="wh">way</span> <span class="wh">to</span> <span class="wh">pay</span> <span class="wh">in</span> <span class="wh">India.</span> <span class="wh">One</span> <span class="wh">report</span> <span class="wh">puts</span> <span class="wh">cash</span> <span class="wh">at</span> <span class="wh">about</span> <span class="wh">95</span> <span class="wh">percent</span> <span class="wh">of</span> <span class="wh">payments.</span></p></div>
+    <div class="whDoan" data-qn="126"><p><span class="wh">Some</span> <span class="wh">street</span> <span class="wh">vendors</span> <span class="wh">began</span> <span class="wh">to</span> <span class="wh">use</span> <span class="wh">payment</span> <span class="wh">apps.</span> <span class="wh">But</span> <span class="wh">most</span> <span class="wh">people</span> <span class="wh">in</span> <span class="wh">India</span> <span class="wh">still</span> <span class="wh">did</span> <span class="wh">not</span> <span class="wh">use</span> <span class="wh">a</span> <span class="wh">smartphone.</span> <span class="wh">India</span> <span class="wh">had</span> <span class="wh">more</span> <span class="wh">than</span> <span class="wh">1.3</span> <span class="wh">billion</span> <span class="wh">people,</span> <span class="wh">and</span> <span class="wh">by</span> <span class="wh">early</span> <span class="wh">2017</span> <span class="wh">only</span> <span class="wh">about</span> <span class="wh">300</span> <span class="wh">million</span> <span class="wh">used</span> <span class="wh">one.</span> <span class="wh">A</span> <span class="wh">smartphone</span> <span class="wh">can</span> <span class="wh">cost</span> <span class="wh">more</span> <span class="wh">than</span> <span class="wh">some</span> <span class="wh">workers</span> <span class="wh">can</span> <span class="wh">afford.</span> <span class="wh">For</span> <span class="wh">example,</span> <span class="wh">a</span> <span class="wh">street</span> <span class="wh">vendor</span> <span class="wh">without</span> <span class="wh">a</span> <span class="wh">smartphone</span> <span class="wh">may</span> <span class="wh">have</span> <span class="wh">to</span> <span class="wh">ask</span> <span class="wh">customers</span> <span class="wh">to</span> <span class="wh">pay</span> <span class="wh">in</span> <span class="wh">cash.</span> <span class="wh">When</span> <span class="wh">a</span> <span class="wh">government</span> <span class="wh">creates</span> <span class="wh">a</span> <span class="wh">cashless</span> <span class="wh">society,</span> <span class="wh">it</span> <span class="wh">must</span> <span class="wh">include</span> <span class="wh">the</span> <span class="wh">poor.</span> <span class="wh">If</span> <span class="wh">it</span> <span class="wh">does</span> <span class="wh">not,</span> <span class="wh">a</span> <span class="wh">cashless</span> <span class="wh">society</span> <span class="wh">will</span> <span class="wh">not</span> <span class="wh">be</span> <span class="wh">good</span> <span class="wh">for</span> <span class="wh">everyone.</span></p></div>
+    <div class="whDoan" data-qn="127"><p><span class="wh">Critics</span> <span class="wh">worried</span> <span class="wh">that</span> <span class="wh">poor</span> <span class="wh">people</span> <span class="wh">would</span> <span class="wh">be</span> <span class="wh">hurt</span> <span class="wh">the</span> <span class="wh">most.</span> <span class="wh">In</span> <span class="wh">2011–12,</span> <span class="wh">about</span> <span class="wh">270</span> <span class="wh">million</span> <span class="wh">people</span> <span class="wh">in</span> <span class="wh">India</span> <span class="wh">lived</span> <span class="wh">below</span> <span class="wh">the</span> <span class="wh">national</span> <span class="wh">poverty</span> <span class="wh">line.</span> <span class="wh">Many</span> <span class="wh">poor</span> <span class="wh">workers</span> <span class="wh">earn</span> <span class="wh">money</span> <span class="wh">in</span> <span class="wh">the</span> <span class="wh">informal</span> <span class="wh">economy.</span> <span class="wh">For</span> <span class="wh">example,</span> <span class="wh">they</span> <span class="wh">are</span> <span class="wh">day</span> <span class="wh">laborers,</span> <span class="wh">housekeepers,</span> <span class="wh">drivers</span> <span class="wh">and</span> <span class="wh">street</span> <span class="wh">vendors.</span> <span class="wh">The</span> <span class="wh">people</span> <span class="wh">who</span> <span class="wh">employ</span> <span class="wh">them</span> <span class="wh">usually</span> <span class="wh">pay</span> <span class="wh">them</span> <span class="wh">in</span> <span class="wh">cash.</span> <span class="wh">Some</span> <span class="wh">street</span> <span class="wh">vendors</span> <span class="wh">began</span> <span class="wh">to</span> <span class="wh">use</span> <span class="wh">payment</span> <span class="wh">apps.</span> <span class="wh">But</span> <span class="wh">most</span> <span class="wh">people</span> <span class="wh">in</span> <span class="wh">India</span> <span class="wh">still</span> <span class="wh">did</span> <span class="wh">not</span> <span class="wh">use</span> <span class="wh">a</span> <span class="wh">smartphone.</span> <span class="wh">India</span> <span class="wh">had</span> <span class="wh">more</span> <span class="wh">than</span> <span class="wh">1.3</span> <span class="wh">billion</span> <span class="wh">people,</span> <span class="wh">and</span> <span class="wh">by</span> <span class="wh">early</span> <span class="wh">2017</span> <span class="wh">only</span> <span class="wh">about</span> <span class="wh">300</span> <span class="wh">million</span> <span class="wh">used</span> <span class="wh">one.</span></p></div>
+    <div class="whDoan" data-qn="128"><p><span class="wh">In</span> <span class="wh">2011–12,</span> <span class="wh">about</span> <span class="wh">270</span> <span class="wh">million</span> <span class="wh">people</span> <span class="wh">in</span> <span class="wh">India</span> <span class="wh">lived</span> <span class="wh">below</span> <span class="wh">the</span> <span class="wh">national</span> <span class="wh">poverty</span> <span class="wh">line.</span> <span class="wh">Many</span> <span class="wh">poor</span> <span class="wh">workers</span> <span class="wh">earn</span> <span class="wh">money</span> <span class="wh">in</span> <span class="wh">the</span> <span class="wh">informal</span> <span class="wh">economy.</span> <span class="wh">For</span> <span class="wh">example,</span> <span class="wh">they</span> <span class="wh">are</span> <span class="wh">day</span> <span class="wh">laborers,</span> <span class="wh">housekeepers,</span> <span class="wh">drivers</span> <span class="wh">and</span> <span class="wh">street</span> <span class="wh">vendors.</span> <span class="wh">The</span> <span class="wh">people</span> <span class="wh">who</span> <span class="wh">employ</span> <span class="wh">them</span> <span class="wh">usually</span> <span class="wh">pay</span> <span class="wh">them</span> <span class="wh">in</span> <span class="wh">cash.</span> <span class="wh">Some</span> <span class="wh">street</span> <span class="wh">vendors</span> <span class="wh">began</span> <span class="wh">to</span> <span class="wh">use</span> <span class="wh">payment</span> <span class="wh">apps.</span> <span class="wh">But</span> <span class="wh">most</span> <span class="wh">people</span> <span class="wh">in</span> <span class="wh">India</span> <span class="wh">still</span> <span class="wh">did</span> <span class="wh">not</span> <span class="wh">use</span> <span class="wh">a</span> <span class="wh">smartphone.</span> <span class="wh">India</span> <span class="wh">had</span> <span class="wh">more</span> <span class="wh">than</span> <span class="wh">1.3</span> <span class="wh">billion</span> <span class="wh">people,</span> <span class="wh">and</span> <span class="wh">by</span> <span class="wh">early</span> <span class="wh">2017</span> <span class="wh">only</span> <span class="wh">about</span> <span class="wh">300</span> <span class="wh">million</span> <span class="wh">used</span> <span class="wh">one.</span> <span class="wh">A</span> <span class="wh">smartphone</span> <span class="wh">can</span> <span class="wh">cost</span> <span class="wh">more</span> <span class="wh">than</span> <span class="wh">some</span> <span class="wh">workers</span> <span class="wh">can</span> <span class="wh">afford.</span></p></div>
+    <div class="whDoan" data-qn="129"><p><span class="wh">But</span> <span class="wh">most</span> <span class="wh">people</span> <span class="wh">in</span> <span class="wh">India</span> <span class="wh">still</span> <span class="wh">did</span> <span class="wh">not</span> <span class="wh">use</span> <span class="wh">a</span> <span class="wh">smartphone.</span> <span class="wh">India</span> <span class="wh">had</span> <span class="wh">more</span> <span class="wh">than</span> <span class="wh">1.3</span> <span class="wh">billion</span> <span class="wh">people,</span> <span class="wh">and</span> <span class="wh">by</span> <span class="wh">early</span> <span class="wh">2017</span> <span class="wh">only</span> <span class="wh">about</span> <span class="wh">300</span> <span class="wh">million</span> <span class="wh">used</span> <span class="wh">one.</span> <span class="wh">A</span> <span class="wh">smartphone</span> <span class="wh">can</span> <span class="wh">cost</span> <span class="wh">more</span> <span class="wh">than</span> <span class="wh">some</span> <span class="wh">workers</span> <span class="wh">can</span> <span class="wh">afford.</span> <span class="wh">For</span> <span class="wh">example,</span> <span class="wh">a</span> <span class="wh">street</span> <span class="wh">vendor</span> <span class="wh">without</span> <span class="wh">a</span> <span class="wh">smartphone</span> <span class="wh">may</span> <span class="wh">have</span> <span class="wh">to</span> <span class="wh">ask</span> <span class="wh">customers</span> <span class="wh">to</span> <span class="wh">pay</span> <span class="wh">in</span> <span class="wh">cash.</span> <span class="wh">When</span> <span class="wh">a</span> <span class="wh">government</span> <span class="wh">creates</span> <span class="wh">a</span> <span class="wh">cashless</span> <span class="wh">society,</span> <span class="wh">it</span> <span class="wh">must</span> <span class="wh">include</span> <span class="wh">the</span> <span class="wh">poor.</span> <span class="wh">If</span> <span class="wh">it</span> <span class="wh">does</span> <span class="wh">not,</span> <span class="wh">a</span> <span class="wh">cashless</span> <span class="wh">society</span> <span class="wh">will</span> <span class="wh">not</span> <span class="wh">be</span> <span class="wh">good</span> <span class="wh">for</span> <span class="wh">everyone.</span></p></div></div>
 <div class="ket"></div>
 <div class="nutp"><button type="button" class="nop">📤 Nộp phần này</button><button type="button" class="lai" hidden>↺ Làm lại phần này</button></div>
 </section>
 <section class="phan" id="btvn"><div class="phead">✍️ Bài về nhà</div><div class="kick k-amber"><span class="dot"></span>📚 Bài tập về nhà · Lesson 3</div>
   <h2>Trước buổi học sau…</h2>
 <div class="vi">Việc cần làm trước buổi sau — làm ở nhà. Nộp trước hạn: cộng điểm thi đua buổi sau; nộp trễ chỉ được một nửa điểm.</div>
+  <div class="sub">✅ <b>Bắt buộc:</b> làm lại câu sai · đọc lại bài · giữ câu em viết ở slide «Use the text». · làm phần Extra.</div>
   <div class="btvnDs"><div class="btvnTieu">📚 Bắt buộc · Required</div><div class="btvnDong">🔁 Làm lại các câu em làm sai</div><div class="btvnDong">⭐ Làm phần Extra</div><div class="btvnDong">🎯 Bài riêng của em: 5 câu</div><div class="btvnTieu">Tự chọn · Optional</div><div class="btvnDong">📒 Ghi vào vở: từ vựng (chép tay)</div><div class="btvnDong">🃏 Học từ vựng bài mới</div></div>
   <div class="sub">👋 Hẹn gặp em ở <span class="glow">Lesson 4</span>! ✍️</div>
 </section>
